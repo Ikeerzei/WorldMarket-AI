@@ -85,6 +85,54 @@ TEMATICAS = {
 }
 
 
+# AMPLIAR TEMÁTICAS FINANCIERAS
+
+TEMATICAS["Grandes empresas"]["palabras"].extend([
+    "jpmorgan",
+    "visa",
+    "berkshire hathaway"
+])
+
+TEMATICAS["Politica monetaria"]["palabras"].extend([
+    "bank of canada",
+    "reserve bank of australia",
+    "bank of japan",
+    "bank of england",
+    "rate cuts",
+    "rate hikes",
+    "interest rate"
+])
+
+TEMATICAS.update({
+
+    "Estabilidad financiera": {
+        "peso": 4,
+        "palabras": [
+            "financial stability",
+            "banking crisis",
+            "credit risk",
+            "liquidity",
+            "financial conditions",
+            "financial crisis",
+            "credit markets"
+        ]
+    },
+
+    "Valoracion e inversion": {
+        "peso": 3,
+        "palabras": [
+            "valuation",
+            "market outlook",
+            "market cycle",
+            "earnings expectations",
+            "asset allocation",
+            "equity risk premium",
+            "price to earnings"
+        ]
+    }
+
+})
+
 # DETECTAR PALABRAS COMPLETAS
 
 def contiene_palabra(texto, palabra):

@@ -66,10 +66,21 @@ objetiva, contrastada y fácil de entender.
 
 ## 📌 Estado del proyecto
 
-Versión 0.2 - En desarrollo.
+Versión 0.3 - Pendiente de primeras pruebas.
 
 El código está preparado, pero todavía no se ha probado
 el funcionamiento completo del bot.
+
+## Novedades de la versión 0.3
+
+- Motor de predicciones estadísticas.
+- Backtesting de predicciones históricas.
+- Comparación fundamental de empresas.
+- Análisis de valoración empresarial.
+- Ampliación a 22 canales de información.
+- Radar de 13 activos financieros.
+- Optimización del procesamiento de la IA.
+- Comprobador automático del proyecto.
 
 ## 🚧 Tareas pendientes
 

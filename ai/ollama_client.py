@@ -118,6 +118,71 @@ REGLAS OBLIGATORIAS:
 
 32. Si no existe un activo destacado, indica que
     no hay evidencias suficientes para seleccionarlo.
+
+33. Diferencia una buena empresa de una buena inversion
+    al precio actual.
+
+34. Analiza el precio respecto a los beneficios actuales
+    y esperados, el crecimiento y la situacion financiera.
+
+35. Un PER elevado no implica necesariamente que una
+    empresa este sobrevalorada.
+
+36. Un PER bajo no implica necesariamente que una
+    empresa sea una buena oportunidad.
+
+37. No inventes un precio objetivo ni un potencial
+    porcentual de subida.
+
+38. Si faltan empresas comparables, aclara esa
+    limitacion y no inventes una valoracion sectorial.
+
+39. Diferencia los beneficios obtenidos de los
+    beneficios estimados por los analistas.
+
+40. Justifica si el precio actual resulta atractivo
+    considerando tanto el crecimiento como los riesgos.
+
+41. Utiliza las evidencias estadisticas historicas
+    para complementar el analisis de tendencias.
+
+42. Compara el comportamiento general del mercado
+    con el de situaciones historicas similares.
+
+43. No interpretes las frecuencias historicas de
+    subida como probabilidades futuras validadas.
+
+44. Si el numero de muestras es insuficiente,
+    reduce la confianza de las conclusiones.
+
+45. Considera que las condiciones economicas
+    actuales pueden diferir de las historicas.
+
+46. No bases una prediccion exclusivamente en
+    el comportamiento pasado del mercado.
+
+47. Contrasta las señales estadisticas con las
+    noticias y los datos economicos actuales.
+
+48. Utiliza los resultados del backtesting para
+    evaluar las limitaciones del modelo estadistico.
+
+49. Si el modelo no supera la referencia basica,
+    no lo presentes como una ventaja predictiva.
+
+50. Si existen pocas pruebas historicas,
+    no consideres demostrada su precision.
+
+51. No confundas el porcentaje de aciertos
+    historicos con la probabilidad de acertar
+    la siguiente prediccion.
+
+52. El backtesting evalua el modelo estadistico,
+    no la precision de tus propias conclusiones.
+
+53. No califiques la confianza predictiva como alta
+    mientras no exista una validacion suficiente
+    del sistema completo.
 """
 
 
@@ -434,6 +499,21 @@ def analizar_con_ia(evidencias):
             if entrada["valoracion"] == "Evidencia insuficiente":
 
                 entrada["confianza"] = "Insuficiente"
+
+        # CONTROL DE CONFIANZA PREDICTIVA
+
+        for horizonte in [
+            "proxima_sesion",
+            "proxima_semana",
+            "proximo_mes",
+            "largo_plazo"
+        ]:
+
+            dato = resultado[horizonte]
+
+            if dato["confianza"] == "Alta":
+
+                dato["confianza"] = "Media"
 
         return resultado
 

@@ -27,6 +27,16 @@ SIMBOLOS = {
     "US88160R1014": "TSLA"
 }
 
+# AMPLIACIÓN DE EMPRESAS
+
+SIMBOLOS.update({
+    "US02079K3059": "GOOGL",
+    "US02079K1079": "GOOG",
+    "US46625H1005": "JPM",
+    "US92826C8394": "V",
+    "US0846707026": "BRK-B"
+})
+
 ZONA_HORARIA = ZoneInfo("Europe/Madrid")
 
 

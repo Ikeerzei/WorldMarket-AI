@@ -35,7 +35,12 @@ GRUPOS_FUENTES.update({
     "Investing Economic Indicators": "Investing",
     "Aswath Damodaran": "Damodaran"
 })
-
+GRUPOS_FUENTES.update({
+    "Bank of Canada": "BOC",
+    "Reserve Bank of Australia": "RBA",
+    "BIS": "BIS",
+    "A Wealth of Common Sense": "Ben Carlson"
+})
 # PALABRAS POCO RELEVANTES
 
 PALABRAS_VACIAS = {

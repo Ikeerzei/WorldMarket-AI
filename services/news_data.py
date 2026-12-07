@@ -102,6 +102,32 @@ FUENTES.update({
 })
 
 
+# NUEVAS FUENTES DE INVESTIGACIÓN GLOBAL
+
+FUENTES.update({
+
+    "Bank of Canada": {
+        "url": "https://www.bankofcanada.ca/content_type/press-releases/feed/",
+        "tipo": "Institucional"
+    },
+
+    "Reserve Bank of Australia": {
+        "url": "https://www.rba.gov.au/rss/rss-cb-media-releases.xml",
+        "tipo": "Institucional"
+    },
+
+    "BIS": {
+        "url": "https://www.bis.org/doclist/all_pressrels.rss",
+        "tipo": "Institucional"
+    },
+
+    "A Wealth of Common Sense": {
+        "url": "https://awealthofcommonsense.com/feed/",
+        "tipo": "Analisis independiente"
+    }
+
+})
+
 # LIMPIAR TEXTOS
 
 def limpiar_texto(texto):

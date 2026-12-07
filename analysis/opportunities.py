@@ -1,8 +1,8 @@
-
 from datetime import datetime
 from zoneinfo import ZoneInfo
-
+from services.fundamentals_data import obtener_fundamentales
 from services.quotes_data import obtener_cierres
+from analysis.valuation import analizar_valoracion
 
 from analysis.trends import (
     calcular_variacion,
@@ -33,6 +33,15 @@ ACTIVOS = {
         "EUR"
     )
 }
+
+# AMPLIACIÓN DEL RADAR DE INVERSIÓN
+
+ACTIVOS.update({
+    "GOOGL": ("Alphabet", "Accion", "USD"),
+    "JPM": ("JPMorgan Chase", "Accion", "USD"),
+    "V": ("Visa", "Accion", "USD"),
+    "BRK-B": ("Berkshire Hathaway", "Accion", "USD")
+})
 
 REFERENCIA = "IWDA.AS"
 
@@ -272,3 +281,182 @@ def buscar_oportunidades():
             "no prediccion validada"
         )
     }
+
+# EVALUAR LA SITUACIÓN FINANCIERA
+
+def evaluar_fundamentales(datos):
+
+    if datos.get("tipo_activo") != "EQUITY":
+        return None
+
+    metricas = datos.get("metricas", {})
+
+    necesarias = [
+        "crecimiento_ingresos_pct",
+        "crecimiento_beneficios_pct",
+        "margen_beneficio_pct",
+        "per_actual",
+        "flujo_caja_libre"
+    ]
+
+    if any(
+        metricas.get(nombre) is None
+        for nombre in necesarias
+    ):
+        return None
+
+    fecha = datos.get("ultimo_trimestre_declarado")
+
+    if not fecha:
+        return None
+
+    hoy = datetime.now(ZONA_HORARIA).date()
+    fecha = datetime.fromisoformat(fecha).date()
+
+    antiguedad = (hoy - fecha).days
+
+    if not 0 <= antiguedad <= 180:
+        return None
+
+    criterios = {
+
+        "crecimiento_ingresos": (
+            metricas["crecimiento_ingresos_pct"] > 0
+        ),
+
+        "crecimiento_beneficios": (
+            metricas["crecimiento_beneficios_pct"] > 0
+        ),
+
+        "margen_positivo": (
+            metricas["margen_beneficio_pct"] > 0
+        ),
+
+        "flujo_caja_positivo": (
+            metricas["flujo_caja_libre"] > 0
+        )
+    }
+
+    puntuacion = sum(criterios.values())
+
+    cumple = (
+        puntuacion >= 3
+        and criterios["margen_positivo"]
+        and criterios["flujo_caja_positivo"]
+        and metricas["per_actual"] > 0
+    )
+
+    return {
+        "criterios": criterios,
+        "puntuacion_fundamental": puntuacion,
+        "cumple": cumple,
+        "antiguedad_datos": antiguedad
+    }
+
+
+# COMPARAR CANDIDATOS
+
+def buscar_oportunidades_con_fundamentales():
+
+    radar = buscar_oportunidades()
+
+    evaluados = []
+    pendientes = []
+
+    for activo in radar["candidatos"]:
+
+        try:
+
+            datos = obtener_fundamentales(
+                activo["simbolo"]
+            )
+
+            evaluacion = evaluar_fundamentales(datos)
+
+            if evaluacion is None:
+
+                pendientes.append({
+                    "simbolo": activo["simbolo"],
+                    "motivo": (
+                        "Datos insuficientes o tipo "
+                        "de activo no admitido"
+                    )
+                })
+
+                continue
+
+            evaluados.append({
+                **activo,
+                "fundamentales": datos,
+                "evaluacion": evaluacion
+            })
+
+        except Exception as error:
+
+            pendientes.append({
+                "simbolo": activo["simbolo"],
+                "motivo": type(error).__name__
+            })
+
+    # ANALIZAR VALORACIONES DE LOS CANDIDATOS
+
+    comparables = [
+        activo["fundamentales"]
+        for activo in evaluados
+    ]
+
+    for activo in evaluados:
+
+        datos = activo["fundamentales"]
+
+        datos["valoracion_preliminar"] = (
+            analizar_valoracion(
+                datos,
+                comparables
+            )
+        )
+
+    candidatos = [
+        activo
+        for activo in evaluados
+        if activo["evaluacion"]["cumple"]
+    ]
+
+    candidatos.sort(
+        key=lambda activo: (
+            activo["evaluacion"]["puntuacion_fundamental"],
+            activo["puntuacion"]
+        ),
+        reverse=True
+    )
+
+    if not candidatos and pendientes:
+
+        raise RuntimeError(
+            "No se ha podido completar la evaluacion "
+            "fundamental de los candidatos"
+        )
+
+    destacado = (
+        candidatos[0]
+        if candidatos else None
+    )
+
+    radar["destacado"] = destacado
+
+    radar["fundamentales_destacado"] = (
+        destacado["fundamentales"]
+        if destacado else None
+    )
+
+    radar["candidatos_evaluados"] = evaluados
+
+    radar["evaluaciones_pendientes"] = pendientes
+
+    radar["total_evaluados"] = len(evaluados)
+
+    radar["tipo_analisis"] = (
+        "Seleccion historica y fundamental preliminar"
+    )
+
+    return radar

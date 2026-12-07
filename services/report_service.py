@@ -1,7 +1,11 @@
 import logging
 
+from analysis.backtesting import ejecutar_backtest
+from analysis.predictions import generar_estadisticas
 from services.fundamentals_data import obtener_fundamentales
-from analysis.opportunities import buscar_oportunidades
+from analysis.opportunities import (
+    buscar_oportunidades_con_fundamentales
+)
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -251,7 +255,18 @@ def generar_informe(incluir_oportunidades=False):
 
         oportunidades = ejecutar_servicio(
             "Radar de oportunidades",
-            buscar_oportunidades,
+            buscar_oportunidades_con_fundamentales,
+            errores
+        )
+    # ANALIZAR ESTADÍSTICAS PREDICTIVAS
+
+    estadisticas = None
+
+    if historial:
+
+        estadisticas = ejecutar_servicio(
+            "Modelo estadistico",
+            lambda: generar_estadisticas(historial),
             errores
         )
     # PREPARAR INFORMACIÓN PARA LA IA
@@ -273,7 +288,11 @@ def generar_informe(incluir_oportunidades=False):
         evidencias.append({
             "id": "RADAR",
             "tipo": "Analisis cuantitativo del activo",
-            "datos": activo,
+            "datos": {
+                clave: valor
+                for clave, valor in activo.items()
+                if clave != "fundamentales"
+            },
             "activos_analizados": (
                 oportunidades["activos_analizados"]
             ),
@@ -335,10 +354,8 @@ def generar_informe(incluir_oportunidades=False):
 
         simbolo = oportunidades["destacado"]["simbolo"]
 
-        fundamentales = ejecutar_servicio(
-            "Analisis fundamental",
-            lambda: obtener_fundamentales(simbolo),
-            errores
+        fundamentales = oportunidades.get(
+            "fundamentales_destacado"
         )
 
         if fundamentales:
@@ -348,6 +365,35 @@ def generar_informe(incluir_oportunidades=False):
                 "tipo": "Informacion financiera empresarial",
                 "datos": fundamentales
             })
+    # AÑADIR EVIDENCIAS ESTADÍSTICAS
+
+    if estadisticas:
+
+        evidencias.append({
+            "id": "ESTADISTICA",
+            "tipo": "Analisis estadistico historico",
+            "datos": estadisticas
+        })
+
+    # EVALUAR PRECISIÓN DEL MODELO
+
+    backtest = None
+
+    if historial:
+
+        backtest = ejecutar_servicio(
+            "Backtesting estadistico",
+            lambda: ejecutar_backtest(historial),
+            errores
+        )
+
+    if backtest:
+
+        evidencias.append({
+            "id": "BACKTEST",
+            "tipo": "Evaluacion historica del modelo",
+            "datos": backtest
+        })
 
     resultado_ia = None
 
@@ -373,10 +419,11 @@ def generar_informe(incluir_oportunidades=False):
         "fidelity": fidelity,
         "mercado": mercado,
         "tendencias": tendencias,
+        "estadisticas": estadisticas,
         "empresas": empresas,
         "oportunidades": oportunidades,
         "fundamentales": fundamentales,
-
+        "backtest": backtest,
         "noticias_recopiladas": (
             noticias["total_recopiladas"]
             if noticias else None
