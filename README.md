@@ -1,52 +1,98 @@
 
-# WorldMarket AI
+# 🌍 WorldMarket AI
 
-Asistente de inteligencia financiera para Discord,
+Asistente privado de inteligencia financiera para Discord,
 especializado en el Fidelity MSCI World Index P EUR Acc.
 
-## Objetivo del proyecto
+## 🎯 Objetivo
 
-Desarrollar un bot privado capaz de analizar los mercados
-financieros mediante datos reales, noticias, estadísticas
-e inteligencia artificial.
+Desarrollar un sistema de análisis financiero que recopile
+información de los mercados, empresas, noticias económicas
+y grandes inversores mediante inteligencia artificial local.
 
-## Funcionalidades previstas
+El objetivo es proporcionar información actualizada,
+objetiva, contrastada y fácil de entender.
 
-- Actualización diaria del MSCI World.
-- Análisis de tendencias a corto y largo plazo.
-- Análisis de empresas, sectores y países.
-- Recopilación de noticias y fuentes financieras.
-- Integración de inteligencia artificial local.
-- Detección de oportunidades de inversión.
-- Análisis de volatilidad.
-- Acceso privado mediante Discord.
+## 🤖 Comandos
 
-## Comandos
+### !act
 
-- !act: Informe financiero actualizado.
+- Último valor disponible del fondo Fidelity.
+- Evolución diaria del mercado mediante ETF de referencia.
+- Tendencias a corto, medio y largo plazo.
+- Valoración del momento de entrada.
+- Noticias económicas relevantes.
+- Nivel de confianza del análisis.
+- Fuentes, fechas y horas de actualización.
 
-## Tecnologías
+### !intact
+
+- Búsqueda de activos interesantes.
+- Análisis histórico y fundamental.
+- Valoración del momento de entrada.
+- Motivos, perspectivas y riesgos.
+- Volatilidad y horizonte de inversión.
+- Fuentes de información.
+- Resultado diario almacenado en SQLite.
+
+## 🛠️ Tecnologías
 
 - Python
 - Discord.py
-- Inteligencia artificial local
+- Yahoo Finance
+- SQLite
+- Ollama (inteligencia artificial local)
+- RSS
 - GitHub
 - Visual Studio Code
 
-## Estado del proyecto
+## 📁 Estructura del proyecto
 
-Versión 0.1 - En desarrollo.
+- ai/ - Inteligencia artificial.
+- analysis/ - Análisis financiero y estadístico.
+- database/ - Almacenamiento de información.
+- services/ - Recopilación y procesamiento de datos.
+- ui/ - Diseño visual de los comandos.
+- main.py - Archivo principal del bot.
 
-## Tareas pendientes
+## 🛡️ Principios del proyecto
 
-- Instalar Python en el ordenador personal.
-- Crear el entorno virtual.
+- No inventar datos ni fuentes.
+- Diferenciar hechos, estimaciones y predicciones.
+- Informar sobre datos retrasados o incompletos.
+- Mantener la objetividad ante subidas y bajadas.
+- Mostrar únicamente información relevante.
+- No garantizar rentabilidades futuras.
+
+## 📌 Estado del proyecto
+
+Versión 0.2 - En desarrollo.
+
+El código está preparado, pero todavía no se ha probado
+el funcionamiento completo del bot.
+
+## 🚧 Tareas pendientes
+
+- Instalar Python y Git en el ordenador personal.
 - Instalar las dependencias.
-- Configurar el archivo .env.
-- Probar la conexión con Discord.
-- Integrar datos financieros reales.
-- Conectar la inteligencia artificial.
+- Configurar las variables privadas.
+- Instalar Ollama y seleccionar el modelo de IA.
+- Realizar las primeras pruebas.
+- Ampliar la cobertura de empresas del MSCI World.
+- Incorporar más inversores y fuentes de información.
+- Verificar los datos oficiales del fondo Fidelity.
+- Mejorar el análisis fundamental y predictivo.
+- Evaluar la precisión de las predicciones.
+- Optimizar el rendimiento del bot.
 
-## Desarrollador
+## 🔮 Futuras ampliaciones
+
+- Seguimiento de inversiones personales.
+- Registro de capital y aportaciones.
+- Seguimiento individual de activos.
+- Cálculo de beneficios y pérdidas.
+- Comparación con la cartera de Trade Republic.
+
+## 👨‍💻 Desarrollador
 
 Iker Saiz Contreras
