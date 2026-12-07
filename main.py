@@ -1,17 +1,39 @@
 
 import os
-from datetime import datetime, timezone
+import asyncio
+import logging
 
 import discord
+
 from discord.ext import commands
 from dotenv import load_dotenv
 
-# CONFIGURACIÓN DEL BOT
+from services.report_service import generar_informe
+from database.daily_radar import obtener_radar_diario
+
+from ui.report_embed import crear_embed
+from ui.radar_embed import crear_radar_embed
+
+
+# CONFIGURACIÓN GENERAL
 
 load_dotenv()
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 OWNER_ID = int(os.getenv("OWNER_ID") or "0")
+
+
+# REGISTROS DEL PROGRAMA
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s"
+)
+
+logger = logging.getLogger("WorldMarketAI")
+
+
+# CONFIGURACIÓN DE DISCORD
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -19,98 +41,148 @@ intents.message_content = True
 bot = commands.Bot(
     command_prefix="!",
     intents=intents,
-    help_command=None
+    help_command=None,
+    allowed_mentions=discord.AllowedMentions.none()
 )
 
 
-# CONEXIÓN CON DISCORD
+# CONTROL DE CONSULTAS SIMULTÁNEAS
+
+bloqueo_analisis = asyncio.Lock()
+
+
+# CONEXIÓN DEL BOT
 
 @bot.event
 async def on_ready():
-    print(f"Bot conectado: {bot.user}")
+
+    logger.info("Bot conectado: %s", bot.user)
 
     await bot.change_presence(
-        activity=discord.Game(name="!act | MSCI World")
+        status=discord.Status.online,
+        activity=discord.Game(
+            name="!act | !intact"
+        )
     )
 
 
-# COMANDO PRINCIPAL
+# SISTEMA GENERAL DE CONSULTAS
+
+async def ejecutar_consulta(
+    ctx,
+    funcion,
+    diseno,
+    mensaje_inicial
+):
+
+    # ACCESO EXCLUSIVO DEL PROPIETARIO
+
+    if ctx.author.id != OWNER_ID:
+        return
+
+    if bloqueo_analisis.locked():
+
+        await ctx.send(
+            "⏳ Ya hay un análisis en curso."
+        )
+
+        return
+
+    async with bloqueo_analisis:
+
+        mensaje = await ctx.send(
+            mensaje_inicial
+        )
+
+        try:
+
+            async with ctx.typing():
+
+                informe = await asyncio.to_thread(
+                    funcion
+                )
+
+            embed = diseno(informe)
+
+            if (
+                len(embed) > 6000
+                or len(embed.fields) > 25
+                or any(
+                    len(campo.value) > 1024
+                    for campo in embed.fields
+                )
+            ):
+
+                raise ValueError(
+                    "El informe supera los límites de Discord"
+                )
+
+            await mensaje.edit(
+                content=None,
+                embed=embed
+            )
+
+            logger.info(
+                "Consulta completada: %s",
+                ctx.command
+            )
+
+        except Exception:
+
+            logger.exception(
+                "Error durante la consulta"
+            )
+
+            await mensaje.edit(
+                content=(
+                    "⚠️ No se ha podido completar el análisis. "
+                    "Consulta los registros del programa."
+                ),
+                embed=None
+            )
+
+
+# COMANDO MSCI WORLD
 
 @bot.command(name="act")
 async def actualizar(ctx):
 
-    # Solo el propietario puede utilizar el comando
-    if ctx.author.id != OWNER_ID:
-        return
-
-    # Diseño provisional del informe
-    embed = discord.Embed(
-        title="🌍 WorldMarket AI",
-        description="Fidelity MSCI World Index P EUR Acc",
-        color=0x5865F2,
-        timestamp=datetime.now(timezone.utc)
+    await ejecutar_consulta(
+        ctx,
+        generar_informe,
+        crear_embed,
+        (
+            "🌍 **Analizando el MSCI World...**\n"
+            "Consultando mercados y fuentes financieras."
+        )
     )
 
-    embed.add_field(
-        name="📊 Porcentaje de hoy",
-        value="Pendiente de conexión con el mercado.",
-        inline=True
+
+# COMANDO ACTIVO INTERESANTE
+
+@bot.command(name="intact")
+async def activo_interesante(ctx):
+
+    await ejecutar_consulta(
+        ctx,
+        obtener_radar_diario,
+        crear_radar_embed,
+        (
+            "🎯 **Consultando el radar diario...**\n"
+            "Buscando el análisis de inversión de hoy."
+        )
     )
 
-    embed.add_field(
-        name="💰 Último valor oficial",
-        value="Pendiente de actualización.",
-        inline=True
-    )
 
-    embed.add_field(
-        name="📈 Tendencia del mercado",
-        value=(
-            "**Próxima sesión:** Pendiente\n"
-            "**Próxima semana:** Pendiente\n"
-            "**Próximo mes:** Pendiente\n"
-            "**Largo plazo:** Pendiente"
-        ),
-        inline=False
-    )
-
-    embed.add_field(
-        name="📰 Información relevante",
-        value="Pendiente de análisis mediante IA.",
-        inline=False
-    )
-
-    embed.add_field(
-        name="🔗 Fuentes",
-        value="Pendiente de conexión con las fuentes.",
-        inline=False
-    )
-
-    embed.add_field(
-        name="🔎 Oportunidad destacada",
-        value=(
-            "**Activo:** Pendiente de análisis\n"
-            "**Tendencia:** Sin determinar\n"
-            "**Volatilidad:** Sin determinar\n"
-            "**Fuente:** Pendiente"
-        ),
-        inline=False
-    )
-
-    embed.set_footer(
-        text="WorldMarket AI | Versión 0.1 · Desarrollo"
-    )
-
-    await ctx.send(embed=embed)
-
-
-# INICIAR EL BOT
+# INICIAR WORLDMARKET AI
 
 if __name__ == "__main__":
 
     if not TOKEN or OWNER_ID <= 0:
+
         raise SystemExit(
-            "Configura DISCORD_TOKEN y OWNER_ID en el archivo .env"
+            "Configura DISCORD_TOKEN y OWNER_ID "
+            "en el archivo .env"
         )
 
     bot.run(TOKEN)
