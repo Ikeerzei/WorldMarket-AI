@@ -301,5 +301,25 @@ def obtener_impacto_empresas():
             cotizacion["fuente_divisa"]
         ]
     })
-    
+    # INFORMACIÓN SOBRE LA COMPOSICIÓN UTILIZADA
+
+    impacto["composicion_desde_cache"] = (
+        composicion.get("desde_cache", False)
+    )
+
+    impacto["antiguedad_composicion_dias"] = (
+        composicion.get("antiguedad_composicion_dias")
+    )
+
+    impacto["ultima_descarga_composicion"] = (
+        composicion.get("ultima_consulta")
+    )
+
+    impacto["aviso_composicion"] = (
+        composicion.get("aviso_composicion")
+    )
+
+    impacto["url_descarga_composicion"] = (
+        composicion.get("url_descarga")
+    ) 
     return impacto
