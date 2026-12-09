@@ -1,0 +1,20 @@
+# Historial de cambios
+
+## V0.5 · En desarrollo
+
+- Preparación del entorno de desarrollo multiagente. Se definieron seis perfiles de proyecto y se verificó en Codex la ejecución nativa y simultánea de `software_architect` y `qa_software_auditor`. La prueba consistió en inspecciones independientes de arquitectura y cobertura.
+- Consolidación de las instrucciones, la memoria técnica y la [hoja de ruta](docs/roadmap.md) para retomar el desarrollo en otro equipo o conversación. La primera funcionalidad pendiente es `!ayuda`.
+- Base verificada en Git local al preparar esta documentación. `v0.5-dev` y `main` apuntaban a `66eee7a` y la configuración multiagente estaba sin versionar.
+
+## V0.4 · Estable
+
+El 9 de diciembre de 2026, la PR `#1` integró `v0.4-dev` en `main` mediante `66eee7a`, con los commits `75b49e7` y `d591184`. La referencia para el detalle de cambios es el diff desde `9e991a7` hasta `66eee7a`. El README conserva el rótulo «En desarrollo» de la V0.4. [README](README.md)
+
+- Rediseño de los informes `!act` e `!intact` y adaptación a los límites de Discord mediante paginación y adjuntos.
+- Ampliación de fuentes, filtrado y contraste de noticias. Incorporación de calendarios bursátiles y económicos, con alternativa HTML oficial para BLS.
+- Mejora de la obtención, caché y validación de la composición del ETF de referencia. Incorporación de XML oficial y controles en la identificación y consulta de cotizaciones de empresas.
+- Preparación de evidencias para Ollama, validación estructurada de sus respuestas y medición de la inferencia.
+- Ampliación del radar y validación del almacenamiento diario en SQLite para conservar el primer informe válido.
+- Ampliación de `check_project.py` a 13 comprobaciones, incluidas fuentes, calendarios, persistencia y presentación.
+
+El propietario comunicó que las 13 comprobaciones se superaron en la V0.4 y que ambos comandos se probaron en Discord. Esos resultados se registran como antecedentes comunicados. El historial disponible documenta el merge. La eliminación de la rama de origen fue comunicada por el propietario y la consulta de referencias locales solo confirma que actualmente no aparece en ellas.
