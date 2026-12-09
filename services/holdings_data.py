@@ -1,53 +1,62 @@
 
 import csv
-import math
 import io
 import json
 import logging
+import math
+import re
+import xml.etree.ElementTree as ET
 
-from pathlib import Path
 from datetime import datetime, timezone
+from pathlib import Path
 
 import requests
 
 
-# CONFIGURACIÓN GENERAL
+# CONFIGURACION GENERAL
 
 logger = logging.getLogger(__name__)
+
+ISIN_ETF = "IE00B4L5Y983"
 
 FUENTE = (
     "https://www.ishares.com/uk/individual/en/"
     "products/251882/ishares-msci-world-ucits-etf-acc-fund"
 )
 
-URL_COMPOSICION = (
-    "https://www.ishares.com/uk/individual/en/"
-    "products/251882/ishares-core-msci-world-ucits-etf/"
-    "1506575576011.ajax?"
-    "dataType=fund&fileName=SWDA_holdings&fileType=csv"
+URL_XML = (
+    "https://www.blackrock.com/varnish-api/"
+    "uk-retail01-product-data/product-data/api/v1/"
+    "get-fund-document?appSubType=ISHARES&appType=PRODUCT_PAGE"
+    "&component=fundDownloadV2&locale=en_GB&portfolioId=251882"
+    "&targetSite=ishares-uk&userType=individual"
 )
+
+RUTA_CSV = (
+    "/uk/individual/en/products/251882/"
+    "ishares-core-msci-world-ucits-etf/latest-holdings.csv"
+)
+
+URL_COMPOSICION = URL_XML
 
 URLS_COMPOSICION = [
-
-    URL_COMPOSICION,
-
-    (
-        "https://www.ishares.com/uk/individual/en/"
-        "products/251882/ishares-core-msci-world-ucits-etf/"
-        "latest-holdings.csv"
-    )
+    URL_XML,
+    "https://www.ishares.com" + RUTA_CSV,
+    "https://www.blackrock.com" + RUTA_CSV,
+    "https://www.ishares.com/uk/individual/en/products/251882/"
+    "ishares-core-msci-world-ucits-etf/1506575576011.ajax?"
+    "dataType=fund&fileName=SWDA_holdings&fileType=csv"
 ]
 
+FUENTE_MANUAL = "CSV oficial importado manualmente"
+FUENTE_XML_MANUAL = "XML oficial importado manualmente"
 
-# CONFIGURACIÓN DE LA CACHÉ
 
-DIRECTORIO_DATOS = (
-    Path(__file__).resolve().parent.parent / "data"
-)
+# CONFIGURACION DE LA CACHE
 
-ARCHIVO_CACHE = (
-    DIRECTORIO_DATOS / "holdings_cache.json"
-)
+DIRECTORIO_DATOS = Path(__file__).resolve().parent.parent / "data"
+
+ARCHIVO_CACHE = DIRECTORIO_DATOS / "holdings_cache.json"
 
 HORAS_CACHE = 6
 
@@ -55,8 +64,12 @@ MAX_DIAS_COMPOSICION = 7
 
 MIN_POSICIONES = 500
 
+MAX_BYTES = 15 * 1024 * 1024
 
-# INTERPRETAR LA FECHA DE COMPOSICIÓN
+NS = "{urn:schemas-microsoft-com:office:spreadsheet}"
+
+
+# INTERPRETAR FECHAS
 
 def interpretar_fecha(valor):
 
@@ -65,8 +78,7 @@ def interpretar_fecha(valor):
 
     valor = valor.strip().replace("Sept", "Sep")
 
-    formatos = [
-
+    for formato in (
         "%b %d, %Y",
         "%B %d, %Y",
         "%d/%b/%Y",
@@ -76,76 +88,164 @@ def interpretar_fecha(valor):
         "%d %B %Y",
         "%d/%m/%Y",
         "%Y-%m-%d"
-    ]
-
-    for formato in formatos:
+    ):
 
         try:
-
-            return datetime.strptime(
-                valor,
-                formato
-            ).date()
+            return datetime.strptime(valor, formato).date()
 
         except ValueError:
-
             continue
 
     return None
 
 
-# PROCESAR Y VALIDAR EL CSV
+# EXTRAER FILAS DEL EXCEL XML
 
-def procesar_composicion(
-    contenido,
-    url_descarga
-):
+def filas_xml(hoja):
 
-    filas = list(
-        csv.reader(
-            io.StringIO(contenido)
+    filas = []
+
+    for fila in hoja.findall(NS + "Table/" + NS + "Row"):
+
+        columnas = []
+
+        for celda in fila.findall(NS + "Cell"):
+
+            indice = int(
+                celda.get(NS + "Index", len(columnas) + 1)
+            )
+
+            if not len(columnas) < indice <= 200:
+
+                raise ValueError("Indice XML incorrecto")
+
+            columnas.extend(
+                [""] * (indice - len(columnas) - 1)
+            )
+
+            columnas.append(
+                celda.findtext(NS + "Data", "")
+            )
+
+        filas.append(columnas)
+
+    return filas
+
+
+# LEER DOCUMENTO OFICIAL DE BLACKROCK
+
+def leer_xml(contenido):
+
+    if re.search(
+        r"<!\s*(DOCTYPE|ENTITY)\b",
+        contenido,
+        re.I
+    ):
+
+        raise ValueError("Declaraciones XML no admitidas")
+
+    raiz = ET.fromstring(contenido)
+
+    if raiz.tag != NS + "Workbook":
+
+        raise ValueError("Formato Excel XML no reconocido")
+
+    hojas = {
+
+        hoja.get(NS + "Name"): hoja
+
+        for hoja in raiz.findall(NS + "Worksheet")
+    }
+
+    if "Key Facts" not in hojas or "Holdings" not in hojas:
+
+        raise ValueError("Faltan hojas oficiales del ETF")
+
+    # VERIFICAR IDENTIDAD DEL ETF
+
+    datos = filas_xml(hojas["Key Facts"])
+
+    if not any(
+
+        len(f) >= 2
+
+        and f[0].strip() == "ISIN"
+
+        and f[1].strip() == ISIN_ETF
+
+        for f in datos
+    ):
+
+        raise ValueError("ISIN del ETF incorrecto")
+
+    return filas_xml(hojas["Holdings"])
+
+
+# PROCESAR Y VALIDAR LA COMPOSICION
+
+def procesar_composicion(contenido, url_descarga):
+
+    contenido = contenido.lstrip("\ufeff \r\n\t")
+
+    if len(contenido.encode("utf-8")) > MAX_BYTES:
+
+        raise ValueError("Documento demasiado grande")
+
+    # DETECTAR FORMATO AUTOMATICAMENTE
+
+    if (
+        contenido.startswith("<?xml")
+        or contenido.startswith("<ss:Workbook")
+    ):
+
+        filas = leer_xml(contenido)
+
+        formato = "XML"
+
+    elif contenido.startswith("<"):
+
+        raise ValueError(
+            "El proveedor ha devuelto HTML en lugar de datos"
         )
-    )
 
-    empresas = []
+    else:
 
-    fecha_composicion = None
+        filas = list(
+            csv.reader(io.StringIO(contenido))
+        )
+
+        formato = "CSV"
 
     cabecera = None
 
-    inicio = None
+    fecha_composicion = None
 
-    filas_omitidas = 0
+    inicio = 0
 
     # DETECTAR FECHA Y CABECERA
 
     for i, fila in enumerate(filas):
 
         if not fila:
-
             continue
 
         columnas = [
-
-            columna.strip()
-
-            for columna in fila
+            c.strip()
+            for c in fila
         ]
 
-        if "as of" in columnas[0].casefold():
-
-            if len(columnas) > 1:
-
-                fecha_composicion = columnas[1]
-
         if (
-
-            "Name" in columnas
-
-            and "Weight (%)" in columnas
-
-            and "Asset Class" in columnas
+            "as of" in columnas[0].casefold()
+            and len(columnas) > 1
         ):
+
+            fecha_composicion = columnas[1]
+
+        if {
+            "Name",
+            "Weight (%)",
+            "Asset Class"
+        }.issubset(columnas):
 
             cabecera = columnas
 
@@ -156,14 +256,14 @@ def procesar_composicion(
     if cabecera is None:
 
         raise ValueError(
-            "Formato CSV de iShares no reconocido"
+            "Formato de composicion no reconocido"
         )
 
-    # VALIDAR FECHA
+    # VALIDAR FECHA REAL
 
-    fecha = interpretar_fecha(
-        fecha_composicion
-    )
+    fecha = interpretar_fecha(fecha_composicion)
+
+    ahora = datetime.now(timezone.utc)
 
     if fecha is None:
 
@@ -171,41 +271,33 @@ def procesar_composicion(
             "Fecha de composicion no reconocida"
         )
 
-    hoy = datetime.now(timezone.utc).date()
-
-    antiguedad_dias = (
-        hoy - fecha
+    antiguedad = (
+        ahora.date() - fecha
     ).days
 
-    if antiguedad_dias < 0:
+    if not 0 <= antiguedad <= MAX_DIAS_COMPOSICION:
 
         raise ValueError(
-            "Fecha de composicion futura"
+            "Composicion futura o demasiado antigua"
         )
 
-    if antiguedad_dias > MAX_DIAS_COMPOSICION:
+    empresas = []
 
-        raise ValueError(
-            "Composicion demasiado antigua"
-        )
+    filas_omitidas = 0
 
-    # PROCESAR TODAS LAS POSICIONES
+    # PROCESAR POSICIONES DE RENTA VARIABLE
 
     for fila in filas[inicio:]:
 
         if len(fila) != len(cabecera):
-
             continue
 
-        datos = dict(
-            zip(cabecera, fila)
-        )
-
-        # EXCLUIR EFECTIVO Y DERIVADOS
+        datos = dict(zip(cabecera, fila))
 
         if (
-            datos.get("Asset Class", "").strip()
-            != "Equity"
+            datos.get("Asset Class", "")
+            .strip()
+            .casefold() != "equity"
         ):
 
             continue
@@ -213,7 +305,6 @@ def procesar_composicion(
         try:
 
             peso = float(
-
                 datos["Weight (%)"]
                 .replace(",", "")
                 .strip()
@@ -225,31 +316,13 @@ def procesar_composicion(
 
             continue
 
+        nombre = datos.get("Name", "").strip()
+
         if (
-            not math.isfinite(peso)
-            or peso < 0
-            or peso > 100
+            not nombre
+            or not math.isfinite(peso)
+            or not 0 <= peso <= 100
         ):
-
-            filas_omitidas += 1
-
-            continue
-
-        nombre = datos.get(
-            "Name", ""
-        ).strip()
-
-        ticker = (
-
-            datos.get("Ticker")
-
-            or datos.get("Issuer Ticker")
-
-            or ""
-
-        ).strip()
-
-        if not nombre:
 
             filas_omitidas += 1
 
@@ -259,68 +332,52 @@ def procesar_composicion(
 
             "nombre": nombre,
 
-            "ticker": ticker,
+            "ticker": (
+                datos.get("Ticker", "").strip()
+                or datos.get("Issuer Ticker", "").strip()
+            ),
 
-            "isin": datos.get(
-                "ISIN", ""
-            ).strip(),
+            "isin": datos.get("ISIN", "").strip(),
 
             "peso": peso,
 
-            "sector": datos.get(
-                "Sector", ""
-            ).strip(),
+            "sector": datos.get("Sector", "").strip(),
 
-            "pais": datos.get(
-                "Location", ""
-            ).strip(),
+            "pais": datos.get("Location", "").strip(),
 
-            "bolsa": datos.get(
-                "Exchange", ""
-            ).strip(),
+            "bolsa": datos.get("Exchange", "").strip(),
 
             "divisa": datos.get(
                 "Market Currency", ""
             ).strip()
         })
 
-    # COMPROBAR QUE LA COMPOSICIÓN ES SUFICIENTE
+    # VALIDAR COMPOSICION
 
     if len(empresas) < MIN_POSICIONES:
 
         raise ValueError(
-
-            "Composicion incompleta: "
-
+            f"Composicion incompleta: "
             f"{len(empresas)} posiciones"
         )
 
     empresas.sort(
-
-        key=lambda empresa: empresa["peso"],
-
+        key=lambda e: e["peso"],
         reverse=True
     )
 
-    # CALCULAR DISTRIBUCIÓN
-
-    peso_total = sum(
-
-        empresa["peso"]
-
-        for empresa in empresas
+    peso_total = math.fsum(
+        e["peso"]
+        for e in empresas
     )
-
-    # DETECTAR POSIBLES ERRORES EN LOS PESOS
 
     if not 85 <= peso_total <= 105:
 
         raise ValueError(
-
-            "Peso total de renta variable incoherente: "
-
-            f"{peso_total:.2f} %"
+            f"Peso total incoherente: {peso_total:.2f} %"
         )
+
+    # CALCULAR DISTRIBUCION
 
     sectores = {}
 
@@ -328,24 +385,31 @@ def procesar_composicion(
 
     for empresa in empresas:
 
-        sector = (
-            empresa["sector"] or "Desconocido"
-        )
+        sector = empresa["sector"] or "Desconocido"
 
-        pais = (
-            empresa["pais"] or "Desconocido"
-        )
-
-        peso = empresa["peso"]
+        pais = empresa["pais"] or "Desconocido"
 
         sectores[sector] = (
 
-            sectores.get(sector, 0) + peso
+            sectores.get(sector, 0)
+            + empresa["peso"]
         )
 
         paises[pais] = (
 
-            paises.get(pais, 0) + peso
+            paises.get(pais, 0)
+            + empresa["peso"]
+        )
+
+    # INFORMAR DE LIMITACIONES DEL XML
+
+    aviso = None
+
+    if formato == "XML":
+
+        aviso = (
+            "El XML no incluye bolsa, pais ni ISIN individual. "
+            "Los tickers requieren verificacion antes de cotizar."
         )
 
     # RESULTADO FINAL
@@ -368,27 +432,25 @@ def procesar_composicion(
 
         "fecha_composicion_iso": fecha.isoformat(),
 
-        "antiguedad_composicion_dias": antiguedad_dias,
+        "antiguedad_composicion_dias": antiguedad,
 
-        "ultima_consulta": datetime.now(
-            timezone.utc
-        ).isoformat(),
+        "ultima_consulta": ahora.isoformat(),
 
-        "tipo_dato": (
-            "Composicion del ETF de referencia"
-        ),
+        "tipo_dato": "Composicion del ETF de referencia",
 
         "fuente": FUENTE,
 
         "url_descarga": url_descarga,
 
+        "formato": formato,
+
         "desde_cache": False,
 
-        "aviso_composicion": None
+        "aviso_composicion": aviso
     }
 
 
-# GUARDAR LA ÚLTIMA COMPOSICIÓN VÁLIDA
+# GUARDAR COMPOSICION VALIDA
 
 def guardar_cache(
     contenido,
@@ -407,14 +469,12 @@ def guardar_cache(
 
     try:
 
-        DIRECTORIO_DATOS.mkdir(
+        ARCHIVO_CACHE.parent.mkdir(
             parents=True,
             exist_ok=True
         )
 
-        temporal = ARCHIVO_CACHE.with_suffix(
-            ".tmp"
-        )
+        temporal = ARCHIVO_CACHE.with_suffix(".tmp")
 
         temporal.write_text(
 
@@ -426,9 +486,9 @@ def guardar_cache(
             encoding="utf-8"
         )
 
-        temporal.replace(
-            ARCHIVO_CACHE
-        )
+        temporal.replace(ARCHIVO_CACHE)
+
+        return True
 
     except OSError:
 
@@ -436,13 +496,28 @@ def guardar_cache(
             "No se pudo guardar la cache de iShares"
         )
 
+        return False
 
-# RECUPERAR COMPOSICIÓN ALMACENADA
+
+# CONSERVAR AVISOS EXISTENTES
+
+def agregar_aviso(resultado, aviso):
+
+    anterior = resultado.get("aviso_composicion")
+
+    resultado["aviso_composicion"] = (
+
+        anterior + " " + aviso
+
+        if anterior else aviso
+    )
+
+
+# RECUPERAR COMPOSICION ALMACENADA
 
 def leer_cache():
 
     if not ARCHIVO_CACHE.exists():
-
         return None
 
     try:
@@ -455,102 +530,162 @@ def leer_cache():
         )
 
         fecha_descarga = datetime.fromisoformat(
-
             datos["fecha_descarga"]
         )
 
-        ahora = datetime.now(timezone.utc)
+        if fecha_descarga.tzinfo is None:
+            return None
 
         horas = (
 
-            ahora - fecha_descarga
+            datetime.now(timezone.utc)
+            - fecha_descarga
 
         ).total_seconds() / 3600
 
-        if horas < 0:
+        origen = datos["url_descarga"]
+
+        if (
+            horas < 0
+
+            or origen not in URLS_COMPOSICION + [
+
+                FUENTE_MANUAL,
+
+                FUENTE_XML_MANUAL
+            ]
+        ):
 
             return None
-
-        if datos["url_descarga"] not in URLS_COMPOSICION:
-
-            return None
-
-        # VOLVER A VALIDAR LOS DATOS GUARDADOS
 
         resultado = procesar_composicion(
 
             datos["contenido"],
 
-            datos["url_descarga"]
+            origen
         )
 
-        resultado["desde_cache"] = True
+        resultado.update({
 
-        resultado["ultima_consulta"] = (
+            "desde_cache": True,
 
-            datos["fecha_descarga"]
+            "ultima_consulta": datos["fecha_descarga"],
+
+            "antiguedad_cache_horas": round(horas, 2)
+        })
+
+        agregar_aviso(
+            resultado,
+            "Composicion recuperada de la cache local."
         )
 
-        resultado["antiguedad_cache_horas"] = (
+        if origen in (
+            FUENTE_MANUAL,
+            FUENTE_XML_MANUAL
+        ):
 
-            round(horas, 2)
-        )
-
-        resultado["aviso_composicion"] = (
-
-            "Composicion recuperada de la cache local. "
-            "Consultar la fecha real de composicion."
-        )
+            agregar_aviso(
+                resultado,
+                "Documento importado manualmente."
+            )
 
         return resultado
 
     except (
-
         OSError,
-
         ValueError,
-
         TypeError,
-
         KeyError,
-
-        AttributeError
-
+        AttributeError,
+        csv.Error,
+        ET.ParseError
     ):
 
         logger.warning(
-
             "Cache de iShares no disponible o no valida"
         )
 
         return None
 
 
-# DESCARGAR COMPOSICIÓN DEL ETF
+# IMPORTACION MANUAL DE EMERGENCIA
+
+def importar_csv(ruta):
+
+    # Admite CSV oficial y Excel XML oficial
+    # del mismo ETF.
+
+    contenido = Path(ruta).read_text(
+        encoding="utf-8-sig"
+    )
+
+    origen = (
+
+        FUENTE_XML_MANUAL
+
+        if contenido.lstrip().startswith("<")
+
+        else FUENTE_MANUAL
+    )
+
+    resultado = procesar_composicion(
+        contenido,
+        origen
+    )
+
+    cache = leer_cache()
+
+    if cache and (
+
+        resultado["fecha_composicion_iso"]
+
+        < cache["fecha_composicion_iso"]
+    ):
+
+        raise ValueError(
+            "El documento importado es anterior a la cache"
+        )
+
+    if not guardar_cache(
+
+        contenido,
+
+        origen,
+
+        resultado["ultima_consulta"]
+    ):
+
+        raise RuntimeError(
+            "No se pudo guardar el documento importado"
+        )
+
+    return leer_cache()
+
+
+# DESCARGAR COMPOSICION DEL ETF
 
 def obtener_composicion():
 
     cache = leer_cache()
 
-    # UTILIZAR CACHÉ RECIENTE
+    # UTILIZAR CACHE RECIENTE
 
-    if cache:
+    if cache and (
 
-        if (
-            cache["antiguedad_cache_horas"]
-            < HORAS_CACHE
-        ):
+        cache["antiguedad_cache_horas"]
 
-            logger.info(
+        < HORAS_CACHE
+    ):
 
-                "Utilizando cache reciente de iShares"
-            )
+        logger.info(
+            "Utilizando cache reciente de iShares"
+        )
 
-            return cache
+        return cache
 
     errores = []
 
-    # INTENTAR LAS DIRECCIONES DE DESCARGA
+    # PRIORIZAR DESCARGA OFICIAL XML
 
     for url in URLS_COMPOSICION:
 
@@ -560,14 +695,15 @@ def obtener_composicion():
 
                 url,
 
-                timeout=(5, 20),
+                timeout=(5, 25),
 
                 headers={
 
                     "User-Agent": "WorldMarketAI/0.4",
 
                     "Accept": (
-                        "text/csv,application/octet-stream,*/*"
+                        "application/vnd.ms-excel,"
+                        "text/csv,application/xml,*/*"
                     ),
 
                     "Accept-Language": "en-GB,en;q=0.9"
@@ -580,21 +716,6 @@ def obtener_composicion():
                 "utf-8-sig"
             )
 
-            # EVITAR PROCESAR PÁGINAS WEB COMO CSV
-
-            inicio = contenido.lstrip().casefold()
-
-            if (
-
-                inicio.startswith("<!doctype html")
-
-                or inicio.startswith("<html")
-            ):
-
-                raise ValueError(
-                    "iShares ha devuelto HTML en lugar de CSV"
-                )
-
             resultado = procesar_composicion(
 
                 contenido,
@@ -602,7 +723,7 @@ def obtener_composicion():
                 url
             )
 
-            # NO SUSTITUIR UNA COPIA POR OTRA MÁS ANTIGUA
+            # NO SUSTITUIR DATOS POR OTROS MAS ANTIGUOS
 
             if cache and (
 
@@ -613,8 +734,8 @@ def obtener_composicion():
 
                 raise ValueError(
 
-                    "La composicion descargada es anterior "
-                    "a la almacenada"
+                    "La composicion descargada es "
+                    "anterior a la cache"
                 )
 
             guardar_cache(
@@ -628,7 +749,9 @@ def obtener_composicion():
 
             logger.info(
 
-                "Composicion de iShares obtenida: %s posiciones",
+                "Composicion iShares (%s): %s posiciones",
+
+                resultado["formato"],
 
                 resultado["total_posiciones"]
             )
@@ -641,7 +764,9 @@ def obtener_composicion():
 
             ValueError,
 
-            csv.Error
+            csv.Error,
+
+            ET.ParseError
 
         ) as error:
 
@@ -649,35 +774,30 @@ def obtener_composicion():
 
             logger.warning(
 
-                "Error descargando iShares: %s",
+                "Error descargando composicion: %s",
 
                 error
             )
 
-    # UTILIZAR LA ÚLTIMA COPIA VÁLIDA
+    # RECUPERAR ULTIMA COPIA VALIDA
 
     if cache:
 
-        cache["aviso_composicion"] = (
+        agregar_aviso(
 
-            "No se pudo actualizar iShares. "
-            "Se utiliza la ultima composicion valida "
-            "almacenada."
-        )
+            cache,
 
-        logger.warning(
-
-            cache["aviso_composicion"]
+            "No se pudo actualizar iShares; "
+            "se utiliza la ultima copia valida."
         )
 
         return cache
 
-    # NO INVENTAR DATOS SI FALLAN TODAS LAS FUENTES
+    # NO INVENTAR DATOS SI FALLAN LAS FUENTES
 
     raise RuntimeError(
 
         "No se ha podido obtener una composicion "
-
         "valida de iShares. "
 
         + " | ".join(errores)

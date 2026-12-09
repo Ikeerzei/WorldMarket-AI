@@ -1,4 +1,5 @@
 
+import math
 import re
 
 from datetime import datetime
@@ -8,7 +9,7 @@ from zoneinfo import ZoneInfo
 import discord
 
 
-# CONFIGURACIÓN VISUAL
+# CONFIGURACION VISUAL
 
 VERDE = 0x23A55A
 ROJO = 0xED4245
@@ -18,9 +19,23 @@ AMARILLO = 0xF0B232
 ZONA_HORARIA = ZoneInfo("Europe/Madrid")
 
 
-# EMOJIS DINÁMICOS
+# VALIDAR DATOS NUMERICOS
+
+def numero_valido(valor):
+
+    return (
+        isinstance(valor, (int, float))
+        and not isinstance(valor, bool)
+        and math.isfinite(valor)
+    )
+
+
+# EMOJIS DINAMICOS
 
 def emoji_variacion(variacion):
+
+    if not numero_valido(variacion):
+        return "⚪"
 
     if variacion > 0:
         return "📈"
@@ -33,7 +48,7 @@ def emoji_variacion(variacion):
 
 def emoji_tendencia(tendencia):
 
-    tendencia = tendencia.casefold()
+    tendencia = str(tendencia or "").casefold()
 
     if "alcista" in tendencia:
         return "📈"
@@ -52,7 +67,10 @@ def obtener_color(mercado):
     if not mercado or not mercado.get("es_hoy"):
         return AMARILLO
 
-    variacion = mercado["variacion"]
+    variacion = mercado.get("variacion")
+
+    if not numero_valido(variacion):
+        return GRIS
 
     if variacion > 0:
         return VERDE
@@ -63,14 +81,20 @@ def obtener_color(mercado):
     return GRIS
 
 
-# FORMATO DE NÚMEROS
+# FORMATO DE NUMEROS
 
 def formato_porcentaje(valor):
+
+    if not numero_valido(valor):
+        return "No disponible"
 
     return f"{valor:+.2f}".replace(".", ",") + " %"
 
 
 def formato_precio(valor):
+
+    if not numero_valido(valor):
+        return "No disponible"
 
     return f"{valor:.4f}".replace(".", ",") + " €"
 
@@ -89,6 +113,10 @@ def formato_fecha_hora(valor):
         )
 
         if fecha.tzinfo is None:
+
+            if len(valor) == 10:
+                return fecha.strftime("%d/%m/%Y")
+
             return valor
 
         return fecha.astimezone(
@@ -100,7 +128,41 @@ def formato_fecha_hora(valor):
         return str(valor)
 
 
-# EVITAR TEXTOS CORTADOS Y FORMATO INCORRECTO
+# VALIDAR ENLACES
+
+def url_valida(url):
+
+    if not isinstance(url, str):
+        return False
+
+    try:
+
+        partes = urlsplit(url)
+
+        return (
+            partes.scheme in ("http", "https")
+            and bool(partes.netloc)
+            and len(url) <= 350
+            and not re.search(r"[\s<>()]", url)
+            and not partes.username
+            and not partes.password
+        )
+
+    except ValueError:
+        return False
+
+
+# ESCAPAR FORMATO DE DISCORD
+
+def escapar_texto(texto):
+
+    return discord.utils.escape_markdown(
+        discord.utils.escape_mentions(texto),
+        ignore_links=False
+    )
+
+
+# PROTEGER Y LIMPIAR TEXTOS
 
 def texto_seguro(texto, limite=300):
 
@@ -111,18 +173,17 @@ def texto_seguro(texto, limite=300):
         "",
         texto
     )
-    # ELIMINAR REFERENCIAS INTERNAS DE LA IA
 
     texto = re.sub(
-        r"\(\s*(?:ACTIVO_)?NOTICIA_\d+\s*\)",
-        "",
+        r"\b(?:ACTIVO_)?NOTICIA_\d+\b",
+        "la noticia citada",
         texto,
         flags=re.IGNORECASE
     )
 
     texto = re.sub(
-        r"\b(?:ACTIVO_)?NOTICIA_\d+\b",
-        "la noticia",
+        r"\bEVENTO_\d+\b",
+        "el acontecimiento económico",
         texto,
         flags=re.IGNORECASE
     )
@@ -132,23 +193,17 @@ def texto_seguro(texto, limite=300):
         r"\1",
         texto
     )
+
     texto = " ".join(texto.split())
 
     if not texto:
         return "No disponible."
 
-    def escapar(valor):
+    if len(escapar_texto(texto)) <= limite:
 
-        return discord.utils.escape_markdown(
-            discord.utils.escape_mentions(valor),
-            ignore_links=False
-        )
+        return escapar_texto(texto)
 
-    if len(escapar(texto)) <= limite:
-
-        return escapar(texto)
-
-    # CONSERVAR FRASES COMPLETAS
+    # PRIORIZAR FRASES COMPLETAS
 
     frases = re.split(
         r"(?<=[.!?])\s+",
@@ -163,15 +218,15 @@ def texto_seguro(texto, limite=300):
             resumen + " " + frase
         ).strip()
 
-        if len(escapar(candidato)) > limite:
+        if len(escapar_texto(candidato)) > limite:
             break
 
         resumen = candidato
 
     if resumen:
-        return escapar(resumen)
+        return escapar_texto(resumen)
 
-    # ÚLTIMO RECURSO: RECORTAR POR PALABRAS
+    # ULTIMO RECURSO PARA TEXTOS NO GENERADOS POR IA
 
     palabras = texto.split()
 
@@ -179,13 +234,217 @@ def texto_seguro(texto, limite=300):
 
         candidato = " ".join(palabras) + "…"
 
-        if len(escapar(candidato)) <= limite:
+        if len(escapar_texto(candidato)) <= limite:
 
-            return escapar(candidato)
+            return escapar_texto(candidato)
 
         palabras.pop()
 
     return "…"
+
+
+# TRADUCIR REFERENCIAS INTERNAS
+
+def sustituir_referencias(texto, evidencias):
+
+    texto = str(texto or "")
+
+    def reemplazar(coincidencia):
+
+        identificador = coincidencia.group(0).upper()
+
+        evidencia = evidencias.get(
+            identificador, {}
+        )
+
+        if identificador.startswith("EVENTO_"):
+
+            return (
+                evidencia.get("nombre")
+                or "el acontecimiento económico"
+            )
+
+        if identificador.startswith("ACTIVO_NOTICIA_"):
+
+            return "la noticia del activo"
+
+        if identificador.startswith("NOTICIA_"):
+
+            return "la noticia citada"
+
+        return identificador
+
+    texto = re.sub(
+
+        r"\b(?:ACTIVO_NOTICIA|NOTICIA|EVENTO)_\d+\b",
+
+        reemplazar,
+
+        texto,
+
+        flags=re.IGNORECASE
+    )
+
+    equivalencias = {
+
+        "FUNDAMENTALES_ACTIVO": "datos fundamentales",
+        "ESTADISTICA": "análisis estadístico",
+        "BACKTEST": "evaluación histórica del modelo",
+        "HISTORICO": "historial financiero",
+        "RADAR": "radar de inversión"
+    }
+
+    for identificador, nombre in equivalencias.items():
+
+        texto = re.sub(
+
+            rf"\b{identificador}\b",
+
+            nombre,
+
+            texto
+        )
+
+    # LAS REFERENCIAS NUMERADAS SE GENERAN EN PYTHON
+
+    texto = re.sub(
+        r"\[\d+\]",
+        "",
+        texto
+    )
+
+    return " ".join(texto.split())
+
+
+# PROTEGER TEXTOS GENERADOS POR IA
+
+def texto_ia(texto, evidencias, limite=400):
+
+    texto = sustituir_referencias(
+        texto,
+        evidencias
+    )
+
+    texto = re.sub(
+        r"https?://\S+",
+        "",
+        texto
+    )
+
+    texto = " ".join(texto.split())
+
+    if not texto:
+        return None
+
+    # CONTROL CONSERVADOR DE CIFRAS GENERADAS
+    #
+    # Hasta disponer de validacion numerica especifica,
+    # no publicar cifras generadas por el modelo como
+    # si hubieran sido verificadas.
+    #
+    # Los datos calculados por Python no se modifican.
+
+    if re.search(r"\d", texto):
+
+        return None
+
+    protegido = escapar_texto(texto)
+
+    if len(protegido) <= limite:
+
+        return protegido
+
+    # EVITAR PUBLICAR EXPLICACIONES INCOMPLETAS
+
+    frases = re.split(
+        r"(?<=[.!?])\s+",
+        texto
+    )
+
+    completas = []
+
+    for frase in frases:
+
+        if not re.search(r"[.!?]$", frase):
+            break
+
+        candidato = " ".join(
+            completas + [frase]
+        )
+
+        if len(escapar_texto(candidato)) > limite:
+            break
+
+        completas.append(frase)
+
+    if completas:
+
+        return escapar_texto(
+            " ".join(completas)
+        )
+
+    return None
+
+
+# AGRUPAR CAMPOS SIN CORTAR INFORMACION
+
+def agregar_bloques(
+    embed,
+    nombre,
+    bloques,
+    limite=1000
+):
+
+    acumulado = ""
+
+    continuacion = False
+
+    for bloque in bloques:
+
+        if not bloque:
+            continue
+
+        candidato = (
+            acumulado + "\n\n" + bloque
+        ).strip()
+
+        if len(candidato) > limite and acumulado:
+
+            embed.add_field(
+
+                name=(
+                    nombre + " · continuación"
+                    if continuacion
+                    else nombre
+                ),
+
+                value=acumulado,
+
+                inline=False
+            )
+
+            acumulado = bloque
+
+            continuacion = True
+
+        else:
+
+            acumulado = candidato
+
+    if acumulado:
+
+        embed.add_field(
+
+            name=(
+                nombre + " · continuación"
+                if continuacion
+                else nombre
+            ),
+
+            value=acumulado,
+
+            inline=False
+        )
 
 
 # CREAR INFORME PRINCIPAL
@@ -193,16 +452,40 @@ def texto_seguro(texto, limite=300):
 def crear_embed(informe):
 
     fidelity = informe.get("fidelity")
+
     mercado = informe.get("mercado")
+
+    empresas = informe.get("empresas")
+
+    calendario = informe.get("calendario")
+
+    calendario_economico = informe.get(
+        "calendario_economico"
+    )
+
     ia = informe.get("analisis_ia") or {}
 
     evidencias = {
+
         evidencia["id"]: evidencia
+
         for evidencia in informe.get("evidencias", [])
+
+        if evidencia.get("id")
     }
 
     fuentes = {}
+
     detalles_fuentes = {}
+
+    textos_omitidos = False
+
+    avisos_tendencias = False
+
+    TEXTO_PENDIENTE = (
+        "Explicación pendiente de contraste."
+    )
+
     # REGISTRAR FUENTES REALES
 
     def registrar_fuentes(identificadores, maximo=2):
@@ -219,22 +502,15 @@ def crear_embed(informe):
             datos = evidencia.get("datos") or {}
 
             url = (
+
                 evidencia.get("enlace")
+
                 or datos.get("fuente")
+
                 or evidencia.get("fuente")
             )
 
-            if not isinstance(url, str):
-                continue
-
-            partes = urlsplit(url)
-
-            if (
-                partes.scheme not in ("http", "https")
-                or not partes.netloc
-                or len(url) > 250
-                or re.search(r"[\s<>()]", url)
-            ):
+            if not url_valida(url):
                 continue
 
             if url not in fuentes:
@@ -245,37 +521,82 @@ def crear_embed(informe):
 
                 titulo = evidencia.get("titulo")
 
+                fecha_publicacion = None
+
                 if identificador == "FONDO":
 
                     medio = "Yahoo Finance"
-                    titulo = "Valor liquidativo del fondo Fidelity"
+
+                    titulo = (
+                        "Valor liquidativo del fondo Fidelity"
+                    )
 
                 elif identificador == "MERCADO":
 
                     medio = "Yahoo Finance"
-                    titulo = "Cotizacion del ETF MSCI World"
+
+                    titulo = (
+                        "Cotización del ETF MSCI World"
+                    )
 
                 elif identificador == "EMPRESAS":
 
                     medio = "iShares"
-                    titulo = "Composicion del ETF de referencia"
+
+                    titulo = (
+                        "Composición del ETF de referencia"
+                    )
 
                 elif identificador.startswith("EVENTO_"):
 
                     medio = evidencia.get("organismo")
-                    titulo = "Calendario economico oficial"
+
+                    titulo = evidencia.get("nombre")
+
+                elif identificador == "HISTORICO":
+
+                    medio = urlsplit(url).netloc
+
+                    titulo = "Histórico de cotizaciones"
+
+                elif identificador in (
+                    "ESTADISTICA",
+                    "BACKTEST"
+                ):
+
+                    medio = urlsplit(url).netloc
+
+                    titulo = (
+                        "Datos utilizados por el modelo estadístico"
+                    )
+
+                elif identificador.startswith((
+                    "NOTICIA_",
+                    "ACTIVO_NOTICIA_"
+                )):
+
+                    fecha_publicacion = (
+
+                        evidencia.get("fecha")
+
+                        or evidencia.get("fecha_publicacion")
+                    )
 
                 detalles_fuentes[url] = {
 
                     "medio": (
-                        medio or partes.netloc
+                        medio or urlsplit(url).netloc
                     ),
 
                     "titulo": (
-                        titulo or evidencia.get("tipo")
-                        or "Informacion financiera"
-                    )
+                        titulo
+                        or evidencia.get("tipo")
+                        or "Información financiera"
+                    ),
+
+                    "fecha_publicacion": fecha_publicacion
                 }
+
             referencia = f"[{fuentes[url]}]"
 
             if referencia not in referencias:
@@ -286,6 +607,27 @@ def crear_embed(informe):
                 break
 
         return " ".join(referencias)
+
+    # PROCESAR TEXTOS DE IA Y REGISTRAR OMISIONES
+
+    def lectura_ia(texto, limite=400):
+
+        nonlocal textos_omitidos
+
+        resultado = texto_ia(
+            texto,
+            evidencias,
+            limite
+        )
+
+        if resultado is None:
+
+            if texto:
+                textos_omitidos = True
+
+            return TEXTO_PENDIENTE
+
+        return resultado
 
     # CABECERA
 
@@ -308,11 +650,14 @@ def crear_embed(informe):
 
     if mercado:
 
-        variacion = mercado["variacion"]
+        variacion = mercado.get("variacion")
 
         nombre = (
+
             "📊 Mercado hoy · ETF"
-            if mercado["es_hoy"]
+
+            if mercado.get("es_hoy")
+
             else "📊 Última sesión · ETF"
         )
 
@@ -321,19 +666,28 @@ def crear_embed(informe):
         )
 
         valor = (
+
             f"**{formato_porcentaje(variacion)}** "
+
             f"{emoji_variacion(variacion)}\n"
-            f"{mercado['fecha']} {referencias}"
+
+            f"{mercado.get('fecha', 'Sin fecha')} "
+
+            f"{referencias}"
         )
 
     else:
 
         nombre = "📊 Mercado · ETF"
+
         valor = "⚠️ Datos no disponibles."
 
     embed.add_field(
+
         name=nombre,
+
         value=valor,
+
         inline=True
     )
 
@@ -341,17 +695,23 @@ def crear_embed(informe):
 
     if fidelity:
 
-        variacion = fidelity["variacion"]
+        variacion = fidelity.get("variacion")
 
         referencias = registrar_fuentes(
             ["FONDO"], 1
         )
 
         valor = (
-            f"**{formato_precio(fidelity['ultimo_valor'])}**\n"
+
+            f"**{formato_precio(fidelity.get('ultimo_valor'))}**\n"
+
             f"{formato_porcentaje(variacion)} "
+
             f"{emoji_variacion(variacion)}\n"
-            f"{fidelity['fecha']} {referencias}"
+
+            f"{fidelity.get('fecha', 'Sin fecha')} "
+
+            f"{referencias}"
         )
 
     else:
@@ -359,8 +719,11 @@ def crear_embed(informe):
         valor = "⚠️ Datos no disponibles."
 
     embed.add_field(
+
         name="💶 Último valor del fondo",
+
         value=valor,
+
         inline=True
     )
 
@@ -382,36 +745,137 @@ def crear_embed(informe):
         dato = ia.get(clave)
 
         if not dato:
+
+            lineas.append(
+
+                f"**{nombre}:** ⚪ No disponible"
+            )
+
             continue
 
-        direccion = dato["direccion"]
-        confianza = dato["confianza"]
+        identificadores = [
 
-        referencias = registrar_fuentes(
-            dato.get("fuentes"), 1
+            referencia
+
+            for referencia in dato.get("fuentes", [])
+
+            if referencia in evidencias
+        ]
+
+        direccion = dato.get(
+            "direccion",
+            "Evidencia insuficiente"
         )
 
-        if not referencias:
+        confianza = dato.get(
+            "confianza",
+            "Insuficiente"
+        )
+
+        # COMPROBAR LA CALIDAD DE LAS REFERENCIAS
+
+        tiene_historico = any(
+
+            identificador in {
+
+                "HISTORICO",
+
+                "ESTADISTICA",
+
+                "BACKTEST"
+            }
+
+            for identificador in identificadores
+        )
+
+        tiene_contexto = any(
+
+            evidencias[identificador].get(
+                "uso_evidencia"
+            ) == "Contexto estrategico"
+
+            for identificador in identificadores
+        )
+
+        tiene_noticias = any(
+
+            evidencias[identificador].get(
+                "uso_evidencia"
+            ) == "Actualidad financiera"
+
+            for identificador in identificadores
+        )
+
+        suficientes = (
+
+            tiene_historico or tiene_noticias
+        )
+
+        # NO JUSTIFICAR EL LARGO PLAZO CON NOTICIAS DIARIAS
+
+        if clave == "largo_plazo":
+
+            suficientes = (
+
+                tiene_historico and tiene_contexto
+            )
+
+            if confianza == "Media":
+                confianza = "Baja"
+
+        if confianza == "Alta":
+
+            confianza = "Media"
+
+        if clave == "largo_plazo" and confianza == "Media":
+
+            confianza = "Baja"
+
+        referencias = ""
+
+        if suficientes:
+
+            referencias = registrar_fuentes(
+
+                identificadores,
+
+                maximo=3
+            )
+
+        if (
+
+            not suficientes
+
+            or not referencias
+
+            or direccion == "Evidencia insuficiente"
+
+            or confianza == "Insuficiente"
+        ):
 
             direccion = "Evidencia insuficiente"
+
             confianza = "Insuficiente"
+
+            referencias = ""
+
+            avisos_tendencias = True
 
         emoji = emoji_tendencia(direccion)
 
         lineas.append(
+
             f"**{nombre}:** {emoji} {direccion}"
+
             f" · {confianza} {referencias}"
         )
 
-    if not lineas:
-
-        lineas.append(
-            "⚠️ Tendencias no disponibles."
-        )
-
     embed.add_field(
+
         name="🔮 Tendencias previstas",
+
         value="\n".join(lineas),
+
         inline=False
     )
 
@@ -430,27 +894,86 @@ def crear_embed(informe):
         "Evidencia insuficiente": "⚪"
     }
 
-    texto_entrada = (
-        "⚠️ Valoración de entrada no disponible."
-    )
-
     if entrada:
 
-        referencias = registrar_fuentes(
-            entrada.get("fuentes"), 2
+        identificadores = [
+
+            identificador
+
+            for identificador in entrada.get("fuentes", [])
+
+            if identificador in evidencias
+        ]
+
+        tiene_evidencias = any(
+
+            identificador in {
+
+                "HISTORICO",
+                "ESTADISTICA",
+                "BACKTEST",
+                "EMPRESAS"
+            }
+
+            or evidencias[identificador].get(
+                "uso_evidencia"
+            ) in {
+
+                "Actualidad financiera",
+
+                "Contexto estrategico"
+            }
+
+            for identificador in identificadores
         )
 
-        valoracion = entrada["valoracion"]
+        referencias = registrar_fuentes(
+
+            identificadores,
+
+            maximo=3
+        )
+
+        valoracion = entrada.get(
+
+            "valoracion",
+
+            "Evidencia insuficiente"
+        )
+
+        confianza = entrada.get(
+
+            "confianza",
+
+            "Insuficiente"
+        )
+
+        motivo = lectura_ia(
+            entrada.get("motivo"), 450
+        )
 
         if (
+
             not referencias
-            or valoracion == "Evidencia insuficiente"
+
+            or not tiene_evidencias
+
+            or motivo == TEXTO_PENDIENTE
+
+            or confianza == "Insuficiente"
         ):
 
+            valoracion = "Evidencia insuficiente"
+
+        if valoracion == "Evidencia insuficiente":
+
             texto_entrada = (
+
                 "⚪ **Evidencia insuficiente**\n"
-                "No existen datos suficientes para "
-                "determinar un momento de entrada."
+
+                "No existe una valoración de entrada "
+
+                "suficientemente respaldada."
             )
 
         else:
@@ -459,59 +982,208 @@ def crear_embed(informe):
                 valoracion, "⚪"
             )
 
-            motivo = texto_seguro(
-                entrada.get("motivo"), 220
-            )
-
-            riesgo = texto_seguro(
-                entrada.get("riesgo"), 100
-            )
+            if confianza == "Alta":
+                confianza = "Media"
 
             texto_entrada = (
+
                 f"**{emoji} {valoracion}**\n"
-                f"**Horizonte:** {entrada['horizonte']}\n\n"
+
+                f"**Horizonte:** {entrada.get('horizonte')}\n\n"
+
                 f"**Motivo:** {motivo}\n\n"
+
+                f"**Confianza:** {confianza} {referencias}"
             )
 
+        embed.add_field(
+
+            name="💶 Momento de entrada",
+
+            value=texto_entrada,
+
+            inline=False
+        )
+
+        if valoracion != "Evidencia insuficiente":
+
+            detalles_entrada = []
+
             if valoracion in (
+
                 "Mejor esperar",
+
                 "Entrada desfavorable"
             ):
 
-                esperar = texto_seguro(
-                    entrada.get("que_esperar"), 130
+                esperar = lectura_ia(
+
+                    entrada.get("que_esperar"),
+
+                    350
                 )
 
-                texto_entrada += (
-                    f"**¿A qué esperamos?** {esperar}\n\n"
+                detalles_entrada.append(
+
+                    f"**¿A qué esperamos?** {esperar}"
                 )
 
-            revisar = texto_seguro(
-                entrada.get("cuando_revisar"), 110
+            revisar = lectura_ia(
+
+                entrada.get("cuando_revisar"),
+
+                350
             )
 
-            condicion = texto_seguro(
-                entrada.get("condicion_cambio"), 130
+            condicion = lectura_ia(
+
+                entrada.get("condicion_cambio"),
+
+                350
             )
 
-            texto_entrada += (
+            riesgo = lectura_ia(
 
-                f"**¿Cuándo revisar?** {revisar}\n\n"
+                entrada.get("riesgo"),
 
-                f"**¿Qué cambiaría la valoración?** "
-                f"{condicion}\n\n"
-
-                f"**Riesgo:** {riesgo}\n"
-
-                f"**Confianza:** {entrada['confianza']} "
-                f"{referencias}"
+                250
             )
 
-    embed.add_field(
-        name="💶 Momento de entrada",
-        value=texto_entrada,
-        inline=False
-    )
+            detalles_entrada.extend([
+
+                f"**¿Cuándo revisar?** {revisar}",
+
+                f"**¿Qué cambiaría la valoración?** {condicion}",
+
+                f"**Riesgo:** {riesgo}"
+            ])
+
+            agregar_bloques(
+
+                embed,
+
+                "🎯 Condiciones de seguimiento",
+
+                detalles_entrada
+            )
+
+    else:
+
+        embed.add_field(
+
+            name="💶 Momento de entrada",
+
+            value="⚠️ Valoración no disponible.",
+
+            inline=False
+        )
+
+    # ANALISIS PARCIAL DE EMPRESAS
+
+    if empresas:
+
+        cobertura = empresas.get(
+            "cobertura_renta_variable"
+        )
+
+        contribucion = empresas.get(
+            "contribucion_parcial_pp"
+        )
+
+        periodo = empresas.get(
+            "periodo_analizado"
+        )
+
+        analizadas = empresas.get(
+            "posiciones_analizadas", 0
+        )
+
+        referencias = registrar_fuentes(
+
+            ["EMPRESAS"],
+
+            maximo=1
+        )
+
+        lineas_empresas = [
+
+            f"**Empresas analizadas:** {analizadas}"
+        ]
+
+        if numero_valido(cobertura):
+
+            cobertura_texto = (
+
+                f"{cobertura:.2f}"
+
+                .replace(".", ",")
+            )
+
+            lineas_empresas.append(
+
+                f"**Cobertura de renta variable:** "
+
+                f"{cobertura_texto} %"
+            )
+
+        if numero_valido(contribucion):
+
+            contribucion_texto = (
+
+                f"{contribucion:+.3f}"
+
+                .replace(".", ",")
+            )
+
+            lineas_empresas.append(
+
+                f"**Contribución parcial estimada:** "
+
+                f"{contribucion_texto} pp "
+
+                f"{emoji_variacion(contribucion)}"
+            )
+
+        if isinstance(periodo, (tuple, list)):
+
+            if len(periodo) == 2:
+
+                inicio = formato_fecha_hora(
+                    periodo[0]
+                )
+
+                final = formato_fecha_hora(
+                    periodo[1]
+                )
+
+                lineas_empresas.append(
+
+                    f"**Periodo histórico:** {inicio} - {final}"
+                )
+
+        lineas_empresas.extend([
+
+            "",
+
+            "Estimación parcial con cierres históricos "
+
+            "y pesos del ETF. No representa su "
+
+            "rentabilidad completa.",
+
+            f"Composición iShares {referencias}. "
+
+            "Cotizaciones: Yahoo Finance."
+        ])
+
+        embed.add_field(
+
+            name="🏢 Impacto de las principales empresas",
+
+            value="\n".join(lineas_empresas),
+
+            inline=False
+        )
 
     # CLAVES DEL MERCADO
 
@@ -534,90 +1206,118 @@ def crear_embed(informe):
 
             for identificador in clave.get("fuentes", [])
 
-            if evidencias.get(
-                identificador, {}
-            ).get("enlace")
+            if identificador.startswith("NOTICIA_")
 
-            and not identificador.startswith(
-                "ACTIVO_NOTICIA_"
+            and evidencias.get(
+
+                identificador, {}
+
+            ).get("uso_evidencia") == "Actualidad financiera"
+
+            and url_valida(
+
+                evidencias[identificador].get("enlace")
             )
         ]
 
+        if not identificadores:
+            continue
+
         referencias = registrar_fuentes(
-            identificadores, 1
+
+            identificadores,
+
+            maximo=2
         )
 
         if not referencias:
             continue
 
         emoji = emojis_impacto.get(
-            clave.get("impacto"), "🟡"
+
+            clave.get("impacto"),
+
+            "🟡"
         )
 
-        titulo = texto_seguro(
-            clave.get("titulo"), 65
+        titulo = lectura_ia(
+            clave.get("titulo"), 120
         )
 
-        explicacion = texto_seguro(
-            clave.get("explicacion"), 270
+        explicacion = lectura_ia(
+
+            clave.get("explicacion"),
+
+            400
         )
 
-        claves.append(
-            f"**{emoji} {titulo}**\n"
-            f"{explicacion} {referencias}"
-        )
+        # CONSERVAR EL TITULAR ORIGINAL SI LA IA
+        # INCLUYE AFIRMACIONES NUMERICAS NO VALIDADAS
+
+        if (
+
+            titulo == TEXTO_PENDIENTE
+
+            or explicacion == TEXTO_PENDIENTE
+        ):
+
+            evidencia = evidencias[
+                identificadores[0]
+            ]
+
+            titulo = texto_seguro(
+
+                evidencia.get("titulo"),
+
+                180
+            )
+
+            claves.append(
+
+                f"**📰 {titulo}**\n"
+
+                "Interpretación de IA pendiente de contraste. "
+
+                f"{referencias}"
+            )
+
+        else:
+
+            claves.append(
+
+                f"**{emoji} {titulo}**\n"
+
+                f"{explicacion} {referencias}"
+            )
 
     if claves:
 
-        # SEPARAR BLOQUES PARA RESPETAR
-        # LOS LÍMITES DE DISCORD
+        agregar_bloques(
 
-        bloque = ""
+            embed,
 
-        for clave in claves:
+            "📰 Claves del mercado · Interpretación IA",
 
-            candidato = (
-                bloque + "\n\n" + clave
-            ).strip()
-
-            if len(candidato) > 1000:
-
-                embed.add_field(
-                    name="📰 Claves del mercado",
-                    value=bloque,
-                    inline=False
-                )
-
-                bloque = clave
-
-            else:
-
-                bloque = candidato
-
-        if bloque:
-
-            embed.add_field(
-                name="📰 Claves del mercado",
-                value=bloque,
-                inline=False
-            )
+            claves
+        )
 
     else:
 
         embed.add_field(
+
             name="📰 Claves del mercado",
+
             value=(
+
                 "No hay noticias suficientemente "
+
                 "respaldadas para destacar."
             ),
+
             inline=False
         )
 
-    # PRÓXIMOS ACONTECIMIENTOS ECONÓMICOS
-
-    calendario_economico = informe.get(
-        "calendario_economico"
-    )
+    # CALENDARIO ECONOMICO
 
     if calendario_economico:
 
@@ -630,32 +1330,36 @@ def crear_embed(informe):
         banderas = {
 
             "FED": "🇺🇸",
+
             "BLS": "🇺🇸",
+
             "BEA": "🇺🇸",
+
             "BCE": "🇪🇺"
         }
 
         for evento in eventos[:5]:
 
+            organismo = evento.get("organismo")
+
             bandera = banderas.get(
-                evento["organismo"], "🌍"
+                organismo, "🌍"
             )
 
             nombre = texto_seguro(
-                evento["nombre"], 100
+
+                evento.get("nombre"),
+
+                120
             )
 
-            if evento.get("hora_confirmada", True):
+            fecha = formato_fecha_hora(
+                evento.get("fecha")
+            )
 
-                fecha = formato_fecha_hora(
-                    evento["fecha"]
-                )
-
-            else:
-
-                fecha = datetime.fromisoformat(
-                    evento["fecha"]
-                ).strftime("%d/%m/%Y")
+            if not evento.get(
+                "hora_confirmada", True
+            ):
 
                 fecha += " · Hora sin confirmar"
 
@@ -663,9 +1367,20 @@ def crear_embed(informe):
 
                 "🔴 Alto"
 
-                if evento["impacto"] == "Alto"
+                if evento.get("impacto") == "Alto"
 
                 else "🟡 Medio"
+            )
+
+            url = evento.get("fuente")
+
+            enlace = (
+
+                f" · [Fuente]({url})"
+
+                if url_valida(url)
+
+                else ""
             )
 
             lineas_eventos.append(
@@ -674,34 +1389,18 @@ def crear_embed(informe):
 
                 f"📅 {fecha}\n"
 
-                f"Relevancia: {impacto} · "
-
-                f"[Fuente]({evento['fuente']})"
+                f"Relevancia: {impacto}{enlace}"
             )
 
         if lineas_eventos:
 
-            bloque_eventos = ""
+            agregar_bloques(
 
-            for linea in lineas_eventos:
+                embed,
 
-                candidato = (
-                    bloque_eventos + "\n\n" + linea
-                ).strip()
+                "📅 Calendario económico",
 
-                if len(candidato) > 1000:
-
-                    break
-
-                bloque_eventos = candidato
-
-            embed.add_field(
-
-                name="📅 Calendario económico",
-
-                value=bloque_eventos,
-
-                inline=False
+                lineas_eventos
             )
 
         else:
@@ -711,7 +1410,9 @@ def crear_embed(informe):
                 name="📅 Calendario económico",
 
                 value=(
+
                     "No se han obtenido acontecimientos "
+
                     "relevantes para el periodo consultado."
                 ),
 
@@ -729,170 +1430,202 @@ def crear_embed(informe):
             inline=False
         )
 
-    # FECHAS Y ACTUALIZACIONES
+    # ACTUALIZACIONES Y ESTADO DEL MERCADO
 
     actualizacion = []
 
     if mercado:
 
-        hora = mercado.get("hora_dato")
+        hora = mercado.get(
+            "hora_dato"
+        ) or "Hora no disponible"
 
         actualizacion.append(
+
             f"**Última cotización ETF:** "
-            f"{mercado['fecha']} · "
-            f"{hora or 'Hora no disponible'}"
+
+            f"{mercado.get('fecha')} · {hora}"
         )
 
         antiguedad = mercado.get(
             "antiguedad_minutos"
         )
 
-        if antiguedad is not None:
+        if numero_valido(antiguedad):
 
             if antiguedad >= 0:
 
                 actualizacion.append(
+
                     f"**Antigüedad:** "
+
                     f"{antiguedad:.0f} min"
                 )
 
             else:
 
                 actualizacion.append(
+
                     "⚠️ Hora de cotización incoherente."
                 )
 
-        actualizacion.append(
-            f"**Última consulta:** "
-            f"{formato_fecha_hora(mercado.get('ultima_consulta'))}"
+        consulta = formato_fecha_hora(
+
+            mercado.get("ultima_consulta")
         )
 
-        # CALENDARIO BURSÁTIL
+        actualizacion.append(
 
-    calendario = informe.get("calendario")
+            f"**Última consulta:** {consulta}"
+        )
 
     if calendario:
 
-        estado = calendario["estado"]
+        abierto = calendario.get("abierto")
 
-        emoji = (
-            "🟢"
-            if calendario["abierto"]
-            else "🔴"
-        )
+        if abierto is True:
+
+            estado = "🟢 Abierto"
+
+        elif abierto is False:
+
+            estado = "🔴 Cerrado"
+
+        else:
+
+            estado = "⚪ Sin verificar"
 
         actualizacion.append(
-            f"**Mercado según calendario:** "
-            f"{emoji} {estado}"
+
+            f"**Mercado según calendario:** {estado}"
         )
 
-        if calendario["abierto"]:
+        if abierto is True:
 
             cierre = formato_fecha_hora(
-                calendario["proximo_cierre"]
+
+                calendario.get("proximo_cierre")
             )
 
             actualizacion.append(
+
                 f"**Cierre previsto:** {cierre}"
             )
 
         apertura = formato_fecha_hora(
-            calendario["proxima_apertura"]
+
+            calendario.get("proxima_apertura")
         )
 
         actualizacion.append(
+
             f"**Próxima apertura ETF:** {apertura}"
         )
 
-        actualizacion.append(
-            f"[Calendario bursátil]({calendario['fuente']})"
-        )
+        url = calendario.get("fuente")
+
+        if url_valida(url):
+
+            actualizacion.append(
+
+                f"[Calendario bursátil]({url})"
+            )
 
     else:
 
-        actualizacion.append(
-            "**Estado del mercado:** Sin verificar"
-        )
+        actualizacion.extend([
 
-        actualizacion.append(
+            "**Estado del mercado:** Sin verificar",
+
             "**Próxima apertura ETF:** Sin verificar"
-        )
+        ])
 
     if fidelity:
 
-        proxima = fidelity.get(
-            "proxima_actualizacion"
-        ) or "Horario sin confirmar"
+        proxima = (
+
+            fidelity.get("proxima_actualizacion")
+
+            or "Horario sin confirmar"
+        )
 
         actualizacion.append(
+
             f"**Próximo valor del fondo:** {proxima}"
         )
 
     actualizacion.append(
+
         "**Horario:** España peninsular"
     )
 
     embed.add_field(
+
         name="🕒 Actualización",
+
         value="\n".join(actualizacion),
+
         inline=False
     )
 
+    # FUENTES CONSULTADAS
 
-    # FUENTES CONSULTABLES
-
-    bloque = ""
+    bloques_fuentes = []
 
     for url, numero in fuentes.items():
 
-        detalles = detalles_fuentes.get(url, {})
+        detalles = detalles_fuentes[url]
 
-        dominio = urlsplit(url).netloc
-
-        dominio = dominio.removeprefix("www.")
+        dominio = urlsplit(url).netloc.removeprefix(
+            "www."
+        )
 
         medio = texto_seguro(
+
             detalles.get("medio") or dominio,
-            45
+
+            65
         )
 
         titulo = texto_seguro(
+
             detalles.get("titulo"),
-            100
+
+            180
         )
 
-        enlace = (
+        fecha = detalles.get(
+            "fecha_publicacion"
+        )
+
+        bloque = (
 
             f"**[{numero}] {medio}**\n"
 
-            f"{titulo} · [Consultar fuente]({url})\n\n"
+            f"{titulo}\n"
         )
 
-        if len(bloque) + len(enlace) > 950:
+        if fecha:
 
-            embed.add_field(
+            bloque += (
 
-                name="🔗 Fuentes consultadas",
+                f"Publicación: "
 
-                value=bloque.strip(),
-
-                inline=False
+                f"{formato_fecha_hora(fecha)}\n"
             )
 
-            bloque = ""
+        bloque += f"[Consultar fuente]({url})"
 
-        bloque += enlace
+        bloques_fuentes.append(bloque)
 
-    if bloque:
+    agregar_bloques(
 
-        embed.add_field(
+        embed,
 
-            name="🔗 Fuentes consultadas",
+        "🔗 Fuentes consultadas",
 
-            value=bloque.strip(),
-
-            inline=False
-        )
+        bloques_fuentes
+    )
 
     # AVISOS IMPORTANTES
 
@@ -905,82 +1638,211 @@ def crear_embed(informe):
         for fuente in calendario_economico.get(
             "estado_fuentes", []
         )
-
     ):
 
         avisos.append(
-            "Calendario económico incompleto: "
-            "algunas fuentes no están disponibles."
+
+            "Calendario económico incompleto."
         )
-    empresas = informe.get("empresas")
 
     if empresas:
 
-        aviso = empresas.get("aviso_composicion")
+        if empresas.get("formato_composicion") == "XML":
+
+            avisos.append(
+
+                "Composición XML sin ISIN individual; "
+
+                "identificación mediante equivalencias "
+
+                "controladas y metadatos de cotización."
+            )
+
+        aviso = empresas.get(
+            "aviso_composicion"
+        )
 
         if aviso:
 
-            avisos.append(aviso)
+            aviso_normalizado = aviso.casefold()
+
+            if (
+
+                empresas.get("formato_composicion") != "XML"
+
+                or "no se pudo" in aviso_normalizado
+
+                or "manualmente" in aviso_normalizado
+            ):
+
+                avisos.append(
+
+                    texto_seguro(aviso, 650)
+                )
 
         antiguedad = empresas.get(
             "antiguedad_composicion_dias"
         )
 
-        if antiguedad is not None and antiguedad >= 3:
+        if numero_valido(antiguedad) and antiguedad >= 3:
 
             avisos.append(
+
                 f"Composición del ETF de hace "
+
                 f"{antiguedad} días."
             )
+
+        if empresas.get("errores_cotizaciones"):
+
+            avisos.append(
+
+                "Algunas cotizaciones de empresas "
+
+                "no pudieron verificarse."
+            )
+
     if mercado:
+
+        mercado_cerrado = (
+
+            calendario is not None
+
+            and calendario.get("abierto") is False
+        )
+
+        antiguedad = mercado.get(
+            "antiguedad_minutos"
+        )
 
         if not mercado.get("es_hoy"):
 
             avisos.append(
-                "El ETF corresponde a una sesión anterior."
+
+                "La cotización del ETF corresponde "
+
+                "a una sesión anterior."
             )
 
         elif (
-            mercado.get("antiguedad_minutos") is not None
-            and mercado["antiguedad_minutos"] > 30
+
+            numero_valido(antiguedad)
+
+            and antiguedad > 30
+
+            and not mercado_cerrado
         ):
 
             avisos.append(
-                "Cotización de hace más de 30 minutos; "
-                "el mercado podría estar cerrado."
+
+                "Cotización con más de 30 minutos "
+
+                "de antigüedad."
             )
 
     if informe.get("errores"):
 
-        avisos.append(
-            "Algunos servicios no han proporcionado datos."
-        )
+        servicios = [
 
-    if any(
+            str(error.get("servicio", "Desconocido"))
 
-        fuente.get("estado") == "Error"
+            for error in informe["errores"]
+
+            if isinstance(error, dict)
+        ]
+
+        if servicios:
+
+            avisos.append(
+
+                "Servicios no disponibles: "
+
+                + texto_seguro(
+
+                    ", ".join(dict.fromkeys(servicios)),
+
+                    350
+                )
+            )
+
+        else:
+
+            avisos.append(
+
+                "Algunos servicios no han proporcionado datos."
+            )
+
+    fuentes_fallidas = [
+
+        str(fuente.get("fuente", "Desconocida"))
 
         for fuente in informe.get("estado_fuentes", [])
 
-    ):
+        if fuente.get("estado") == "Error"
+    ]
+
+    if fuentes_fallidas:
+
+        nombres = ", ".join(
+
+            dict.fromkeys(fuentes_fallidas)
+        )
 
         avisos.append(
-            "Algunas fuentes no están disponibles."
+
+            "Fuentes no disponibles: "
+
+            + texto_seguro(nombres, 350)
         )
+
+    if textos_omitidos:
+
+        avisos.append(
+
+            "Se han omitido textos de IA con cifras "
+
+            "pendientes de contraste o formato incompleto."
+        )
+
+    if avisos_tendencias:
+
+        avisos.append(
+
+            "Una cotización diaria no basta para justificar "
+
+            "una previsión de medio o largo plazo."
+        )
+
+    if not ia:
+
+        avisos.append(
+
+            "Análisis de inteligencia artificial no disponible."
+        )
+
+    avisos = list(
+        dict.fromkeys(avisos)
+    )
 
     if avisos:
 
-        embed.add_field(
-            name="⚠️ Avisos",
-            value="\n".join(avisos),
-            inline=False
+        agregar_bloques(
+
+            embed,
+
+            "⚠️ Avisos",
+
+            avisos
         )
 
     # PIE DEL INFORME
 
     embed.set_footer(
+
         text=(
+
             "WorldMarket AI | Confianza no validada "
+
             "| Previsiones, no certezas"
         )
     )

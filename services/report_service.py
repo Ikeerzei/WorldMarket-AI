@@ -1,16 +1,21 @@
 
+import json
 import logging
+import math
 import re
+
 from time import perf_counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from zoneinfo import ZoneInfo
+
 from services.economic_calendar import obtener_calendario_economico
 from analysis.backtesting import ejecutar_backtest
 from analysis.predictions import generar_estadisticas
 from services.fundamentals_data import obtener_fundamentales
 from analysis.opportunities import buscar_oportunidades_con_fundamentales
 from services.calendar_data import obtener_calendario_msci
+
 from analysis.news_analysis import (
     analizar_noticia,
     eliminar_duplicados,
@@ -42,12 +47,14 @@ from database.storage import (
 from ai.ollama_client import analizar_con_ia
 
 
+# CONFIGURACION GENERAL
+
 ZONA_HORARIA = ZoneInfo("Europe/Madrid")
 
 logger = logging.getLogger(__name__)
 
 
-# CONFIGURACIÓN DE EVIDENCIAS PARA LA IA
+# CONFIGURACION DE EVIDENCIAS PARA LA IA
 
 MAX_NOTICIAS_MERCADO = 12
 MAX_ANALISIS_MERCADO = 3
@@ -63,7 +70,6 @@ def ejecutar_servicio(nombre, funcion, errores):
     inicio_servicio = perf_counter()
 
     try:
-
         return funcion()
 
     except Exception as error:
@@ -87,7 +93,8 @@ def ejecutar_servicio(nombre, funcion, errores):
             duracion
         )
 
-# DIFERENCIAR ACTUALIDAD Y ANÁLISIS ESTRATÉGICO
+
+# DIFERENCIAR ACTUALIDAD Y ANALISIS ESTRATEGICO
 
 def uso_publicacion(noticia):
 
@@ -96,7 +103,6 @@ def uso_publicacion(noticia):
     horas = noticia.get("antiguedad_horas")
 
     if horas is None or horas < 0:
-
         return "No utilizable"
 
     if categoria in {
@@ -105,7 +111,6 @@ def uso_publicacion(noticia):
     }:
 
         if horas <= 30 * 24:
-
             return "Contexto estrategico"
 
         return "No utilizable"
@@ -116,7 +121,6 @@ def uso_publicacion(noticia):
     }:
 
         if horas <= 7 * 24:
-
             return "Actualidad financiera"
 
     return "No utilizable"
@@ -144,11 +148,9 @@ def seleccionar_publicaciones(
         uso = uso_publicacion(noticia)
 
         if uso == "Actualidad financiera":
-
             actuales.append(noticia)
 
         elif uso == "Contexto estrategico":
-
             estrategicas.append(noticia)
 
     return (
@@ -157,7 +159,7 @@ def seleccionar_publicaciones(
     )
 
 
-# PREPARAR UNA PUBLICACIÓN PARA LA IA
+# PREPARAR UNA PUBLICACION
 
 def preparar_publicacion(
     noticia,
@@ -166,11 +168,8 @@ def preparar_publicacion(
 ):
 
     evidencia = {
-
         "id": identificador,
-
         "tipo": noticia.get("tipo_fuente"),
-
         "titulo": noticia.get("titulo"),
 
         "resumen": (
@@ -178,27 +177,14 @@ def preparar_publicacion(
         )[:400],
 
         "fecha": noticia.get("fecha_publicacion"),
-
         "fuente": noticia.get("fuente"),
-
         "enlace": noticia.get("enlace"),
 
-        "categoria_fuente": clasificar_fuente(
-            noticia
-        ),
+        "categoria_fuente": clasificar_fuente(noticia),
+        "uso_evidencia": uso_publicacion(noticia),
 
-        "uso_evidencia": uso_publicacion(
-            noticia
-        ),
-
-        "relevancia": noticia.get(
-            "nivel_relevancia"
-        ),
-
-        "categorias": noticia.get(
-            "categorias", []
-        ),
-
+        "relevancia": noticia.get("nivel_relevancia"),
+        "categorias": noticia.get("categorias", []),
         "alcance": noticia.get("alcance"),
 
         "antiguedad_horas": noticia.get(
@@ -220,9 +206,7 @@ def preparar_publicacion(
 
             {
                 "titulo": relacionada.get("titulo"),
-
                 "fuente": relacionada.get("fuente"),
-
                 "enlace": relacionada.get("enlace"),
 
                 "fecha": relacionada.get(
@@ -243,7 +227,6 @@ def preparar_publicacion(
             if not relacionada.get(
                 "posible_copia", True
             )
-
         ][:2],
 
         "limitacion": (
@@ -307,9 +290,7 @@ def preparar_evidencias(
     if empresas:
 
         evidencias.append({
-
             "id": "EMPRESAS",
-
             "tipo": "Analisis parcial de empresas",
 
             "posiciones_analizadas": (
@@ -333,6 +314,7 @@ def preparar_evidencias(
             "fecha_composicion": (
                 empresas["fecha_composicion"]
             ),
+
             "composicion_desde_cache": (
                 empresas.get("composicion_desde_cache")
             ),
@@ -356,13 +338,9 @@ def preparar_evidencias(
                 "actuales del fondo Fidelity."
             ),
 
-            "mayores_subidas": (
-                empresas["mayores_subidas"][:5]
-            ),
+            "mayores_subidas": empresas["mayores_subidas"][:5],
 
-            "mayores_bajadas": (
-                empresas["mayores_bajadas"][:5]
-            ),
+            "mayores_bajadas": empresas["mayores_bajadas"][:5],
 
             "impacto_sectores": empresas["impacto_sectores"],
 
@@ -376,11 +354,8 @@ def preparar_evidencias(
     if noticias:
 
         seleccionadas = seleccionar_publicaciones(
-
             noticias["noticias_prioritarias"],
-
             MAX_NOTICIAS_MERCADO,
-
             MAX_ANALISIS_MERCADO
         )
 
@@ -390,7 +365,6 @@ def preparar_evidencias(
         ):
 
             evidencias.append(
-
                 preparar_publicacion(
                     noticia,
                     f"NOTICIA_{i}"
@@ -400,7 +374,7 @@ def preparar_evidencias(
     return evidencias
 
 
-# BUSCAR NOTICIAS ESPECÍFICAS DEL ACTIVO
+# BUSCAR NOTICIAS ESPECIFICAS DEL ACTIVO
 
 def preparar_noticias_activo(activo, noticias):
 
@@ -434,24 +408,17 @@ def preparar_noticias_activo(activo, noticias):
         )
 
         coincide_nombre = any(
-
             contiene_palabra(texto, a)
-
             for a in alias
-
             if a
         )
 
         coincide_simbolo = bool(
-
             simbolo and re.search(
-
                 r"(?<!\w)\$"
                 + re.escape(simbolo)
                 + r"(?!\w)",
-
                 texto,
-
                 flags=re.IGNORECASE
             )
         )
@@ -460,13 +427,10 @@ def preparar_noticias_activo(activo, noticias):
             coincide_nombre
             or coincide_simbolo
         ):
-
             continue
 
         analizada = analizar_noticia(
-
             noticia,
-
             alias_activo=(
                 alias
                 + ([simbolo] if simbolo else [])
@@ -478,22 +442,16 @@ def preparar_noticias_activo(activo, noticias):
             relacionadas.append(analizada)
 
     seleccionadas = seleccionar_publicaciones(
-
         relacionadas,
-
         MAX_NOTICIAS_ACTIVO,
-
         MAX_ANALISIS_ACTIVO
     )
 
     return [
 
         preparar_publicacion(
-
             evaluar_evidencia(noticia, todas),
-
             f"ACTIVO_NOTICIA_{i}",
-
             activo=nombre
         )
 
@@ -502,6 +460,258 @@ def preparar_noticias_activo(activo, noticias):
             start=1
         )
     ]
+
+
+# OPTIMIZAR LAS EVIDENCIAS ENVIADAS A LA IA
+
+def compactar_evidencias_ia(
+    evidencias,
+    incluir_oportunidades=False
+):
+
+    # LIMITES DE NOTICIAS GENERALES
+
+    limites = {
+
+        "Actualidad financiera": (
+            4 if incluir_oportunidades else 6
+        ),
+
+        "Contexto estrategico": (
+            1 if incluir_oportunidades else 2
+        )
+    }
+
+    utilizados = dict.fromkeys(limites, 0)
+
+    # CAMPOS RELEVANTES DE LAS NOTICIAS
+
+    campos_noticia = (
+        "id",
+        "tipo",
+        "titulo",
+        "resumen",
+        "fecha",
+        "fuente",
+        "enlace",
+        "categoria_fuente",
+        "uso_evidencia",
+        "relevancia",
+        "categorias",
+        "alcance",
+        "cobertura",
+        "veracidad",
+        "confirmacion_independiente",
+        "activo"
+    )
+
+    # CAMPOS FINANCIEROS DE CADA EMPRESA
+
+    campos_empresa = (
+        "nombre",
+        "ticker",
+        "sector",
+        "peso",
+        "variacion_eur",
+        "contribucion_pp"
+    )
+
+    # DATOS GENERALES DEL ANALISIS EMPRESARIAL
+
+    campos_impacto = (
+        "id",
+        "tipo",
+        "posiciones_analizadas",
+        "posiciones_sin_datos",
+        "cobertura_renta_variable",
+        "contribucion_parcial_pp",
+        "periodo",
+        "fecha_composicion",
+        "antiguedad_composicion_dias",
+        "aviso_composicion",
+        "limitacion",
+        "fuente",
+        "impacto_sectores"
+    )
+
+    # CAMPOS DEL CALENDARIO ECONOMICO
+
+    campos_evento = (
+        "id",
+        "tipo",
+        "nombre",
+        "fecha",
+        "hora_confirmada",
+        "categoria",
+        "impacto_potencial",
+        "organismo",
+        "enlace"
+    )
+
+    # ELIMINAR CAMPOS VACIOS SIN PERDER CEROS NI BOOLEANOS
+
+    def seleccionar(datos, campos):
+
+        return {
+
+            k: datos[k]
+
+            for k in campos
+
+            if k in datos
+
+            and datos[k] is not None
+
+            and datos[k] != ""
+        }
+
+    # REDUCIR DECIMALES INNECESARIOS
+
+    def resumir_empresa(empresa):
+
+        resultado = seleccionar(
+            empresa,
+            campos_empresa
+        )
+
+        for campo in (
+            "peso",
+            "variacion_eur",
+            "contribucion_pp"
+        ):
+
+            valor = resultado.get(campo)
+
+            if (
+                isinstance(valor, (int, float))
+                and not isinstance(valor, bool)
+                and math.isfinite(valor)
+            ):
+
+                resultado[campo] = round(valor, 4)
+
+        return resultado
+
+    # CONSTRUIR LA COPIA COMPACTA
+
+    seleccionadas = []
+
+    for evidencia in evidencias:
+
+        identificador = evidencia["id"]
+
+        # LIMITAR NOTICIAS GENERALES
+
+        if identificador.startswith("NOTICIA_"):
+
+            uso = evidencia.get("uso_evidencia")
+
+            if (
+                uso not in limites
+                or utilizados[uso] >= limites[uso]
+            ):
+
+                continue
+
+            utilizados[uso] += 1
+
+        # COMPACTAR PUBLICACIONES
+
+        if identificador.startswith((
+            "NOTICIA_",
+            "ACTIVO_NOTICIA_"
+        )):
+
+            compacta = seleccionar(
+                evidencia,
+                campos_noticia
+            )
+
+        # COMPACTAR ANALISIS EMPRESARIAL
+
+        elif identificador == "EMPRESAS":
+
+            compacta = seleccionar(
+                evidencia,
+                campos_impacto
+            )
+
+            for campo in (
+                "mayores_subidas",
+                "mayores_bajadas"
+            ):
+
+                compacta[campo] = [
+
+                    resumir_empresa(empresa)
+
+                    for empresa in evidencia.get(
+                        campo, []
+                    )
+                ]
+
+        # COMPACTAR CALENDARIO ECONOMICO
+
+        elif identificador.startswith("EVENTO_"):
+
+            compacta = seleccionar(
+                evidencia,
+                campos_evento
+            )
+
+            compacta["limitacion"] = (
+                "Evento previsto; resultado no verificado. "
+                "Si es hoy y no hay hora confirmada, "
+                "podria haber ocurrido."
+            )
+
+        # CONSERVAR DATOS FINANCIEROS Y ESTADISTICOS
+
+        else:
+
+            compacta = evidencia.copy()
+
+        seleccionadas.append(compacta)
+
+    # MEDIR EL TAMANO DEL CONTEXTO
+
+    def tamano(datos):
+
+        return len(json.dumps(
+            datos,
+            ensure_ascii=False,
+            allow_nan=False,
+            separators=(",", ":")
+        ))
+
+    logger.info(
+        "CONTEXTO IA | Evidencias: %s/%s | "
+        "Caracteres: %s/%s",
+
+        len(seleccionadas),
+
+        len(evidencias),
+
+        tamano(seleccionadas),
+
+        tamano(evidencias)
+    )
+
+    logger.info(
+        "TAMANO IA | %s",
+
+        [
+            (e["id"], tamano(e))
+
+            for e in sorted(
+                seleccionadas,
+                key=tamano,
+                reverse=True
+            )
+        ]
+    )
+
+    return seleccionadas
 
 
 # GENERAR EL INFORME COMPLETO
@@ -522,7 +732,7 @@ def generar_informe(incluir_oportunidades=False):
         errores
     )
 
-    # OBTENER EVOLUCIÓN DEL MERCADO
+    # OBTENER EVOLUCION DEL MERCADO
 
     mercado = ejecutar_servicio(
         "MSCI World ETF",
@@ -562,7 +772,7 @@ def generar_informe(incluir_oportunidades=False):
         errores
     )
 
-    # CONSULTAS FINANCIERAS SIMULTÁNEAS
+    # CONSULTAS SIMULTANEAS
 
     errores_noticias = []
     errores_calendario = []
@@ -570,27 +780,19 @@ def generar_informe(incluir_oportunidades=False):
     with ThreadPoolExecutor(max_workers=2) as executor:
 
         consulta_noticias = executor.submit(
-
             ejecutar_servicio,
-
             "Investigacion financiera",
-
             lambda: contrastar_noticias(
                 dias=7,
                 limite=50
             ),
-
             errores_noticias
         )
 
         consulta_calendario = executor.submit(
-
             ejecutar_servicio,
-
             "Calendario economico",
-
             obtener_calendario_economico,
-
             errores_calendario
         )
 
@@ -601,21 +803,22 @@ def generar_informe(incluir_oportunidades=False):
         )
 
     errores.extend(errores_noticias)
+
     errores.extend(errores_calendario)
+
+    # ALMACENAR NOTICIAS
+
     if noticias:
 
         ejecutar_servicio(
-
             "Guardar noticias",
-
             lambda: guardar_noticias(
                 noticias["noticias_analizadas"]
             ),
-
             errores
         )
 
-    # ANALIZAR OPORTUNIDADES
+    # RADAR DE OPORTUNIDADES
 
     oportunidades = None
 
@@ -627,7 +830,7 @@ def generar_informe(incluir_oportunidades=False):
             errores
         )
 
-    # ANALIZAR ESTADÍSTICAS PREDICTIVAS
+    # ESTADISTICAS PREDICTIVAS
 
     estadisticas = None
 
@@ -639,7 +842,7 @@ def generar_informe(incluir_oportunidades=False):
             errores
         )
 
-    # PREPARAR INFORMACIÓN PARA LA IA
+    # PREPARAR EVIDENCIAS
 
     evidencias = preparar_evidencias(
         fidelity,
@@ -658,17 +861,12 @@ def generar_informe(incluir_oportunidades=False):
         activo = oportunidades["destacado"]
 
         evidencias.append({
-
             "id": "RADAR",
-
             "tipo": "Analisis cuantitativo del activo",
 
             "datos": {
-
                 clave: valor
-
                 for clave, valor in activo.items()
-
                 if clave != "fundamentales"
             },
 
@@ -691,22 +889,17 @@ def generar_informe(incluir_oportunidades=False):
         if noticias:
 
             relacionadas = ejecutar_servicio(
-
                 "Noticias del activo",
-
                 lambda: preparar_noticias_activo(
                     activo,
                     noticias
                 ),
-
                 errores
             )
 
-            evidencias.extend(
-                relacionadas or []
-            )
+            evidencias.extend(relacionadas or [])
 
-        # FUNDAMENTALES DEL ACTIVO
+        # DATOS FUNDAMENTALES
 
         fundamentales = oportunidades.get(
             "fundamentales_destacado"
@@ -715,28 +908,22 @@ def generar_informe(incluir_oportunidades=False):
         if fundamentales:
 
             evidencias.append({
-
                 "id": "FUNDAMENTALES_ACTIVO",
-
                 "tipo": "Informacion financiera empresarial",
-
                 "datos": fundamentales
             })
 
-    # AÑADIR EVIDENCIAS ESTADÍSTICAS
+    # EVIDENCIAS ESTADISTICAS
 
     if estadisticas:
 
         evidencias.append({
-
             "id": "ESTADISTICA",
-
             "tipo": "Analisis estadistico historico",
-
             "datos": estadisticas
         })
 
-    # EVALUAR PRECISIÓN DEL MODELO
+    # BACKTESTING
 
     backtest = None
 
@@ -751,15 +938,12 @@ def generar_informe(incluir_oportunidades=False):
     if backtest:
 
         evidencias.append({
-
             "id": "BACKTEST",
-
             "tipo": "Evaluacion historica del modelo",
-
             "datos": backtest
         })
 
-    # PREPARAR ACONTECIMIENTOS PARA LA IA
+    # ACONTECIMIENTOS ECONOMICOS
 
     if calendario_economico:
 
@@ -769,13 +953,9 @@ def generar_informe(incluir_oportunidades=False):
         ):
 
             evidencias.append({
-
                 "id": f"EVENTO_{i}",
-
                 "tipo": "Acontecimiento economico previsto",
-
                 "nombre": evento["nombre"],
-
                 "fecha": evento["fecha"],
 
                 "hora_confirmada": evento.get(
@@ -783,11 +963,8 @@ def generar_informe(incluir_oportunidades=False):
                 ),
 
                 "categoria": evento["categoria"],
-
                 "impacto_potencial": evento["impacto"],
-
                 "organismo": evento["organismo"],
-
                 "enlace": evento["fuente"],
 
                 "limitacion": (
@@ -808,14 +985,19 @@ def generar_informe(incluir_oportunidades=False):
     if evidencias:
 
         resultado_ia = ejecutar_servicio(
-
             "Inteligencia artificial",
 
-            lambda: analizar_con_ia(evidencias),
+            lambda: analizar_con_ia(
+                compactar_evidencias_ia(
+                    evidencias,
+                    incluir_oportunidades
+                )
+            ),
 
             errores
         )
-    # CONSULTAR CALENDARIO BURSÁTIL
+
+    # CALENDARIO BURSATIL
 
     calendario = ejecutar_servicio(
         "Calendario bursatil",
@@ -823,10 +1005,9 @@ def generar_informe(incluir_oportunidades=False):
         errores
     )
 
-    # CONSTRUIR EL INFORME
+    # CONSTRUIR INFORME
 
     informe = {
-
         "inicio_consulta": inicio,
 
         "fecha_generacion": datetime.now(
@@ -834,23 +1015,14 @@ def generar_informe(incluir_oportunidades=False):
         ).isoformat(),
 
         "fidelity": fidelity,
-
         "mercado": mercado,
-
         "calendario": calendario,
-
         "calendario_economico": calendario_economico,
-        
         "tendencias": tendencias,
-
         "estadisticas": estadisticas,
-
         "empresas": empresas,
-
         "oportunidades": oportunidades,
-
         "fundamentales": fundamentales,
-
         "backtest": backtest,
 
         "noticias_recopiladas": (
@@ -864,25 +1036,19 @@ def generar_informe(incluir_oportunidades=False):
         ),
 
         "evidencias": evidencias,
-
         "total_evidencias": len(evidencias),
-
         "analisis_ia": resultado_ia,
-
         "errores": errores
     }
 
     # ALMACENAR EL INFORME
 
     informe["id_informe"] = ejecutar_servicio(
-
         "Guardar informe",
-
         lambda: guardar_informe(
             "intact" if incluir_oportunidades else "act",
             informe
         ),
-
         errores
     )
 
