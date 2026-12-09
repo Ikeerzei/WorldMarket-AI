@@ -55,6 +55,22 @@ FUENTES = {
     }
 }
 
+# FUENTES MACROECONÓMICAS ADICIONALES
+
+FUENTES.update({
+
+    "BLS - Inflacion USA": {
+        "url": "https://www.bls.gov/feed/cpi.rss",
+        "tipo": "Institucional"
+    },
+
+    "BLS - Empleo USA": {
+        "url": "https://www.bls.gov/feed/empsit.rss",
+        "tipo": "Institucional"
+    }
+
+})
+
 # FUENTES INTERNACIONALES ADICIONALES
 
 FUENTES.update({
@@ -127,7 +143,21 @@ FUENTES.update({
     }
 
 })
+# FUENTES ESPAÑOLAS DE ANÁLISIS PROFESIONAL
 
+FUENTES.update({
+
+    "Icaria Capital": {
+        "url": "https://icariacap.substack.com/feed",
+        "tipo": "Analisis independiente"
+    },
+
+    "Attitude Small Caps": {
+        "url": "https://attitudesmallcaps.substack.com/feed",
+        "tipo": "Analisis independiente"
+    }
+
+})
 # LIMPIAR TEXTOS
 
 def limpiar_texto(texto):
@@ -268,7 +298,24 @@ def obtener_noticias(dias=7):
 
             fecha = datetime.fromisoformat(fecha)
 
-            if fecha < fecha_limite or fecha > ahora:
+            # DIFERENCIAR NOTICIAS Y ANÁLISIS PROFESIONALES
+
+            tipo = noticia.get("tipo_fuente", "")
+
+            dias_permitidos = dias
+
+            if tipo in {
+                "Analisis independiente",
+                "Analisis institucional"
+            }:
+
+                dias_permitidos = max(dias, 30)
+
+            limite_publicacion = ahora - timedelta(
+                days=dias_permitidos
+            )
+
+            if fecha < limite_publicacion or fecha > ahora:
                 continue
 
             enlace = noticia["enlace"]

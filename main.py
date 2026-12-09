@@ -4,7 +4,7 @@ import asyncio
 import logging
 
 import discord
-
+from ui.embed_utils import enviar_informe
 from discord.ext import commands
 from dotenv import load_dotenv
 
@@ -61,7 +61,7 @@ async def on_ready():
     await bot.change_presence(
         status=discord.Status.online,
         activity=discord.Game(
-            name="!act | !intact"
+            name="!act: MSCI World | !intact: Radar de inversión"
         )
     )
 
@@ -104,22 +104,10 @@ async def ejecutar_consulta(
 
             embed = diseno(informe)
 
-            if (
-                len(embed) > 6000
-                or len(embed.fields) > 25
-                or any(
-                    len(campo.value) > 1024
-                    for campo in embed.fields
-                )
-            ):
-
-                raise ValueError(
-                    "El informe supera los límites de Discord"
-                )
-
-            await mensaje.edit(
-                content=None,
-                embed=embed
+            await enviar_informe(
+                ctx,
+                mensaje,
+                embed
             )
 
             logger.info(

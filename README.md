@@ -1,109 +1,328 @@
 
 # 🌍 WorldMarket AI
 
-Asistente privado de inteligencia financiera para Discord,
-especializado en el Fidelity MSCI World Index P EUR Acc.
+**Versión 0.4 — En desarrollo**
 
-## 🎯 Objetivo
+Bot de inteligencia financiera desarrollado en Python,
+especializado en el análisis de mercados, el seguimiento
+del MSCI World y la detección de oportunidades de inversión.
 
-Desarrollar un sistema de análisis financiero que recopile
-información de los mercados, empresas, noticias económicas
-y grandes inversores mediante inteligencia artificial local.
+WorldMarket AI combina datos financieros, análisis estadístico,
+noticias económicas e inteligencia artificial local para
+generar informes directamente en Discord.
 
-El objetivo es proporcionar información actualizada,
-objetiva, contrastada y fácil de entender.
+## 🎯 Objetivo del proyecto
 
-## 🤖 Comandos
+Desarrollar una herramienta de análisis financiero capaz de
+recopilar, filtrar, contrastar e interpretar información
+procedente de diferentes fuentes.
 
-### !act
+El proyecto busca ofrecer información relevante y comprensible,
+priorizando la transparencia, la actualidad de los datos
+y la identificación de sus limitaciones.
 
-- Último valor disponible del fondo Fidelity.
-- Evolución diaria del mercado mediante ETF de referencia.
-- Tendencias a corto, medio y largo plazo.
+## 🤖 Comandos disponibles
+
+### !act — MSCI World
+
+Informe financiero especializado en el fondo Fidelity
+MSCI World Index P EUR Acc.
+
+- Último valor liquidativo disponible del fondo.
+- Evolución del ETF utilizado como referencia.
+- Tendencias semanales, mensuales y a largo plazo.
 - Valoración del momento de entrada.
-- Noticias económicas relevantes.
-- Nivel de confianza del análisis.
-- Fuentes, fechas y horas de actualización.
+- Noticias y acontecimientos económicos relevantes.
+- Análisis parcial de empresas y sectores.
+- Calendario económico y bursátil.
+- Fechas de actualización y fuentes numeradas.
 
-### !intact
+### !intact — Radar de inversión
 
-- Búsqueda de activos interesantes.
-- Análisis histórico y fundamental.
+Análisis diario de posibles oportunidades de inversión.
+
+- Selección cuantitativa de activos.
+- Último precio histórico disponible.
+- Rendimientos semanales, mensuales, trimestrales y anuales.
+- Volatilidad histórica anualizada.
+- Análisis fundamental de empresas.
+- Crecimiento de ingresos y beneficios.
+- Valoración empresarial mediante ratios financieros.
+- Deuda, efectivo y flujo de caja libre.
 - Valoración del momento de entrada.
-- Motivos, perspectivas y riesgos.
-- Volatilidad y horizonte de inversión.
-- Fuentes de información.
-- Resultado diario almacenado en SQLite.
+- Riesgos y noticias específicas del activo.
+- Persistencia diaria mediante SQLite.
 
-## 🛠️ Tecnologías
+El radar conserva el primer informe válido de cada día.
+No fuerza recomendaciones cuando las evidencias son insuficientes.
 
-- Python
-- Discord.py
-- Yahoo Finance
-- SQLite
-- Ollama (inteligencia artificial local)
-- RSS
-- GitHub
-- Visual Studio Code
+## 🧠 Inteligencia artificial
+
+WorldMarket AI utiliza Qwen3 8B mediante Ollama.
+
+El modelo se ejecuta localmente, sin necesidad de contratar
+una API de inteligencia artificial ni pagar por token.
+
+La IA interpreta las evidencias recopiladas por Python.
+No sustituye las fuentes financieras ni los cálculos estadísticos.
+
+Las respuestas se someten a validaciones de formato JSON,
+referencias y coherencia de los datos disponibles.
+
+## 📊 Fuentes de información
+
+### Datos financieros
+
+- Yahoo Finance.
+- iShares / BlackRock.
+
+### Organismos oficiales
+
+- Reserva Federal de Estados Unidos.
+- Banco Central Europeo.
+- Bureau of Labor Statistics.
+- Bureau of Economic Analysis.
+- Bank of England.
+- Bank of Japan.
+- Bank of Canada.
+- Reserve Bank of Australia.
+- Bank for International Settlements.
+
+### Medios financieros
+
+- CNBC.
+- Financial Times.
+- The Guardian.
+- Investing.com.
+
+### Análisis profesionales
+
+- Aswath Damodaran.
+- Ben Carlson.
+- Icaria Capital.
+- Attitude Small Caps.
+
+La disponibilidad de las fuentes depende de sus servicios
+externos. El sistema distingue publicaciones institucionales,
+noticias financieras y opiniones profesionales.
+
+La coincidencia entre publicaciones no garantiza su veracidad.
+
+## ⚙️ Tecnologías utilizadas
+
+- Python.
+- Discord.py.
+- Ollama.
+- Qwen3 8B.
+- SQLite.
+- Yahoo Finance / yfinance.
+- Pandas.
+- NumPy.
+- Requests.
+- Feedparser.
+- JSON Schema.
+- Beautiful Soup.
+- Exchange Calendars.
+- iCalendar.
+- Git y GitHub.
 
 ## 📁 Estructura del proyecto
 
-- ai/ - Inteligencia artificial.
-- analysis/ - Análisis financiero y estadístico.
-- database/ - Almacenamiento de información.
-- services/ - Recopilación y procesamiento de datos.
-- ui/ - Diseño visual de los comandos.
-- main.py - Archivo principal del bot.
+```text
+WorldMarketAI/
+│
+├── ai/
+│   └── ollama_client.py
+│
+├── analysis/
+│   ├── backtesting.py
+│   ├── company_analysis.py
+│   ├── news_analysis.py
+│   ├── opportunities.py
+│   ├── predictions.py
+│   ├── source_validation.py
+│   ├── trends.py
+│   └── valuation.py
+│
+├── database/
+│   ├── daily_radar.py
+│   └── storage.py
+│
+├── services/
+│   ├── calendar_data.py
+│   ├── central_bank_calendar.py
+│   ├── economic_calendar.py
+│   ├── fundamentals_data.py
+│   ├── holdings_data.py
+│   ├── market_data.py
+│   ├── news_data.py
+│   ├── quotes_data.py
+│   └── report_service.py
+│
+├── ui/
+│   ├── embed_utils.py
+│   ├── radar_embed.py
+│   └── report_embed.py
+│
+├── .env.example
+├── .gitignore
+├── check_project.py
+├── main.py
+├── README.md
+└── requirements.txt
+```
 
-## 🛡️ Principios del proyecto
+## 🚀 Instalación en Windows
 
-- No inventar datos ni fuentes.
-- Diferenciar hechos, estimaciones y predicciones.
-- Informar sobre datos retrasados o incompletos.
-- Mantener la objetividad ante subidas y bajadas.
-- Mostrar únicamente información relevante.
-- No garantizar rentabilidades futuras.
+### 1. Clonar el repositorio
 
-## 📌 Estado del proyecto
+```powershell
+git clone https://github.com/Ikeerzei/WorldMarketAI.git
+cd WorldMarketAI
+```
 
-Versión 0.3 - Pendiente de primeras pruebas.
+### 2. Crear el entorno virtual
 
-El código está preparado, pero todavía no se ha probado
-el funcionamiento completo del bot.
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
 
-## Novedades de la versión 0.3
+### 3. Instalar las dependencias
 
-- Motor de predicciones estadísticas.
-- Backtesting de predicciones históricas.
-- Comparación fundamental de empresas.
-- Análisis de valoración empresarial.
-- Ampliación a 22 canales de información.
-- Radar de 13 activos financieros.
-- Optimización del procesamiento de la IA.
-- Comprobador automático del proyecto.
+```powershell
+python -m pip install -r requirements.txt
+```
 
-## 🚧 Tareas pendientes
+### 4. Instalar el modelo de inteligencia artificial
 
-- Instalar Python y Git en el ordenador personal.
-- Instalar las dependencias.
-- Configurar las variables privadas.
-- Instalar Ollama y seleccionar el modelo de IA.
-- Realizar las primeras pruebas.
-- Ampliar la cobertura de empresas del MSCI World.
-- Incorporar más inversores y fuentes de información.
-- Verificar los datos oficiales del fondo Fidelity.
-- Mejorar el análisis fundamental y predictivo.
-- Evaluar la precisión de las predicciones.
-- Optimizar el rendimiento del bot.
+Instalar Ollama desde su página oficial:
 
-## 🔮 Futuras ampliaciones
+https://ollama.com/
 
-- Seguimiento de inversiones personales.
-- Registro de capital y aportaciones.
-- Seguimiento individual de activos.
-- Cálculo de beneficios y pérdidas.
-- Comparación con la cartera de Trade Republic.
+```powershell
+ollama pull qwen3:8b
+```
 
-## 👨‍💻 Desarrollador
+### 5. Configurar las variables de entorno
+
+Crear una copia de `.env.example` llamada `.env`.
+
+```env
+DISCORD_TOKEN=TU_TOKEN
+OWNER_ID=TU_ID
+OLLAMA_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=qwen3:8b
+```
+
+Activar Message Content Intent en Discord Developer Portal.
+
+No compartir el token ni subir el archivo `.env` a GitHub.
+
+### 6. Comprobar el proyecto
+
+```powershell
+python check_project.py
+```
+
+### 7. Iniciar el bot
+
+Con Ollama en funcionamiento:
+
+```powershell
+python main.py
+```
+
+### 8. Detener el bot
+
+Pulsar Ctrl + C en la terminal.
+
+Para liberar la memoria utilizada por el modelo:
+
+```powershell
+ollama stop qwen3:8b
+```
+
+## 🛡️ Seguridad y fiabilidad
+
+- Acceso restringido al propietario del bot.
+- Credenciales almacenadas mediante variables de entorno.
+- Validación de datos numéricos y fechas.
+- Identificación de datos desactualizados.
+- Referencias consultables y numeradas.
+- Gestión de errores de servicios externos.
+- Caché local de la composición del ETF.
+- Almacenamiento persistente del radar diario.
+- División automática de informes largos de Discord.
+- Comprobaciones automáticas con datos simulados.
+
+## 📌 Historial de versiones
+
+### V0.1
+
+- Creación del bot de Discord.
+- Primeras consultas financieras.
+
+### V0.2
+
+- Integración de inteligencia artificial local.
+- Motor de información financiera.
+- Radar diario de inversión.
+- Almacenamiento mediante SQLite.
+
+### V0.3
+
+- Modelo estadístico y backtesting.
+- Análisis fundamental.
+- Valoración preliminar de empresas.
+- Ampliación del motor financiero.
+
+### V0.4 — En desarrollo
+
+- Rediseño de los informes financieros.
+- Ampliación de fuentes oficiales y profesionales.
+- Mejora del filtrado y contraste de noticias.
+- Validación de evidencias utilizadas por la IA.
+- Calendarios económicos y bursátiles.
+- Sistema de caché para la composición del ETF.
+- Optimización de consultas y rendimiento de Ollama.
+- Ampliación del radar de inversión.
+- Validación del almacenamiento diario.
+- Control de los límites de Discord.
+- Ampliación del comprobador automático.
+
+Pendiente de pruebas completas de integración.
+
+## 🔮 Futuras mejoras
+
+- Análisis individual de acciones.
+- Seguimiento de carteras de inversión.
+- Alertas financieras personalizadas.
+- Mayor cobertura de activos y mercados.
+- Contraste con informes empresariales oficiales.
+- Mejora y validación de los modelos predictivos.
+- Integración con Telegram.
+- Panel web de análisis financiero.
+
+## ⚠️ Aviso
+
+WorldMarket AI es un proyecto personal de carácter
+tecnológico, educativo e informativo.
+
+Los datos pueden presentar retrasos, errores o limitaciones.
+Las previsiones no garantizan resultados futuros.
+
+El proyecto no sustituye el asesoramiento financiero profesional.
+
+## 👨‍💻 Autor
 
 Iker Saiz Contreras
+
+Estudiante de Desarrollo de Aplicaciones Multiplataforma.
+
+Proyecto personal diseñado y dirigido por su autor,
+desarrollado con asistencia de inteligencia artificial
+para la programación, arquitectura, investigación y
+depuración del código.
+
+GitHub: https://github.com/Ikeerzei

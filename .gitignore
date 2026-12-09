@@ -17,3 +17,6 @@ __pycache__/
 
 # Configuración del editor
 .vscode/
+
+# Datos locales del bot
+/data/

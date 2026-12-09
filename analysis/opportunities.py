@@ -1,3 +1,4 @@
+import math
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from services.fundamentals_data import obtener_fundamentales
@@ -64,20 +65,39 @@ def clasificar_volatilidad(volatilidad):
 
 # ANALIZAR UN ACTIVO
 
-def analizar_activo(
-    simbolo,
-    configuracion,
-    referencia,
-    cambios
-):
+
+def analizar_activo(simbolo, configuracion, referencia, cambios):
 
     nombre, tipo, divisa = configuracion
 
-    cierres = obtener_cierres(
+    cierres_originales = obtener_cierres(
         simbolo,
         divisa,
-        periodo="6mo"
+        periodo="2y"
     )
+
+    # VALIDAR PRECIOS
+
+    def precio_valido(valor):
+
+        return (
+            isinstance(valor, (int, float))
+            and not isinstance(valor, bool)
+            and math.isfinite(valor)
+            and valor > 0
+        )
+
+    cierres_originales = {
+        fecha: precio
+        for fecha, precio in cierres_originales.items()
+        if precio_valido(precio)
+    }
+
+    if not cierres_originales:
+
+        raise ValueError("Sin precios validos")
+
+    cierres = cierres_originales.copy()
 
     # CONVERTIR LOS PRECIOS A EUROS
 
@@ -86,34 +106,63 @@ def analizar_activo(
         cierres = {
             fecha: precio / cambios[fecha]
             for fecha, precio in cierres.items()
-            if fecha in cambios
+            if precio_valido(cambios.get(fecha))
         }
 
     # COMPARAR FECHAS EQUIVALENTES
 
     fechas = sorted(
-        set(cierres) & set(referencia)
+
+        fecha
+
+        for fecha in set(cierres) & set(referencia)
+
+        if precio_valido(cierres[fecha])
+
+        and precio_valido(referencia[fecha])
     )
 
     if len(fechas) < 61:
+
         raise ValueError("Historial insuficiente")
 
-    if fechas[-1] != max(referencia):
+    # VALIDAR ACTUALIDAD DE LOS DATOS
+
+    hoy = datetime.now(ZONA_HORARIA).date()
+
+    fecha_final = datetime.fromisoformat(
+        fechas[-1]
+    ).date()
+
+    if not 0 <= (hoy - fecha_final).days <= 7:
+
         raise ValueError("Cotizacion desactualizada")
 
-    fechas = fechas[-61:]
+    if (
+
+        sum(f > fechas[-1] for f in referencia) > 2
+
+        or sum(
+            f > fechas[-1]
+            for f in cierres_originales
+        ) > 2
+    ):
+
+        raise ValueError(
+            "Fechas de comparacion desactualizadas"
+        )
 
     precios = [
         cierres[fecha]
         for fecha in fechas
     ]
 
-    precios_referencia = [
-        referencia[fecha]
-        for fecha in fechas
-    ]
-
     # RENTABILIDADES HISTÓRICAS
+
+    rendimiento_semana = calcular_variacion(
+        precios[-6],
+        precios[-1]
+    )
 
     rendimiento_mes = calcular_variacion(
         precios[-21],
@@ -121,46 +170,111 @@ def analizar_activo(
     )
 
     rendimiento_trimestre = calcular_variacion(
-        precios[0],
+        precios[-61],
         precios[-1]
     )
 
+    rendimiento_anual = None
+
+    fecha_inicio_anual = None
+
+    if len(fechas) >= 253:
+
+        rendimiento_anual = calcular_variacion(
+            precios[-253],
+            precios[-1]
+        )
+
+        fecha_inicio_anual = fechas[-253]
+
+    # COMPARACIÓN CON EL MSCI WORLD
+
     rendimiento_referencia = calcular_variacion(
-        precios_referencia[0],
-        precios_referencia[-1]
+
+        referencia[fechas[-61]],
+
+        referencia[fechas[-1]]
     )
 
     rendimiento_relativo = (
+
         rendimiento_trimestre
+
         - rendimiento_referencia
     )
 
     # VOLATILIDAD HISTÓRICA
 
-    volatilidad = calcular_volatilidad(precios)
+    volatilidad = calcular_volatilidad(
+        precios[-61:]
+    )
+
+    if not math.isfinite(volatilidad) or volatilidad < 0:
+
+        raise ValueError("Volatilidad no valida")
 
     # DETECTAR SEÑALES FAVORABLES
 
     senal_positiva = (
+
         rendimiento_mes > 0
+
         and rendimiento_trimestre > 0
+
         and rendimiento_relativo > 0
     )
 
     # PUNTUACIÓN INTERNA PROVISIONAL
 
     puntuacion = (
+
         rendimiento_relativo
+
         / max(volatilidad, 1)
     )
 
+    # ÚLTIMO PRECIO HISTÓRICO
+
+    fecha_ultimo_precio = max(
+        cierres_originales
+    )
+
+    if not 0 <= (
+        hoy - datetime.fromisoformat(
+            fecha_ultimo_precio
+        ).date()
+    ).days <= 7:
+
+        raise ValueError(
+            "Fecha del ultimo precio no valida"
+        )
+
+    # RESULTADO FINAL
+
     return {
+
         "nombre": nombre,
+
         "simbolo": simbolo,
+
         "tipo": tipo,
 
+        "divisa": divisa,
+
+        "ultimo_precio_historico": (
+            cierres_originales[fecha_ultimo_precio]
+        ),
+
+        "fecha_ultimo_precio": fecha_ultimo_precio,
+
+        "rendimiento_semana": rendimiento_semana,
+
         "rendimiento_mes": rendimiento_mes,
+
         "rendimiento_trimestre": rendimiento_trimestre,
+
+        "rendimiento_anual": rendimiento_anual,
+
         "rendimiento_relativo": rendimiento_relativo,
 
         "volatilidad": volatilidad,
@@ -170,11 +284,27 @@ def analizar_activo(
         ),
 
         "senal_positiva": senal_positiva,
+
         "puntuacion": puntuacion,
 
         "fecha": fechas[-1],
+
+        "fecha_inicio_semana": fechas[-6],
+
         "fecha_inicio_mes": fechas[-21],
-        "fecha_inicio_trimestre": fechas[0],
+
+        "fecha_inicio_trimestre": fechas[-61],
+
+        "fecha_inicio_anual": fecha_inicio_anual,
+
+        "divisa_rendimientos": "EUR",
+
+        "limitacion_historico": (
+            "Rendimientos en EUR sobre sesiones comunes. "
+            "El periodo anual equivale a 252 sesiones comunes. "
+            "El ultimo precio procede de la serie historica "
+            "y no es una cotizacion en directo."
+        ),
 
         "fuente": (
             f"https://finance.yahoo.com/quote/{simbolo}/history/"
@@ -190,7 +320,6 @@ def analizar_activo(
         )
     }
 
-
 # BUSCAR ACTIVOS INTERESANTES
 
 def buscar_oportunidades():
@@ -201,7 +330,7 @@ def buscar_oportunidades():
     referencia = obtener_cierres(
         REFERENCIA,
         "EUR",
-        periodo="6mo"
+        periodo="2y"
     )
 
     hoy = datetime.now(ZONA_HORARIA).date()
@@ -247,7 +376,13 @@ def buscar_oportunidades():
                 "simbolo": simbolo,
                 "error": str(error)
             })
+    # COMPROBAR DISPONIBILIDAD DE DATOS
 
+    if not resultados:
+
+        raise RuntimeError(
+            "No se pudo analizar ningun activo del radar"
+        )
     candidatos = [
         activo
         for activo in resultados
@@ -300,11 +435,19 @@ def evaluar_fundamentales(datos):
     ]
 
     if any(
-        metricas.get(nombre) is None
+
+        not isinstance(
+            metricas.get(nombre), (int, float)
+        )
+
+        or isinstance(metricas.get(nombre), bool)
+
+        or not math.isfinite(metricas[nombre])
+
         for nombre in necesarias
     ):
-        return None
 
+        return None
     fecha = datos.get("ultimo_trimestre_declarado")
 
     if not fecha:
@@ -364,7 +507,11 @@ def buscar_oportunidades_con_fundamentales():
     pendientes = []
 
     for activo in radar["candidatos"]:
+        # EVALUACIÓN FUNDAMENTAL EXCLUSIVA DE EMPRESAS
 
+        if activo["tipo"] != "Accion":
+
+            continue
         try:
 
             datos = obtener_fundamentales(
@@ -430,7 +577,7 @@ def buscar_oportunidades_con_fundamentales():
         reverse=True
     )
 
-    if not candidatos and pendientes:
+    if not candidatos and (pendientes or radar["errores"]):
 
         raise RuntimeError(
             "No se ha podido completar la evaluacion "
