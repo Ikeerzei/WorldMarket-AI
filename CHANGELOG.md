@@ -2,13 +2,14 @@
 
 ## V0.5 · En desarrollo
 
+- Incorporación del centro de ayuda `!ayuda`. Lista los comandos anunciados en el registro de Discord, responde al propietario incluso durante un análisis y envía el listado por mensaje directo desde servidores. Diagnóstico y pruebas de regresión preparados, con ejecución pendiente.
 - Preparación del entorno de desarrollo multiagente. Se definieron seis perfiles de proyecto y se verificó en Codex la ejecución nativa y simultánea de `software_architect` y `qa_software_auditor`. La prueba consistió en inspecciones independientes de arquitectura y cobertura.
-- Consolidación de las instrucciones, la memoria técnica y la [hoja de ruta](docs/roadmap.md) para retomar el desarrollo en otro equipo o conversación. La primera funcionalidad pendiente es `!ayuda`.
+- Consolidación de las instrucciones, la memoria técnica y la [hoja de ruta](docs/roadmap.md) para retomar el desarrollo en otro equipo o conversación. Se fijó `!ayuda` como la primera prioridad de la V0.5.
 - Base verificada en Git local al preparar esta documentación. `v0.5-dev` y `main` apuntaban a `66eee7a` y la configuración multiagente estaba sin versionar.
 
 ## V0.4 · Estable
 
-El 9 de diciembre de 2026, la PR `#1` integró `v0.4-dev` en `main` mediante `66eee7a`, con los commits `75b49e7` y `d591184`. La referencia para el detalle de cambios es el diff desde `9e991a7` hasta `66eee7a`. El README conserva el rótulo «En desarrollo» de la V0.4. [README](README.md)
+El 9 de diciembre de 2026, la PR `#1` integró `v0.4-dev` en `main` mediante `66eee7a`, con los commits `75b49e7` y `d591184`. La referencia para el detalle de cambios es el diff desde `9e991a7` hasta `66eee7a`.
 
 - Rediseño de los informes `!act` e `!intact` y adaptación a los límites de Discord mediante paginación y adjuntos.
 - Ampliación de fuentes, filtrado y contraste de noticias. Incorporación de calendarios bursátiles y económicos, con alternativa HTML oficial para BLS.

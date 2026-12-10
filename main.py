@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from services.report_service import generar_informe
 from database.daily_radar import obtener_radar_diario
 
+from ui.help_embed import crear_paginas_ayuda
 from ui.report_embed import crear_embed
 from ui.radar_embed import crear_radar_embed
 
@@ -51,6 +52,10 @@ bot = commands.Bot(
 bloqueo_analisis = asyncio.Lock()
 
 
+def es_propietario(ctx):
+    return ctx.author.id == OWNER_ID
+
+
 # CONEXIÓN DEL BOT
 
 @bot.event
@@ -77,7 +82,7 @@ async def ejecutar_consulta(
 
     # ACCESO EXCLUSIVO DEL PROPIETARIO
 
-    if ctx.author.id != OWNER_ID:
+    if not es_propietario(ctx):
         return
 
     if bloqueo_analisis.locked():
@@ -132,7 +137,15 @@ async def ejecutar_consulta(
 
 # COMANDO MSCI WORLD
 
-@bot.command(name="act")
+@bot.command(
+    name="act",
+    brief=(
+        "Informe del MSCI World con el último valor liquidativo del fondo, la evolución "
+        "del ETF de referencia, rentabilidades, contexto económico, noticias, "
+        "perspectivas y valoración del momento de entrada según la evidencia disponible."
+    ),
+    extras={"titulo_ayuda": "🌍 MSCI World"}
+)
 async def actualizar(ctx):
 
     await ejecutar_consulta(
@@ -148,7 +161,14 @@ async def actualizar(ctx):
 
 # COMANDO ACTIVO INTERESANTE
 
-@bot.command(name="intact")
+@bot.command(
+    name="intact",
+    brief=(
+        "Radar diario de oportunidades de inversión con información financiera, "
+        "rentabilidad histórica, riesgos y valoración cuando hay datos suficientes."
+    ),
+    extras={"titulo_ayuda": "🎯 Radar de oportunidades"}
+)
 async def activo_interesante(ctx):
 
     await ejecutar_consulta(
@@ -160,6 +180,28 @@ async def activo_interesante(ctx):
             "Buscando el análisis de inversión de hoy."
         )
     )
+
+
+@bot.command(
+    name="ayuda",
+    brief="Lista los comandos disponibles y explica para qué sirve cada uno.",
+    extras={"titulo_ayuda": "❔ Centro de ayuda"}
+)
+async def mostrar_ayuda(ctx):
+    if not es_propietario(ctx):
+        return
+
+    paginas = crear_paginas_ayuda(ctx.bot, ctx.prefix)
+    if ctx.guild is None:
+        for pagina in paginas:
+            await ctx.send(embed=pagina)
+        return
+
+    try:
+        for pagina in paginas:
+            await ctx.author.send(embed=pagina)
+    except discord.Forbidden:
+        await ctx.send("No he podido enviarte el mensaje directo.")
 
 
 # INICIAR WORLDMARKET AI

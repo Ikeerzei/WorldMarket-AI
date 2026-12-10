@@ -61,6 +61,7 @@ def comprobar_importaciones():
 
     assert main.bot.get_command("act") is not None
     assert main.bot.get_command("intact") is not None
+    assert main.bot.get_command("ayuda") is not None
 
     print("[OK] Importaciones y comandos de Discord")
 
@@ -773,9 +774,9 @@ def comprobar_diseno_radar():
 
 # EJECUTAR TODAS LAS COMPROBACIONES
 
-if __name__ == "__main__":
+def comprobar_proyecto():
 
-    print("\nWORLDMARKET AI - DIAGNOSTICO V0.4\n")
+    print("\nWORLDMARKET AI - DIAGNOSTICO\n")
 
     comprobar_sintaxis()
 
@@ -804,3 +805,14 @@ if __name__ == "__main__":
     comprobar_diseno_radar()
 
     print("\nTODAS LAS COMPROBACIONES SUPERADAS")
+
+
+if __name__ == "__main__":
+    entorno_pruebas = {
+        "DISCORD_TOKEN": "token-de-prueba",
+        "OWNER_ID": "42",
+        "OLLAMA_URL": "http://127.0.0.1:1",
+        "OLLAMA_MODEL": "modelo-de-prueba",
+    }
+    with patch.dict("os.environ", entorno_pruebas), patch("dotenv.load_dotenv", return_value=False):
+        comprobar_proyecto()

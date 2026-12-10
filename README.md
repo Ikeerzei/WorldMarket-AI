@@ -1,7 +1,7 @@
 
 # 🌍 WorldMarket AI
 
-**Versión 0.4 — En desarrollo**
+**V0.5 en desarrollo en `v0.5-dev`. V0.4 estable en `main`.**
 
 Bot de inteligencia financiera desarrollado en Python,
 especializado en el análisis de mercados, el seguimiento
@@ -22,6 +22,19 @@ priorizando la transparencia, la actualidad de los datos
 y la identificación de sus limitaciones.
 
 ## 🤖 Comandos disponibles
+
+### !ayuda — Centro de ayuda
+
+Muestra al propietario los comandos disponibles y cómo utilizarlos. Si se
+invoca en un servidor, envía el listado por mensaje directo. La respuesta
+está disponible mientras se ejecuta un análisis.
+
+La ayuda se genera a partir del registro de Discord.py. Para incluir un
+comando, define su descripción en `brief` y su título en
+`extras["titulo_ayuda"]`. `usage` permite precisar la sintaxis y
+`extras["ejemplo_ayuda"]` permite añadir un ejemplo cuando sea útil.
+Los comandos ocultos, deshabilitados o con comprobaciones propias de acceso
+quedan fuera del listado.
 
 ### !act — MSCI World
 
@@ -161,6 +174,7 @@ WorldMarketAI/
 │
 ├── ui/
 │   ├── embed_utils.py
+│   ├── help_embed.py
 │   ├── radar_embed.py
 │   └── report_embed.py
 │
@@ -168,6 +182,7 @@ WorldMarketAI/
 ├── .gitignore
 ├── check_project.py
 ├── main.py
+├── test_ayuda.py
 ├── README.md
 └── requirements.txt
 ```
@@ -221,8 +236,12 @@ No compartir el token ni subir el archivo `.env` a GitHub.
 
 ### 6. Comprobar el proyecto
 
+El diagnóstico y las pruebas de ayuda deshabilitan la carga de `.env` y
+usan configuración ficticia. Las pruebas simulan los mensajes de Discord.
+
 ```powershell
 python check_project.py
+python -m unittest -v test_ayuda
 ```
 
 ### 7. Iniciar el bot
@@ -277,7 +296,7 @@ ollama stop qwen3:8b
 - Valoración preliminar de empresas.
 - Ampliación del motor financiero.
 
-### V0.4 — En desarrollo
+### V0.4 — Estable
 
 - Rediseño de los informes financieros.
 - Ampliación de fuentes oficiales y profesionales.
@@ -291,7 +310,9 @@ ollama stop qwen3:8b
 - Control de los límites de Discord.
 - Ampliación del comprobador automático.
 
-Pendiente de pruebas completas de integración.
+### V0.5 — En desarrollo
+
+- Centro de ayuda dinámico `!ayuda`. Validación de ejecución pendiente.
 
 ## 🔮 Futuras mejoras
 
