@@ -392,16 +392,15 @@ def obtener_historial_msci(corte=None):
     activo = yf.Ticker(MSCI_WORLD_ETF)
 
     serie, identidad = _consultar_serie(activo, MSCI_WORLD_ETF, "max", "1d", ajustada=True)
-    cierres = serie.dropna().sort_index()
 
     # Excluir la sesión de hoy para no utilizar
     # un cierre que todavía puede ser provisional
 
     hoy = corte.astimezone(ZONA_HORARIA_ETF).date()
+    observaciones = _observaciones_validas(serie, lambda marca: _fecha_diaria(marca, corte))
+    fechas = sorted(fecha for fecha in observaciones if fecha < hoy)
 
-    cierres = cierres[cierres.index.date < hoy]
-
-    if len(cierres) < 21:
+    if len(fechas) < 21:
         raise ValueError("Historial insuficiente")
 
     return {
@@ -409,17 +408,12 @@ def obtener_historial_msci(corte=None):
         "corte": corte.isoformat(),
         "ticker": MSCI_WORLD_ETF,
         "divisa": "EUR",
-        "precios": [
-            validar_precio(precio)
-            for precio in cierres
-        ],
-        "fechas": [
-            fecha.strftime("%Y-%m-%d")
-            for fecha in cierres.index
-        ],
-        "fecha": cierres.index[-1].strftime("%d/%m/%Y"),
-        "fecha_inicio": cierres.index[0].strftime("%d/%m/%Y"),
-        "sesiones_disponibles": len(cierres),
+        "ajustado": True,
+        "precios": [observaciones[fecha] for fecha in fechas],
+        "fechas": [fecha.isoformat() for fecha in fechas],
+        "fecha": fechas[-1].strftime("%d/%m/%Y"),
+        "fecha_inicio": fechas[0].strftime("%d/%m/%Y"),
+        "sesiones_disponibles": len(fechas),
         "fuente": (
             "https://finance.yahoo.com/quote/IWDA.AS/history/"
         )

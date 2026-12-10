@@ -8,6 +8,7 @@ from unittest.mock import patch
 import pandas as pd
 
 from services import calendar_data, market_data
+from ui.embed_utils import dividir_embed
 from ui.report_embed import crear_embed, formato_porcentaje, formato_precio
 
 
@@ -341,14 +342,16 @@ class PruebasInformeMercado(TestCase):
         reloj = corte
         evidencias = []
         pasos = []
+        modo_radar = incluir_oportunidades
 
         def simular_calendario(ahora=None):
             pasos.append("calendario")
             self.assertEqual(ahora, corte)
             return calendario
 
-        def simular_ollama(datos):
+        def simular_ollama(datos, *, incluir_oportunidades):
             nonlocal reloj
+            self.assertEqual(incluir_oportunidades, modo_radar)
             pasos.append("Ollama")
             evidencias.extend(datos)
             reloj = generacion
@@ -419,8 +422,11 @@ class PruebasInformeMercado(TestCase):
                 self.assertIn("abierto", campo_etf.value.lower())
                 self.assertIn(formato_precio(fidelity["ultimo_valor"]), campo_fondo.value)
                 self.assertIn(fidelity["fecha_anterior"], campo_fondo.value)
-                self.assertIn("Yahoo", campo_fondo.value)
                 self.assertIn("confirm", campo_fondo.value.lower())
+                fuentes = next(campo for campo in embed.fields if "Actualización y fuentes" in campo.name)
+                self.assertIn("Yahoo Finance", fuentes.value)
+                self.assertIn(fidelity["fuente"], fuentes.value)
+                self.assertIn(mercado["fuente"], fuentes.value)
 
     def test_radar_mantiene_el_contrato_de_informe_compartido(self):
         informe, evidencia = self.generar(incluir_oportunidades=True)
@@ -455,3 +461,136 @@ class PruebasInformeMercado(TestCase):
 
         self.assertTrue(any(formato_precio(fidelity["ultimo_valor"]) in campo.value for campo in campos))
         self.assertTrue(any("07/06/2024" in campo.value for campo in campos))
+
+    def informe_sintetico(self):
+        informe, _ = self.generar(falla_ollama=True)
+        informe["tendencias"] = {
+            "ticker": "IWDA.AS",
+            "fuente": informe["mercado"]["fuente"],
+            "ultima_sesion_esperada": "2024-06-07",
+            "volatilidad_anualizada": 9.5,
+            "rentabilidades": {
+                "semanal": {"variacion": 1.25, "fecha_base": "2024-05-31", "fecha_final": "2024-06-07", "sesiones": 5},
+                "mensual": {"variacion": -2.02, "fecha_base": "2024-05-10", "fecha_final": "2024-06-07", "sesiones": 20},
+                "anual": {"variacion": 10.2, "fecha_base": "2023-06-13", "fecha_final": "2024-06-07", "sesiones": 252},
+            },
+        }
+        informe["empresas"] = {
+            "posiciones_analizadas": 12,
+            "periodo_analizado": ["2024-06-06", "2024-06-07"],
+            "cobertura_renta_variable": 28.1,
+            "contribucion_parcial_pp": 0.13,
+            "mayores_subidas": [{"nombre": "Empresa Alfa", "ticker": "A", "contribucion_pp": 0.22}],
+            "mayores_bajadas": [{"nombre": "Empresa Beta", "ticker": "B", "contribucion_pp": -0.09}],
+            "fuente_composicion": "https://example.com/composicion-iwda",
+            "fuentes_cotizaciones": ["https://example.com/quote/A/", "https://example.com/quote/B/"],
+        }
+        informe["evidencias"].append({"id": "HISTORICO", "datos": informe["tendencias"]})
+        eventos = []
+        for numero in range(1, 6):
+            fecha = f"2024-06-{10 + numero}T12:00:00+00:00"
+            nombre = f"Publicación económica de prueba {numero}"
+            enlace = f"https://example.com/eventos/{numero}"
+            eventos.append({"nombre": nombre, "fecha": fecha, "impacto": "Alto", "organismo": "Agencia de prueba", "fuente": enlace})
+            informe["evidencias"].append({
+                "id": f"EVENTO_{numero}", "nombre": nombre, "fecha": fecha, "impacto_potencial": "Alto",
+                "organismo": "Agencia de prueba", "enlace": enlace, "hora_confirmada": True,
+            })
+        informe["calendario_economico"] = {"eventos": eventos}
+        informe["estado_fuentes"] = [{"estado": "Correcto"}, {"estado": "Error", "fuente": "fuente caída"}]
+        return informe
+
+    def test_informe_compacto_atribuye_datos_historicos_y_preserva_contexto(self):
+        informe = self.informe_sintetico()
+        embed = crear_embed(informe)
+        campos = {campo.name.split(" ", 1)[1]: campo.value for campo in embed.fields}
+        self.assertEqual(len(dividir_embed(embed)), 1)
+        self.assertEqual(len(embed.fields), 8)
+        self.assertFalse(any("Calendario" in nombre for nombre in campos))
+        self.assertEqual(len(informe["calendario_economico"]["eventos"]), 5)
+        self.assertIn("IWDA en EUR · precios ajustados", campos["Rentabilidad histórica"])
+        self.assertIn("**Anual** (252 sesiones) · +10,20 % · 13/06/2023 a 07/06/2024", campos["Rentabilidad histórica"])
+        self.assertIn("**Mensual** (20 sesiones) · -2,02 %", campos["Rentabilidad histórica"])
+        self.assertIn("direcciones distintas", campos["Perspectivas del mercado"])
+        self.assertIn("Evidencia insuficiente", campos["Momento de entrada"])
+        self.assertIn("Volatilidad reciente de IWDA", campos["Claves del mercado"])
+        self.assertIn("Previsto", campos["Claves del mercado"])
+        self.assertNotIn("Publicación económica de prueba 2", campos["Claves del mercado"])
+        self.assertIn("+0,130 pp estimados", campos["Impacto empresarial · estimación parcial"])
+        self.assertIn("28,1 % del peso en renta variable", campos["Impacto empresarial · estimación parcial"])
+        self.assertIn("Empresa Alfa (+0,220 pp)", campos["Impacto empresarial · estimación parcial"])
+        self.assertIn("Empresa Beta (-0,090 pp)", campos["Impacto empresarial · estimación parcial"])
+        fuentes = campos["Actualización y fuentes"]
+        self.assertIn("17:40 (Madrid)", fuentes)
+        self.assertIn("IA no disponible", fuentes)
+        self.assertIn("Cobertura de noticias parcial", fuentes)
+        self.assertNotIn("fuente caída", fuentes)
+        self.assertEqual(fuentes.count("Yahoo Finance"), 1)
+        self.assertEqual(fuentes.count(informe["mercado"]["fuente"]), 1)
+
+    def test_muestra_dato_diario_de_iwda_sin_presentarlo_como_cierre_confirmado(self):
+        informe = {
+            "mercado": {
+                "clase_observacion": "diaria_no_confirmada",
+                "ultimo_valor": 120,
+                "fecha_referencia": "2024-06-10",
+                "mercado_abierto_al_corte": False,
+                "variacion": 9.0,
+                "fecha_base": "2024-06-07",
+            },
+        }
+        campo = next(campo for campo in crear_embed(informe).fields if "IWDA" in campo.name)
+        self.assertIn("120,0000 €", campo.value)
+        self.assertIn("10/06/2024", campo.value)
+        self.assertIn("Cierre por confirmar", campo.value)
+        self.assertIn("Mercado cerrado", campo.value)
+        self.assertNotIn("+9,00 %", campo.value)
+
+    def test_perspectiva_acepta_cifra_respaldada_y_descarta_cifra_libre(self):
+        informe = self.informe_sintetico()
+        informe["analisis_ia"] = {
+            "proxima_semana": {
+                "direccion": "Alcista", "confianza": "Baja", "fuentes": ["HISTORICO"],
+                "motivo": "{{HISTORICO.variacion_semanal}}",
+            },
+            "proximo_mes": {
+                "direccion": "Alcista", "confianza": "Baja", "fuentes": ["HISTORICO"],
+                "motivo": "Subirá un 20 %.",
+            },
+        }
+        campo = next(campo for campo in crear_embed(informe).fields if "Perspectivas" in campo.name)
+        self.assertIn("Semanal · Alcista (confianza baja)", campo.value)
+        self.assertIn("+1,25 %", campo.value)
+        self.assertIn("Mensual · Incierta", campo.value)
+        self.assertNotIn("Subirá un 20 %", campo.value)
+
+    def test_informa_historial_atrasado_e_identidad_parcial_de_la_serie(self):
+        informe = self.informe_sintetico()
+        informe["tendencias"].update(estado_identidad="parcial", ultima_sesion_esperada="2024-06-10")
+        campos = {campo.name.split(" ", 1)[1]: campo.value for campo in crear_embed(informe).fields}
+        self.assertIn("Identidad de la serie histórica parcialmente contrastada", campos["Rentabilidad histórica"])
+        self.assertIn("Histórico anterior a la última sesión esperada", campos["Rentabilidad histórica"])
+        self.assertIn("Volatilidad histórica de IWDA", campos["Claves del mercado"])
+        self.assertNotIn("reciente", campos["Claves del mercado"])
+
+    def test_fuentes_largas_se_mantienen_en_los_limites_de_discord(self):
+        informe = self.informe_sintetico()
+        for numero in range(1, 5):
+            informe["evidencias"].append({
+                "id": f"NOTICIA_{numero}",
+                "titulo": f"Titular sintético {numero} @everyone " + "📊 " * 100,
+                "fecha": "2024-06-10T09:00:00+00:00",
+                "fuente": "Agencia de prueba",
+                "enlace": f"https://example.com/{numero}/" + "a" * 290,
+                "uso_evidencia": "Actualidad financiera",
+                "categoria_fuente": "Publicacion institucional",
+            })
+
+        embed = crear_embed(informe)
+        cuerpo = "".join(campo.name + campo.value for campo in embed.fields)
+        visibles = cuerpo + embed.title + embed.description + embed.footer.text
+        self.assertIn("Titular sintético 1", cuerpo)
+        self.assertNotIn("@everyone", cuerpo)
+        self.assertLessEqual(len(visibles.encode("utf-16-le")) // 2, 6000)
+        self.assertTrue(all(len(campo.value.encode("utf-16-le")) // 2 <= 1024 for campo in embed.fields))
+        self.assertEqual(len(dividir_embed(embed)), 1)

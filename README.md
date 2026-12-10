@@ -23,32 +23,34 @@ y la identificación de sus limitaciones.
 
 ## 🤖 Comandos disponibles
 
-### !ayuda — Centro de ayuda
+### !ayuda / !help — Centro de ayuda
 
-Muestra al propietario los comandos disponibles y cómo utilizarlos. Si se
-invoca en un servidor, envía el listado por mensaje directo. La respuesta
-está disponible mientras se ejecuta un análisis.
+Muestra los comandos disponibles y cómo utilizarlos. Solo el propietario
+puede invocarlo, incluso mientras se ejecuta un análisis. El bot responde
+en el canal del servidor o en la conversación privada donde se escribió
+`!ayuda` o `!help`. En un servidor, el listado es visible para quienes tengan acceso
+al canal.
 
 La ayuda se genera a partir del registro de Discord.py. Para incluir un
 comando, define su descripción en `brief` y su título en
-`extras["titulo_ayuda"]`. `usage` permite precisar la sintaxis y
+`extras["titulo_ayuda"]`. `extras["icono_ayuda"]` permite añadir un icono.
+Los alias se muestran en la misma ficha del comando. `usage` permite precisar la sintaxis y
 `extras["ejemplo_ayuda"]` permite añadir un ejemplo cuando sea útil.
 Los comandos ocultos, deshabilitados o con comprobaciones propias de acceso
 quedan fuera del listado.
 
 ### !act — MSCI World
 
-Informe financiero especializado en el fondo Fidelity
-MSCI World Index P EUR Acc.
+Informe compacto del MSCI World. Distingue el valor diario del fondo Fidelity
+de la cotización de IWDA y muestra sus fechas, bases comparables y avisos materiales.
+Incluye rentabilidades ajustadas de IWDA cuando las ventanas se pueden verificar,
+perspectivas semanales, mensuales y a largo plazo, contexto de entrada, claves del
+mercado e impacto empresarial parcial. Cierra con la hora de actualización y las
+fuentes utilizadas.
 
-- Valor diario del fondo según Yahoo Finance, con fecha de la serie y confirmación del emisor indicada.
-- Precio del ETF IWDA por separado, con tipo de dato, sesión esperada, retraso conocido o desconocido y base de la variación cuando sea comparable.
-- Tendencias semanales, mensuales y a largo plazo.
-- Valoración del momento de entrada.
-- Noticias y acontecimientos económicos relevantes.
-- Análisis parcial de empresas y sectores.
-- Calendario económico y bursátil.
-- Fechas de actualización y fuentes numeradas.
+El calendario económico alimenta el análisis. Un acontecimiento relevante puede
+aparecer entre las claves, con su fecha futura indicada. Si Ollama falla, el
+informe sigue mostrando los datos y las publicaciones atribuibles disponibles.
 
 ### !intact — Radar de inversión
 
@@ -76,11 +78,9 @@ WorldMarket AI utiliza Qwen3 8B mediante Ollama.
 El modelo se ejecuta localmente, sin necesidad de contratar
 una API de inteligencia artificial ni pagar por token.
 
-La IA interpreta las evidencias recopiladas por Python.
-No sustituye las fuentes financieras ni los cálculos estadísticos.
-
-Las respuestas se someten a validaciones de formato JSON,
-referencias y coherencia de los datos disponibles.
+Python obtiene y valida los datos, calcula las cifras y selecciona las evidencias.
+Qwen3 interpreta esas evidencias en una respuesta con formato JSON y referencias
+obligatorias. Python comprueba las referencias y las cifras que se muestran.
 
 ## 📊 Fuentes de información
 
@@ -248,10 +248,17 @@ python -m unittest discover -v -p "test_*.py"
 
 ### 7. Iniciar el bot
 
-Con Ollama en funcionamiento:
+Para habilitar el análisis de IA, comprueba el servicio y el modelo local:
 
 ```powershell
-python main.py
+ollama list
+```
+
+Si Ollama está instalado y el servicio está detenido, ejecuta `ollama serve`
+en otra terminal. Arranca el bot desde la raíz del proyecto:
+
+```powershell
+.\.venv\Scripts\python.exe main.py
 ```
 
 ### 8. Detener el bot
@@ -328,7 +335,8 @@ datos simulados. Las regresiones simulan Discord y los servicios financieros.
 
 ### V0.5 — En desarrollo
 
-- Centro de ayuda dinámico `!ayuda`. Validación de ejecución pendiente.
+- Centro de ayuda dinámico `!ayuda` con alias `!help` y respuesta en el canal de origen.
+- Informe compacto de `!act` con claves verificables cuando Ollama está indisponible.
 
 ## 🔮 Futuras mejoras
 

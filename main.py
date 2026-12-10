@@ -3,6 +3,7 @@ import os
 import asyncio
 import logging
 
+import aiohttp
 import discord
 from ui.embed_utils import enviar_informe
 from discord.ext import commands
@@ -140,11 +141,10 @@ async def ejecutar_consulta(
 @bot.command(
     name="act",
     brief=(
-        "Informe del MSCI World con el último valor liquidativo del fondo, la evolución "
-        "del ETF de referencia, rentabilidades, contexto económico, noticias, "
-        "perspectivas y valoración del momento de entrada según la evidencia disponible."
+        "Consulta cómo evoluciona el MSCI World, las noticias relevantes y sus perspectivas "
+        "cuando hay evidencia suficiente."
     ),
-    extras={"titulo_ayuda": "🌍 MSCI World"}
+    extras={"titulo_ayuda": "Análisis del mercado", "icono_ayuda": "📊"}
 )
 async def actualizar(ctx):
 
@@ -164,10 +164,10 @@ async def actualizar(ctx):
 @bot.command(
     name="intact",
     brief=(
-        "Radar diario de oportunidades de inversión con información financiera, "
-        "rentabilidad histórica, riesgos y valoración cuando hay datos suficientes."
+        "Revisa el radar diario y, cuando hay un activo destacado, consulta su rentabilidad "
+        "histórica, sus riesgos y su valoración."
     ),
-    extras={"titulo_ayuda": "🎯 Radar de oportunidades"}
+    extras={"titulo_ayuda": "Radar de inversiones", "icono_ayuda": "🎯"}
 )
 async def activo_interesante(ctx):
 
@@ -184,24 +184,20 @@ async def activo_interesante(ctx):
 
 @bot.command(
     name="ayuda",
-    brief="Lista los comandos disponibles y explica para qué sirve cada uno.",
-    extras={"titulo_ayuda": "❔ Centro de ayuda"}
+    aliases=["help"],
+    brief="Explora los comandos disponibles y aprende a utilizarlos.",
+    extras={"titulo_ayuda": "Centro de ayuda", "icono_ayuda": "📖"}
 )
 async def mostrar_ayuda(ctx):
     if not es_propietario(ctx):
         return
 
     paginas = crear_paginas_ayuda(ctx.bot, ctx.prefix)
-    if ctx.guild is None:
-        for pagina in paginas:
-            await ctx.send(embed=pagina)
-        return
-
     try:
         for pagina in paginas:
-            await ctx.author.send(embed=pagina)
-    except discord.Forbidden:
-        await ctx.send("No he podido enviarte el mensaje directo.")
+            await ctx.send(embed=pagina)
+    except (discord.HTTPException, aiohttp.ClientError, OSError):
+        logger.warning("No se pudo enviar la ayuda en el canal de origen.")
 
 
 # INICIAR WORLDMARKET AI

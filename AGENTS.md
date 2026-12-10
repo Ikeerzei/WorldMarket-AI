@@ -2,6 +2,8 @@
 
 WorldMarket AI es un bot privado de inteligencia financiera para Discord, desarrollado en Python. Iker es el propietario y director del proyecto. La V0.5 se desarrolla en `v0.5-dev`. La V0.4 de `main` es la versión estable.
 
+WorldMarket AI mantiene **máxima sofisticación interna y máxima sencillez externa**. Presenta primero las observaciones útiles y sus limitaciones materiales. Conserva el detalle técnico en las evidencias del informe.
+
 ## Memoria del proyecto
 
 - Consulta el [contexto del proyecto](docs/contexto_proyecto.md) al retomar el desarrollo o revisar decisiones, requisitos y arquitectura. Actualízalo si alguno cambia de forma relevante.

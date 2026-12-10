@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, PropertyMock, patch
 
+import aiohttp
 import discord
 from discord.ext import commands
 
@@ -14,6 +15,9 @@ async def no_ejecutar(ctx):
 
 
 class PruebasAyuda(IsolatedAsyncioTestCase):
+    canal_servidor = 123
+    canal_privado = 456
+
     @classmethod
     def setUpClass(cls):
         cls.propietario = 42
@@ -26,58 +30,121 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
         with patch.dict("os.environ", entorno), patch("dotenv.load_dotenv", return_value=False):
             cls.main = importlib.import_module("main")
 
-    async def invocar(self, contenido="!ayuda", *, autor=None, servidor=False, error_md=None):
+    async def invocar(self, contenido="!ayuda", *, autor=None, servidor=False, error_envio=None):
         bot = self.main.bot
-        envio_canal = AsyncMock()
-        envio_directo = AsyncMock(side_effect=error_md)
+        enviar = AsyncMock(side_effect=error_envio)
+        canal = SimpleNamespace(id=self.canal_servidor if servidor else self.canal_privado)
+        abrir_md = AsyncMock(return_value=SimpleNamespace(id=self.canal_privado))
+        estado = SimpleNamespace(
+            allowed_mentions=bot.allowed_mentions,
+            http=SimpleNamespace(send_message=enviar),
+            create_message=lambda **_: object(),
+        )
+        usuario = discord.User(state=estado, data={
+            "id": self.propietario if autor is None else autor,
+            "username": "usuario-de-prueba",
+            "discriminator": "0",
+            "avatar": None,
+        })
         mensaje = SimpleNamespace(
             content=contenido,
-            author=SimpleNamespace(id=self.propietario if autor is None else autor, send=envio_directo),
+            author=usuario,
+            channel=canal,
             guild=object() if servidor else None,
             attachments=[],
-            _state=None,
+            _state=estado,
         )
         with (
             patch.object(type(bot), "user", new_callable=PropertyMock, return_value=SimpleNamespace(id=1)),
-            patch.object(commands.Context, "send", envio_canal),
+            patch.object(discord.User, "create_dm", abrir_md),
         ):
             ctx = await bot.get_context(mensaje)
             self.assertTrue(ctx.valid, contenido)
             await ctx.command.invoke(ctx)
-        return envio_canal, envio_directo
+        return enviar, abrir_md
 
     def registrar(self, comando):
         self.main.bot.add_command(comando)
         self.addCleanup(self.main.bot.remove_command, comando.name)
         return comando
 
-    def campos(self, envio):
-        return [campo for llamada in envio.await_args_list for campo in llamada.kwargs["embed"].fields]
+    def paginas(self, envio):
+        return [
+            discord.Embed.from_dict(embed)
+            for llamada in envio.await_args_list
+            for embed in llamada.kwargs["params"].payload["embeds"]
+        ]
 
-    async def test_propietario_con_lista_privada_y_metadatos_reales(self):
-        canal, directo = await self.invocar(servidor=True)
-        canal.assert_not_awaited()
-        directo.assert_awaited_once()
-        embed = directo.await_args.kwargs["embed"]
+    def campos(self, envio):
+        return [campo for pagina in self.paginas(envio) for campo in pagina.fields]
+
+    async def test_propietario_recibe_la_ayuda_en_el_canal_del_servidor(self):
+        envio, abrir_md = await self.invocar(servidor=True)
+        envio.assert_awaited_once()
+        self.assertEqual(envio.await_args.args, (self.canal_servidor,))
+        abrir_md.assert_not_awaited()
+        embed, = self.paginas(envio)
         self.assertIn("WorldMarket AI", embed.title)
-        self.assertIn("3", embed.footer.text)
+        self.assertEqual(embed.footer.text, "3 comandos disponibles · WorldMarket AI")
         campos = embed.fields
-        self.assertEqual([campo.name.split()[0] for campo in campos], ["!act", "!ayuda", "!intact"])
+        self.assertEqual([campo.name for campo in campos], [
+            "📊 !act — Análisis del mercado",
+            "📖 !ayuda / !help — Centro de ayuda",
+            "🎯 !intact — Radar de inversiones",
+        ])
         for campo, nombre in zip(campos, ("act", "ayuda", "intact")):
             self.assertEqual(campo.value, self.main.bot.get_command(nombre).brief)
+            self.assertNotRegex(campo.value, r"(?i)yahoo|fidelity|ishares|blackrock|reuters|bloomberg")
+
+    async def test_propietario_recibe_la_ayuda_en_la_misma_conversacion_privada(self):
+        envio, abrir_md = await self.invocar()
+        envio.assert_awaited_once()
+        self.assertEqual(envio.await_args.args, (self.canal_privado,))
+        abrir_md.assert_not_awaited()
+        embed, = self.paginas(envio)
+        self.assertEqual(embed.footer.text, "3 comandos disponibles · WorldMarket AI")
+
+    async def test_alias_help_comparte_comando_embed_y_destino(self):
+        bot = self.main.bot
+        self.assertIsNone(bot.help_command)
+        self.assertIs(bot.get_command("help"), bot.get_command("ayuda"))
+        for servidor, destino in ((True, self.canal_servidor), (False, self.canal_privado)):
+            with self.subTest(servidor=servidor):
+                principal, _ = await self.invocar(servidor=servidor)
+                envio, abrir_md = await self.invocar("!help", servidor=servidor)
+                envio.assert_awaited_once()
+                self.assertEqual(envio.await_args.args, (destino,))
+                abrir_md.assert_not_awaited()
+                self.assertEqual(
+                    [pagina.to_dict() for pagina in self.paginas(envio)],
+                    [pagina.to_dict() for pagina in self.paginas(principal)],
+                )
 
     async def test_usuario_ajeno_no_recibe_respuesta(self):
         for servidor in (False, True):
-            with self.subTest(servidor=servidor):
-                canal, directo = await self.invocar(autor=99, servidor=servidor)
-                canal.assert_not_awaited()
-                directo.assert_not_awaited()
+            for comando in ("!ayuda", "!help"):
+                with self.subTest(servidor=servidor, comando=comando):
+                    envio, abrir_md = await self.invocar(comando, autor=99, servidor=servidor)
+                    envio.assert_not_awaited()
+                    abrir_md.assert_not_awaited()
 
-    async def test_md_bloqueado_no_publica_la_ayuda(self):
-        error = discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "DM cerrado")
-        canal, directo = await self.invocar(servidor=True, error_md=error)
-        directo.assert_awaited_once()
-        canal.assert_awaited_once_with("No he podido enviarte el mensaje directo.")
+    async def test_fallo_de_envio_sin_redireccion_ni_detalles_internos(self):
+        detalle = "detalle interno de prueba"
+        errores = (
+            discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), detalle),
+            discord.HTTPException(SimpleNamespace(status=500, reason="Internal Server Error"), detalle),
+            aiohttp.ServerDisconnectedError(detalle),
+            TimeoutError(detalle),
+        )
+        for servidor, destino in ((True, self.canal_servidor), (False, self.canal_privado)):
+            for error in errores:
+                with self.subTest(servidor=servidor, error=type(error).__name__):
+                    with self.assertLogs("WorldMarketAI", level="WARNING") as registro:
+                        envio, abrir_md = await self.invocar(servidor=servidor, error_envio=error)
+                    envio.assert_awaited_once()
+                    self.assertEqual(envio.await_args.args, (destino,))
+                    abrir_md.assert_not_awaited()
+                    self.assertNotIn(detalle, "\n".join(registro.output))
 
     async def test_responde_durante_analisis_sin_llamadas_externas(self):
         with ExitStack() as contextos:
@@ -91,11 +158,42 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
                 vigilado = contextos.enter_context(patch(destino, side_effect=AssertionError(destino)))
                 self.addCleanup(vigilado.assert_not_called)
 
-            async with self.main.bloqueo_analisis:
-                canal, directo = await asyncio.wait_for(self.invocar(), timeout=1)
-                self.assertTrue(self.main.bloqueo_analisis.locked())
-        canal.assert_awaited_once()
-        directo.assert_not_awaited()
+            for nombre, servicio, diseno in (
+                ("act", "generar_informe", "crear_embed"),
+                ("intact", "obtener_radar_diario", "crear_radar_embed"),
+            ):
+                iniciado = asyncio.Event()
+                finalizar = asyncio.Event()
+
+                async def simular_analisis(funcion):
+                    iniciado.set()
+                    await finalizar.wait()
+                    return {"informe": "de prueba"}
+
+                with (
+                    self.subTest(comando=nombre),
+                    patch.object(asyncio, "to_thread", side_effect=simular_analisis) as trabajo,
+                    patch.object(commands.Context, "typing"),
+                    patch.object(self.main, diseno),
+                    patch.object(self.main, "enviar_informe") as enviar_informe,
+                ):
+                    analisis = asyncio.create_task(self.invocar(f"!{nombre}", servidor=True))
+                    try:
+                        await asyncio.wait_for(iniciado.wait(), timeout=1)
+                        self.assertTrue(self.main.bloqueo_analisis.locked())
+                        for ayuda in ("!ayuda", "!help"):
+                            envio, abrir_md = await asyncio.wait_for(self.invocar(ayuda, servidor=True), timeout=1)
+                            envio.assert_awaited_once()
+                            self.assertEqual(envio.await_args.args, (self.canal_servidor,))
+                            abrir_md.assert_not_awaited()
+                            embed, = self.paginas(envio)
+                            self.assertEqual(embed.footer.text, "3 comandos disponibles · WorldMarket AI")
+                        self.assertFalse(analisis.done())
+                    finally:
+                        finalizar.set()
+                        await asyncio.wait_for(analisis, timeout=1)
+                    trabajo.assert_awaited_once_with(getattr(self.main, servicio))
+                    enviar_informe.assert_awaited_once()
 
     async def test_registra_nuevos_comandos_y_refleja_sus_metadatos(self):
         async def consulta(ctx, codigo: str, limite: int = 13, filtro: str | None = None):
@@ -109,11 +207,13 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
             extras={"titulo_ayuda": "Consulta de prueba", "ejemplo_ayuda": "!consulta_demo ABC"},
         ))
         self.assertIs(self.main.bot.get_command("cd"), comando)
-        canal, _ = await self.invocar()
-        campos = self.campos(canal)
+        envio, _ = await self.invocar()
+        campos = self.campos(envio)
         self.assertEqual(len(campos), 4)
-        self.assertEqual(canal.await_args.kwargs["embed"].footer.text, "Comandos disponibles · 4")
+        embed, = self.paginas(envio)
+        self.assertEqual(embed.footer.text, "4 comandos disponibles · WorldMarket AI")
         campo = next(campo for campo in campos if campo.name.startswith("!consulta_demo "))
+        self.assertIn("!consulta_demo / !cd", campo.name)
         self.assertIn("Descripción inicial", campo.value)
         self.assertIn("!consulta_demo <codigo> [limite] [filtro]", campo.value)
         self.assertIn("`!consulta_demo ABC`", campo.value)
@@ -121,8 +221,8 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
 
         comando.brief = "Descripción cambiada"
         comando.usage = "[criterio]"
-        canal, _ = await self.invocar()
-        campo = next(campo for campo in self.campos(canal) if campo.name.startswith("!consulta_demo "))
+        envio, _ = await self.invocar()
+        campo = next(campo for campo in self.campos(envio) if campo.name.startswith("!consulta_demo "))
         self.assertIn("Descripción cambiada", campo.value)
         self.assertIn("!consulta_demo [criterio]", campo.value)
 
@@ -156,10 +256,10 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
         await self.main.bot.add_cog(cog)
         self.addAsyncCleanup(self.main.bot.remove_cog, cog.qualified_name)
 
-        canal, _ = await self.invocar()
-        campos = self.campos(canal)
-        self.assertEqual([campo.name.split(" · ")[0] for campo in campos], [
-            "!act", "!ayuda", "!grupo_demo detalle", "!intact"
+        envio, _ = await self.invocar()
+        campos = self.campos(envio)
+        self.assertEqual([campo.name.split(" — ")[0] for campo in campos], [
+            "📊 !act", "📖 !ayuda / !help", "!grupo_demo detalle", "🎯 !intact"
         ])
         self.assertEqual(campos[2].value, "Sin descripción disponible.")
         comprobar_permiso.assert_not_called()
@@ -172,18 +272,20 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
                 brief="🌍" * 1700 if numero >= 26 else "Descripción de prueba",
                 extras={"titulo_ayuda": "🌍" * 400 if numero >= 26 else "Demo"},
             ))
-        canal, _ = await self.invocar()
-        paginas = [llamada.kwargs["embed"] for llamada in canal.await_args_list]
+        envio, abrir_md = await self.invocar(servidor=True)
+        paginas = self.paginas(envio)
+        abrir_md.assert_not_awaited()
+        self.assertEqual([llamada.args for llamada in envio.await_args_list], [(self.canal_servidor,)] * len(paginas))
         self.assertGreater(len(paginas), 2)
         self.assertEqual(len(paginas[0].fields), 25)
-        self.assertEqual(len(self.campos(canal)), 37)
+        self.assertEqual(len(self.campos(envio)), 37)
 
         def longitud(texto):
             return len(texto.encode("utf-16-le")) // 2
 
         for pagina in paginas:
             texto = pagina.title + (pagina.description or "") + pagina.footer.text
-            self.assertEqual(pagina.footer.text, "Comandos disponibles · 37")
+            self.assertEqual(pagina.footer.text, "37 comandos disponibles · WorldMarket AI")
             self.assertLessEqual(longitud(pagina.title), 256)
             self.assertLessEqual(longitud(pagina.description or ""), 4096)
             self.assertLessEqual(longitud(pagina.footer.text), 2048)
@@ -197,12 +299,16 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
     async def test_consultas_financieras_conservan_permiso_bloqueo_y_servicio(self):
         for nombre, servicio in (("act", "generar_informe"), ("intact", "obtener_radar_diario")):
             with self.subTest(comando=nombre), patch.object(self.main, servicio) as consulta:
-                canal, _ = await self.invocar(f"!{nombre}", autor=99)
-                canal.assert_not_awaited()
+                envio, abrir_md = await self.invocar(f"!{nombre}", autor=99)
+                envio.assert_not_awaited()
+                abrir_md.assert_not_awaited()
 
                 async with self.main.bloqueo_analisis:
-                    canal, _ = await self.invocar(f"!{nombre}")
-                canal.assert_awaited_once_with("⏳ Ya hay un análisis en curso.")
+                    envio, abrir_md = await self.invocar(f"!{nombre}")
+                envio.assert_awaited_once()
+                self.assertEqual(envio.await_args.args, (self.canal_privado,))
+                self.assertEqual(envio.await_args.kwargs["params"].payload["content"], "⏳ Ya hay un análisis en curso.")
+                abrir_md.assert_not_awaited()
                 consulta.assert_not_called()
 
                 diseno = "crear_embed" if nombre == "act" else "crear_radar_embed"
@@ -211,7 +317,7 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
                     patch.object(self.main, diseno) as crear_embed,
                     patch.object(self.main, "enviar_informe", new_callable=AsyncMock) as enviar,
                 ):
-                    canal, _ = await self.invocar(f"!{nombre}")
+                    await self.invocar(f"!{nombre}")
                 consulta.assert_called_once_with()
                 crear_embed.assert_called_once_with(consulta.return_value)
                 enviar.assert_awaited_once()

@@ -62,6 +62,7 @@ def comprobar_importaciones():
     assert main.bot.get_command("act") is not None
     assert main.bot.get_command("intact") is not None
     assert main.bot.get_command("ayuda") is not None
+    assert main.bot.get_command("help") is main.bot.get_command("ayuda")
 
     print("[OK] Importaciones y comandos de Discord")
 

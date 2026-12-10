@@ -3,8 +3,27 @@ import re
 import unicodedata
 
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 from analysis.news_analysis import analizar_noticias
+
+
+def url_publica_valida(url):
+    if not isinstance(url, str) or len(url) > 350 or any(
+        caracter.isspace() or ord(caracter) < 32 or ord(caracter) == 127 or caracter in "<>()\\"
+        for caracter in url
+    ):
+        return False
+    try:
+        partes = urlsplit(url)
+        return (
+            partes.scheme in ("http", "https")
+            and bool(re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*", partes.hostname or "", re.IGNORECASE))
+            and partes.port in (None, 80, 443)
+            and "@" not in partes.netloc
+        )
+    except ValueError:
+        return False
 
 
 # GRUPOS DE FUENTES

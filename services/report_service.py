@@ -25,7 +25,8 @@ from analysis.news_analysis import (
 from analysis.source_validation import (
     contrastar_noticias,
     evaluar_evidencia,
-    clasificar_fuente
+    clasificar_fuente,
+    obtener_fecha,
 )
 
 from analysis.trends import analizar_tendencias
@@ -258,7 +259,9 @@ def preparar_evidencias(
     mercado,
     tendencias,
     empresas,
-    noticias
+    noticias,
+    *,
+    corte=None,
 ):
 
     evidencias = []
@@ -353,8 +356,14 @@ def preparar_evidencias(
 
     if noticias:
 
+        publicaciones = noticias["noticias_prioritarias"]
+        if corte is not None:
+            publicaciones = [
+                noticia for noticia in publicaciones
+                if (fecha := obtener_fecha(noticia.get("fecha_publicacion"))) is not None and fecha <= corte
+            ]
         seleccionadas = seleccionar_publicaciones(
-            noticias["noticias_prioritarias"],
+            publicaciones,
             MAX_NOTICIAS_MERCADO,
             MAX_ANALISIS_MERCADO
         )
@@ -855,7 +864,8 @@ def generar_informe(incluir_oportunidades=False):
         mercado,
         tendencias,
         empresas,
-        noticias
+        noticias,
+        corte=None if incluir_oportunidades else corte,
     )
 
     # EVIDENCIAS DEL ACTIVO DESTACADO
@@ -997,7 +1007,8 @@ def generar_informe(incluir_oportunidades=False):
                 compactar_evidencias_ia(
                     evidencias,
                     incluir_oportunidades
-                )
+                ),
+                incluir_oportunidades=incluir_oportunidades,
             ),
 
             errores

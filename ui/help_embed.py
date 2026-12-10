@@ -70,7 +70,12 @@ def _acotar(texto, limite):
 def _campo_ayuda(comando, prefijo):
     invocacion = f"{prefijo}{comando.qualified_name}"
     titulo = comando.extras["titulo_ayuda"].strip()
-    nombre = _acotar(f"{invocacion} · {titulo}", MAX_NOMBRE_CAMPO)
+    padre = f"{comando.full_parent_name} " if comando.parent else ""
+    nombres = " / ".join([invocacion, *(f"{prefijo}{padre}{alias}" for alias in comando.aliases)])
+    icono = comando.extras.get("icono_ayuda")
+    if isinstance(icono, str) and icono.strip():
+        nombres = f"{icono.strip()} {nombres}"
+    nombre = _acotar(f"{nombres} — {titulo}", MAX_NOMBRE_CAMPO)
     descripcion = (comando.brief or "").strip() or "Sin descripción disponible."
 
     argumentos = _argumentos(comando)
@@ -94,10 +99,12 @@ def crear_paginas_ayuda(bot, prefijo):
 
     pagina = discord.Embed(
         title="🌍 WorldMarket AI | Centro de ayuda",
-        description="Consulta los comandos disponibles y cómo utilizarlos.",
+        description="Descubre todo lo que puedes hacer con WorldMarket AI.",
         color=discord.Color.blurple()
     )
-    pagina.set_footer(text=f"Comandos disponibles · {len(visibles)}")
+    cantidad = len(visibles)
+    etiqueta = "comando disponible" if cantidad == 1 else "comandos disponibles"
+    pagina.set_footer(text=f"{cantidad} {etiqueta} · WorldMarket AI")
     paginas = [pagina]
     caracteres = _longitud(pagina.title + pagina.description + pagina.footer.text)
 
