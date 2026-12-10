@@ -183,8 +183,36 @@ def obtener_calendario_mercado(
 
 # CALENDARIO DEL ETF MSCI WORLD
 
-def obtener_calendario_msci():
+def obtener_calendario_msci(ahora=None):
+    import pandas as pd
 
-    return obtener_calendario_mercado(
-        "XAMS"
-    )
+    if ahora is None:
+        ahora = datetime.now(timezone.utc)
+
+    estado = obtener_calendario_mercado("XAMS", ahora)
+    calendario = cargar_calendario("XAMS")
+    corte = pd.Timestamp(ahora).tz_convert("UTC")
+    dia = pd.Timestamp(corte.tz_convert(calendario.tz).date())
+    sesiones = {}
+    ultima_finalizada = None
+    sesion_en_curso = None
+
+    # La serie diaria pide un mes. Incluimos el mes anterior para consultar su sesión base.
+    for sesion in calendario.sessions_in_range(dia - pd.DateOffset(months=2), dia):
+        apertura, cierre = calendario.session_open_close(sesion)
+        fecha = sesion.date().isoformat()
+        sesiones[fecha] = {"apertura": apertura.isoformat(), "cierre": cierre.isoformat()}
+        if cierre <= corte:
+            ultima_finalizada = fecha
+        elif apertura <= corte and estado["abierto"]:
+            sesion_en_curso = fecha
+
+    estado.update({
+        "estado": "Abierto" if sesion_en_curso else "Cerrado",
+        "abierto": sesion_en_curso is not None,
+        "zona_mercado": str(calendario.tz),
+        "sesion_esperada": sesion_en_curso or ultima_finalizada,
+        "ultima_sesion_finalizada": ultima_finalizada,
+        "sesiones_programadas": sesiones,
+    })
+    return estado

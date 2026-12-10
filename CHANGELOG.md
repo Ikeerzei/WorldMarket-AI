@@ -2,7 +2,8 @@
 
 ## V0.5 · En desarrollo
 
-- Configuración de integración continua con GitHub Actions en Ubuntu 24.04 y Python 3.13. Incluye la comprobación de dependencias, el diagnóstico y las regresiones con datos simulados. Primera ejecución en GitHub pendiente de publicación autorizada.
+- Fase 6.1 de `!act` (DAT-01 y DAT-02). Un corte común y el calendario XAMS gobiernan la selección del ETF. Se conserva una referencia diaria cuando falta intradía, se comprueba la identidad de cada serie y se muestran procedencia, estado y base de comparación. Validación de ejecución de esta fase pendiente.
+- Configuración de integración continua con GitHub Actions en Ubuntu 24.04 y Python 3.13. Incluye la comprobación de dependencias, el diagnóstico y las regresiones con datos simulados. El propietario comunicó una primera ejecución satisfactoria.
 - Fijación del reloj en la prueba del radar diario para evitar fallos del diagnóstico al cruzar la medianoche en Madrid.
 - Incorporación del centro de ayuda `!ayuda`. Lista los comandos anunciados en el registro de Discord, responde al propietario incluso durante un análisis y envía el listado por mensaje directo desde servidores. Diagnóstico y pruebas de regresión preparados, con ejecución pendiente.
 - Preparación del entorno de desarrollo multiagente. Se definieron seis perfiles de proyecto y se verificó en Codex la ejecución nativa y simultánea de `software_architect` y `qa_software_auditor`. La prueba consistió en inspecciones independientes de arquitectura y cobertura.

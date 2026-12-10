@@ -41,8 +41,8 @@ quedan fuera del listado.
 Informe financiero especializado en el fondo Fidelity
 MSCI World Index P EUR Acc.
 
-- Último valor liquidativo disponible del fondo.
-- Evolución del ETF utilizado como referencia.
+- Valor diario del fondo según Yahoo Finance, con fecha de la serie y confirmación del emisor indicada.
+- Precio del ETF IWDA por separado, con tipo de dato, sesión esperada, retraso conocido o desconocido y base de la variación cuando sea comparable.
 - Tendencias semanales, mensuales y a largo plazo.
 - Valoración del momento de entrada.
 - Noticias y acontecimientos económicos relevantes.
@@ -183,6 +183,7 @@ WorldMarketAI/
 ├── check_project.py
 ├── main.py
 ├── test_ayuda.py
+├── test_mercado.py
 ├── README.md
 └── requirements.txt
 ```

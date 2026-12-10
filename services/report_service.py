@@ -6,7 +6,7 @@ import re
 
 from time import perf_counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from services.economic_calendar import obtener_calendario_economico
@@ -267,7 +267,7 @@ def preparar_evidencias(
 
         evidencias.append({
             "id": "FONDO",
-            "tipo": "Valor del fondo publicado por Yahoo",
+            "tipo": "Observación diaria del fondo publicada por Yahoo Finance",
             "datos": fidelity
         })
 
@@ -275,7 +275,7 @@ def preparar_evidencias(
 
         evidencias.append({
             "id": "MERCADO",
-            "tipo": "ETF de referencia, no valor oficial",
+            "tipo": "Observación del ETF de referencia IWDA",
             "datos": mercado
         })
 
@@ -720,15 +720,21 @@ def generar_informe(incluir_oportunidades=False):
 
     errores = []
 
-    inicio = datetime.now(
-        ZONA_HORARIA
-    ).isoformat()
+    corte = datetime.now(timezone.utc)
+    inicio = corte.astimezone(ZONA_HORARIA).isoformat()
+
+    # Fijar la sesión XAMS antes de interpretar el ETF, aunque la inferencia cruce el cierre.
+    calendario = ejecutar_servicio(
+        "Calendario bursatil",
+        lambda: obtener_calendario_msci(ahora=corte),
+        errores
+    )
 
     # OBTENER VALOR DEL FONDO
 
     fidelity = ejecutar_servicio(
         "Fidelity",
-        obtener_fidelity,
+        lambda: obtener_fidelity(corte=corte),
         errores
     )
 
@@ -736,7 +742,7 @@ def generar_informe(incluir_oportunidades=False):
 
     mercado = ejecutar_servicio(
         "MSCI World ETF",
-        obtener_msci_world,
+        lambda: obtener_msci_world(corte=corte, calendario=calendario),
         errores
     )
 
@@ -744,7 +750,7 @@ def generar_informe(incluir_oportunidades=False):
 
     historial = ejecutar_servicio(
         "Historial financiero",
-        obtener_historial_msci,
+        lambda: obtener_historial_msci(corte=corte),
         errores
     )
 
@@ -997,18 +1003,11 @@ def generar_informe(incluir_oportunidades=False):
             errores
         )
 
-    # CALENDARIO BURSATIL
-
-    calendario = ejecutar_servicio(
-        "Calendario bursatil",
-        obtener_calendario_msci,
-        errores
-    )
-
     # CONSTRUIR INFORME
 
     informe = {
         "inicio_consulta": inicio,
+        "corte": corte.isoformat(),
 
         "fecha_generacion": datetime.now(
             ZONA_HORARIA
@@ -1016,7 +1015,9 @@ def generar_informe(incluir_oportunidades=False):
 
         "fidelity": fidelity,
         "mercado": mercado,
-        "calendario": calendario,
+        "calendario": {
+            clave: valor for clave, valor in calendario.items() if clave != "sesiones_programadas"
+        } if calendario is not None else None,
         "calendario_economico": calendario_economico,
         "tendencias": tendencias,
         "estadisticas": estadisticas,

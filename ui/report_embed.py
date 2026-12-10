@@ -64,7 +64,13 @@ def emoji_tendencia(tendencia):
 
 def obtener_color(mercado):
 
-    if not mercado or not mercado.get("es_hoy"):
+    if not mercado:
+        return AMARILLO
+
+    if mercado.get("clase_observacion"):
+        if mercado["clase_observacion"] != "intradia":
+            return AMARILLO
+    elif not mercado.get("es_hoy"):
         return AMARILLO
 
     variacion = mercado.get("variacion")
@@ -126,6 +132,67 @@ def formato_fecha_hora(valor):
     except (ValueError, TypeError, AttributeError):
 
         return str(valor)
+
+
+def resumen_cotizacion(datos, referencias, *, es_fondo=False):
+    variacion = datos.get("variacion")
+    lineas = [
+        f"**{formato_precio(datos.get('ultimo_valor'))}**",
+    ]
+    marca = datos.get("fecha_hora_dato")
+    fecha = datos.get("fecha", "Fecha sin verificar")
+    if es_fondo:
+        lineas.extend([
+            f"**Fecha de la serie diaria:** {fecha}",
+            "Valoración del emisor sin confirmar · Hora de valoración desconocida.",
+        ])
+        if datos.get("corte") and not datos.get("es_hoy"):
+            lineas.append("Observación de una fecha anterior al corte.")
+    else:
+        lineas.append(datos.get("tipo_dato") or "Referencia del ETF sin clasificación verificada")
+        if marca:
+            lineas.append(f"**Marca de barra:** {formato_fecha_hora(marca)} (Europe/Madrid)")
+        elif datos.get("hora_dato"):
+            lineas.append(f"**Observación:** {fecha} · {datos['hora_dato']}")
+        else:
+            lineas.append(f"**Fecha del dato:** {fecha} · Hora desconocida")
+        if datos.get("estado_sesion"):
+            sesion = formato_fecha_hora(datos.get("sesion_esperada"))
+            lineas.append(f"**XAMS según calendario al corte:** {datos['estado_sesion']} · Sesión esperada {sesion}")
+        if datos.get("estado") and datos.get("corte"):
+            lineas.append(datos["estado"])
+        if datos.get("motivo_reserva"):
+            lineas.append(datos["motivo_reserva"])
+        antiguedad = datos.get("antiguedad_minutos")
+        if marca and numero_valido(antiguedad) and antiguedad >= 0:
+            lineas.append(f"**Antigüedad de la marca al corte:** {antiguedad:.0f} min")
+
+    fecha_base = datos.get("fecha_anterior") or formato_fecha_hora(datos.get("fecha_base"))
+    if numero_valido(variacion) and fecha_base != "No disponible":
+        etiqueta = datos.get("tipo_variacion") or "Variación frente a la base diaria"
+        precio_base = formato_precio(datos.get("valor_anterior"))
+        lineas.append(f"**{etiqueta}:** {formato_porcentaje(variacion)} · Base {fecha_base} ({precio_base})")
+        if datos.get("clase_observacion") == "intradia" and datos.get("estado_identidad_base") == "parcial":
+            lineas.append("Identidad de la base diaria parcialmente contrastada.")
+    else:
+        motivo = datos.get("variacion_motivo") or "Base comparable sin verificar."
+        lineas.append(f"**Variación no disponible.** {motivo}")
+
+    identidad = datos.get("estado_identidad")
+    if identidad == "confirmada":
+        lineas.append("Identidad contrastada con metadatos de Yahoo Finance.")
+    elif identidad == "parcial":
+        faltan = ", ".join(datos.get("metadatos_sin_confirmar", []))
+        lineas.append(f"Identidad parcialmente contrastada · Sin confirmar: {faltan}.")
+    else:
+        lineas.append("Identidad de la observación sin verificar.")
+
+    lineas.append(f"**Fuente:** {datos.get('proveedor', 'Yahoo Finance')} {referencias}".rstrip())
+    lineas.append(f"**Retraso del proveedor:** {datos.get('retraso_proveedor', 'desconocido')}")
+    if datos.get("limitacion"):
+        lineas.append(datos["limitacion"])
+
+    return "\n".join(lineas)
 
 
 # VALIDAR ENLACES
@@ -528,7 +595,7 @@ def crear_embed(informe):
                     medio = "Yahoo Finance"
 
                     titulo = (
-                        "Valor liquidativo del fondo Fidelity"
+                        "Serie diaria del fondo Fidelity (Yahoo Finance)"
                     )
 
                 elif identificador == "MERCADO":
@@ -536,7 +603,7 @@ def crear_embed(informe):
                     medio = "Yahoo Finance"
 
                     titulo = (
-                        "Cotización del ETF MSCI World"
+                        "Serie del ETF de referencia IWDA"
                     )
 
                 elif identificador == "EMPRESAS":
@@ -646,84 +713,18 @@ def crear_embed(informe):
         )
     )
 
-    # MERCADO ACTUAL
-
-    if mercado:
-
-        variacion = mercado.get("variacion")
-
-        nombre = (
-
-            "📊 Mercado hoy · ETF"
-
-            if mercado.get("es_hoy")
-
-            else "📊 Última sesión · ETF"
-        )
-
-        referencias = registrar_fuentes(
-            ["MERCADO"], 1
-        )
-
-        valor = (
-
-            f"**{formato_porcentaje(variacion)}** "
-
-            f"{emoji_variacion(variacion)}\n"
-
-            f"{mercado.get('fecha', 'Sin fecha')} "
-
-            f"{referencias}"
-        )
-
-    else:
-
-        nombre = "📊 Mercado · ETF"
-
-        valor = "⚠️ Datos no disponibles."
-
+    # FONDO Y ETF DE REFERENCIA
     embed.add_field(
-
-        name=nombre,
-
-        value=valor,
-
+        name="💶 Fidelity · Fondo",
+        value=resumen_cotizacion(fidelity, registrar_fuentes(["FONDO"], 1), es_fondo=True)
+        if fidelity else "⚠️ Observación diaria del fondo no disponible.",
         inline=True
     )
 
-    # VALOR LIQUIDATIVO DEL FONDO
-
-    if fidelity:
-
-        variacion = fidelity.get("variacion")
-
-        referencias = registrar_fuentes(
-            ["FONDO"], 1
-        )
-
-        valor = (
-
-            f"**{formato_precio(fidelity.get('ultimo_valor'))}**\n"
-
-            f"{formato_porcentaje(variacion)} "
-
-            f"{emoji_variacion(variacion)}\n"
-
-            f"{fidelity.get('fecha', 'Sin fecha')} "
-
-            f"{referencias}"
-        )
-
-    else:
-
-        valor = "⚠️ Datos no disponibles."
-
     embed.add_field(
-
-        name="💶 Último valor del fondo",
-
-        value=valor,
-
+        name="📊 IWDA · ETF de referencia",
+        value=resumen_cotizacion(mercado, registrar_fuentes(["MERCADO"], 1))
+        if mercado else "⚠️ Observación de IWDA no disponible.",
         inline=True
     )
 
@@ -1434,7 +1435,13 @@ def crear_embed(informe):
 
     actualizacion = []
 
-    if mercado:
+    if informe.get("corte"):
+        corte = formato_fecha_hora(informe["corte"])
+        actualizacion.append(f"**Corte del informe:** {corte}")
+        generado = formato_fecha_hora(informe.get("fecha_generacion"))
+        actualizacion.append(f"**Informe generado:** {generado}")
+
+    if mercado and not mercado.get("corte"):
 
         hora = mercado.get(
             "hora_dato"
@@ -1476,8 +1483,11 @@ def crear_embed(informe):
 
         actualizacion.append(
 
-            f"**Última consulta:** {consulta}"
+            f"**Consulta ETF:** {consulta}"
         )
+    elif mercado:
+        consulta = formato_fecha_hora(mercado.get("ultima_consulta"))
+        actualizacion.append(f"**Consulta ETF:** {consulta}")
 
     if calendario:
 
@@ -1497,7 +1507,7 @@ def crear_embed(informe):
 
         actualizacion.append(
 
-            f"**Mercado según calendario:** {estado}"
+            f"**Mercado según calendario al corte:** {estado}"
         )
 
         if abierto is True:
@@ -1541,18 +1551,8 @@ def crear_embed(informe):
         ])
 
     if fidelity:
-
-        proxima = (
-
-            fidelity.get("proxima_actualizacion")
-
-            or "Horario sin confirmar"
-        )
-
-        actualizacion.append(
-
-            f"**Próximo valor del fondo:** {proxima}"
-        )
+        consulta = formato_fecha_hora(fidelity.get("ultima_consulta"))
+        actualizacion.append(f"**Consulta fondo:** {consulta}")
 
     actualizacion.append(
 
@@ -1702,7 +1702,7 @@ def crear_embed(informe):
                 "no pudieron verificarse."
             )
 
-    if mercado:
+    if mercado and not mercado.get("corte"):
 
         mercado_cerrado = (
 
