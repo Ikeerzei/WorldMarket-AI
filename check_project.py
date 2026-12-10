@@ -518,17 +518,12 @@ def comprobar_radar_diario():
     from database import storage
     from database import daily_radar
 
-    hoy = datetime.now(
-        ZONA_HORARIA
-    ).date().isoformat()
+    ahora = datetime(2026, 1, 1, 12, tzinfo=ZONA_HORARIA)
+    hoy = ahora.date().isoformat()
 
     informe = {
 
-        "fecha_generacion": (
-            datetime.now(
-                ZONA_HORARIA
-            ).isoformat()
-        ),
+        "fecha_generacion": ahora.isoformat(),
 
         "oportunidades": {
 
@@ -556,15 +551,12 @@ def comprobar_radar_diario():
 
         ruta = Path(carpeta)
 
-        with patch.object(
-
-            storage, "CARPETA_DATOS", ruta
-
-        ), patch.object(
-
-            storage, "RUTA_DB", ruta / "test.db"
-
+        with (
+            patch.object(storage, "CARPETA_DATOS", ruta),
+            patch.object(storage, "RUTA_DB", ruta / "test.db"),
+            patch.object(daily_radar, "datetime", wraps=datetime) as reloj,
         ):
+            reloj.now.return_value = ahora
 
             # SIMULAR UN INFORME INCOMPLETO
 

@@ -240,8 +240,9 @@ El diagnóstico y las pruebas de ayuda deshabilitan la carga de `.env` y
 usan configuración ficticia. Las pruebas simulan los mensajes de Discord.
 
 ```powershell
+python -m pip check
 python check_project.py
-python -m unittest -v test_ayuda
+python -m unittest discover -v -p "test_*.py"
 ```
 
 ### 7. Iniciar el bot
@@ -261,6 +262,20 @@ Para liberar la memoria utilizada por el modelo:
 ```powershell
 ollama stop qwen3:8b
 ```
+
+## Integración continua con GitHub Actions
+
+GitHub Actions ejecuta estas tres comprobaciones en servidores de GitHub. El
+[workflow](.github/workflows/ci.yml) instala `requirements.txt` en un ejecutor
+estándar Ubuntu 24.04 con Python 3.13. El diagnóstico usa SQLite temporal y
+datos simulados. Las regresiones simulan Discord y los servicios financieros.
+
+- **Activación.** Se ejecuta en cada push a `v0.5-dev` y `main`, y en pull requests del mismo repositorio hacia `main` cuando el workflow esté disponible en la referencia de la PR. Si una actualización activa ambos eventos, el push comprueba la rama y la PR comprueba el resultado de combinarla con `main`. GitHub cancela las ejecuciones anteriores en curso de la misma rama o PR. El botón **Run workflow** estará disponible cuando el archivo esté en `main`, la rama predeterminada. [Eventos y ejecución manual](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
+- **Acceso.** Mantén desactivada la opción **Run workflows from fork pull requests** en **Settings → Actions → General**. El workflow utiliza el token de lectura que proporciona GitHub y las pruebas funcionan con variables ficticias. [Configuración de GitHub Actions](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#enabling-workflows-for-forks-of-private-repositories)
+- **Resultados y fallos.** En GitHub, abre **Actions → CI**, selecciona la ejecución por rama y commit, y abre **Validación de Python**. Expande el paso en rojo y facilita a Codex el SHA, el nombre del paso y el fragmento relevante del error o traceback, previa revisión para retirar datos privados. Tras una corrección autorizada, el siguiente push validará el nuevo commit. Si el fallo fue transitorio, usa **Re-run jobs → Re-run failed jobs** una vez para el mismo commit. [Repetir una ejecución](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+- **Consumo.** Cada ejecución usa un solo trabajo de hasta 10 minutos. En la facturación de la cuenta propietaria, consulta el consumo incluido y restante de Actions. En **Budgets and alerts**, crea o revisa el presupuesto del producto **Actions** de esa cuenta, fija **0 USD** de gasto adicional y confirma que **Stop usage when budget limit is reached** está activado. El bloqueo depende de la cuenta y de su presupuesto. [Cuota de Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions) · [Configurar presupuestos](https://docs.github.com/en/billing/how-tos/set-up-budgets)
+- **Entre casa y el instituto.** Antes de editar, comprueba el estado con `git status`, selecciona `v0.5-dev` con `git switch v0.5-dev` y sincroniza con `git pull --ff-only origin v0.5-dev`. Tras la revisión y autorización de Iker, publica el commit en esa rama y consulta **Actions** desde cualquiera de los equipos. Deja las credenciales y los datos privados en su equipo de origen.
+- **Validación en casa.** Comprueba allí la conexión real a Discord, la inferencia de Ollama con Qwen3, el uso de GPU y las consultas a fuentes financieras en directo cuando corresponda. La CI verifica casos concretos con entradas controladas. La exactitud financiera y la capacidad predictiva requieren evaluaciones específicas.
 
 ## 🛡️ Seguridad y fiabilidad
 
