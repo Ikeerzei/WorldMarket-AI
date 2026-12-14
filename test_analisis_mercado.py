@@ -35,9 +35,9 @@ class PruebasClavesMercado(TestCase):
     def test_prefiere_interpretacion_ia_con_evidencia_y_completa_con_publicacion(self):
         ia = {"claves_mercado": [
             {"titulo": "Mercado laboral", "explicacion": "Podría influir en las expectativas de tipos.",
-             "fuentes": ["NOTICIA_1"]},
+            "fuentes": ["NOTICIA_1"]},
             {"titulo": "Cambio inventado", "explicacion": "Los tipos subirán un 31 %.",
-             "fuentes": ["NOTICIA_2"]},
+            "fuentes": ["NOTICIA_2"]},
         ]}
         claves = self.claves(
             publicacion(),
