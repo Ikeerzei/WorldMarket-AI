@@ -8,3 +8,6 @@ jsonschema
 exchange-calendars>=4.13,<5
 icalendar>=6,<8
 beautifulsoup4>=4.12,<5
+aiohttp
+pandas
+urllib3

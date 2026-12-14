@@ -1,6 +1,11 @@
 
 import logging
 import math
+import re
+import requests
+import requests
+from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -14,6 +19,8 @@ from services.calendar_data import obtener_calendario_msci
 
 FIDELITY_ISIN = "IE00BYX5NX33"
 FIDELITY_TICKER = "0P0001CLDK.F"
+FIDELITY_MAX_AGE_DAYS = 7
+FIDELITY_ANOMALY_THRESHOLD_PCT = 20.0
 MSCI_WORLD_ETF = "IWDA.AS"
 ISIN_ETF = "IE00B4L5Y983"
 
@@ -49,50 +56,87 @@ def _texto_metadato(metadatos, campo):
     return valor if valor not in {"", "-", "N/A", "NONE", "NULL", "UNKNOWN"} else None
 
 
+
+
 def _validar_identidad(ticker, metadatos):
     es_fondo = ticker == FIDELITY_TICKER
     isin_esperado = FIDELITY_ISIN if es_fondo else ISIN_ETF
-    tipos_esperados = {"MUTUALFUND", "MUTUAL FUND", "FUND"} if es_fondo else {"ETF"}
-    faltan = []
 
-    if _texto_metadato(metadatos, "currency") != "EUR":
+    moneda = _texto_metadato(metadatos, "currency")
+    simbolo = _texto_metadato(metadatos, "symbol")
+    isin = _texto_metadato(metadatos, "isin")
+
+    if moneda != "EUR":
         raise ValueError(f"{ticker}: divisa EUR no confirmada")
 
-    for campo, esperados, etiqueta in (
-        ("symbol", {ticker}, "símbolo"),
-        ("isin", {isin_esperado}, "ISIN"),
-    ):
-        valor = _texto_metadato(metadatos, campo)
-        if valor is None:
-            faltan.append(etiqueta)
-        elif valor not in esperados:
-            raise ValueError(f"{ticker}: {etiqueta} incompatible en Yahoo Finance")
+    if simbolo != ticker:
+        raise ValueError(f"{ticker}: símbolo incompatible en Yahoo Finance")
 
-    tipos = {_texto_metadato(metadatos, campo) for campo in ("instrumentType", "quoteType")} - {None}
-    if not tipos:
-        faltan.append("tipo de instrumento")
-    elif not tipos <= tipos_esperados:
-        raise ValueError(f"{ticker}: tipo de instrumento incompatible en Yahoo Finance")
+    tipos = {
+        _texto_metadato(metadatos, campo)
+        for campo in ("instrumentType", "quoteType")
+    } - {None}
 
-    if not es_fondo:
+    if es_fondo:
+        tipos_esperados = {"MUTUALFUND", "MUTUAL FUND", "FUND"}
+
+        if not tipos or not tipos <= tipos_esperados:
+            raise ValueError(f"{ticker}: tipo de fondo no confirmado")
+
+        nombre = _texto_metadato(metadatos, "longName")
+        nombre_esperado = "FIDELITY MSCI WORLD INDEX EUR P ACC"
+
+        if nombre != nombre_esperado:
+            raise ValueError(f"{ticker}: nombre del fondo incompatible")
+
+        if isin is not None and isin != isin_esperado:
+            raise ValueError(f"{ticker}: ISIN incompatible en Yahoo Finance")
+
+        identidad_contrastada = True
+        estado_identidad = "confirmada_por_simbolo_nombre_tipo_y_divisa"
+        faltan = [] if isin else ["ISIN no proporcionado por Yahoo"]
+
+    else:
+        if tipos and not tipos <= {"ETF"}:
+            raise ValueError(f"{ticker}: tipo de ETF incompatible en Yahoo Finance")
+
+        if isin is not None and isin != isin_esperado:
+            raise ValueError(f"{ticker}: ISIN incompatible en Yahoo Finance")
+
+        identidad_contrastada = isin == isin_esperado
+        estado_identidad = "confirmada" if identidad_contrastada else "parcial"
+        faltan = [] if identidad_contrastada else ["ISIN no confirmado"]
+
         mercados = {
-            _texto_metadato(metadatos, campo) for campo in ("exchangeName", "fullExchangeName")
-        } - {None, "EURONEXT"}
-        if not mercados:
-            faltan.append("mercado de cotización")
-        elif not mercados <= {"AMS", "XAMS", "AMSTERDAM", "EURONEXT AMSTERDAM", "AMSTERDAM STOCK EXCHANGE"}:
+            _texto_metadato(metadatos, campo)
+            for campo in ("exchangeName", "fullExchangeName")
+        } - {None}
+
+        if mercados and not mercados <= {
+            "AMS",
+            "XAMS",
+            "AMSTERDAM",
+            "EURONEXT AMSTERDAM",
+            "AMSTERDAM STOCK EXCHANGE",
+        }:
             raise ValueError(f"{ticker}: mercado incompatible en Yahoo Finance")
 
+        if not mercados:
+            faltan.append("mercado de cotización")
+
     return {
-        "instrumento": "Fidelity MSCI World Index Fund P EUR Acc" if es_fondo else "iShares Core MSCI World UCITS ETF",
+        "instrumento": (
+            "Fidelity MSCI World Index Fund P EUR Acc"
+            if es_fondo
+            else "iShares Core MSCI World UCITS ETF"
+        ),
         "isin_esperado": isin_esperado,
-        "identificador_contrastado": "símbolo" not in faltan or "ISIN" not in faltan,
-        "estado_identidad": "parcial" if faltan else "confirmada",
+        "identificador_contrastado": identidad_contrastada,
+        "estado_identidad": estado_identidad,
         "metadatos_sin_confirmar": faltan,
         "confirmacion_emisor": False,
         "proveedor": "Yahoo Finance",
     }
-
 
 def _consultar_serie(activo, ticker, periodo, intervalo, *, ajustada=False):
     historial = activo.history(period=periodo, interval=intervalo, auto_adjust=ajustada, timeout=15)
@@ -203,31 +247,176 @@ def _resultado(ticker, observacion, identidad, corte, base=None):
     }
 
 
+
+
 def _obtener_fondo(ticker, corte):
-    serie, identidad = _consultar_serie(yf.Ticker(ticker), ticker, "1mo", "1d")
-    dia_corte = corte.astimezone(ZONA_HORARIA).date()
-    diarios = _observaciones_validas(serie, lambda marca: _fecha_diaria(marca, corte))
-    fechas = sorted(dia for dia in diarios if dia <= dia_corte)
+    url = (
+        "https://markets.ft.com/data/funds/tearsheet/historical"
+        "?s=IE00BYX5NX33:EUR"
+    )
+
+    respuesta = requests.get(
+        url,
+        headers={"User-Agent": "Mozilla/5.0"},
+        timeout=20
+    )
+    respuesta.raise_for_status()
+
+    soup = BeautifulSoup(respuesta.text, "html.parser")
+    contenido = soup.get_text(" ", strip=True)
+
+    if FIDELITY_ISIN not in respuesta.text:
+        raise ValueError("FT Markets no confirma el ISIN de Fidelity")
+
+    if "Fidelity MSCI World Index Fund EUR P Acc" not in contenido:
+        raise ValueError("FT Markets no confirma la clase exacta del fondo")
+
+    tabla = soup.find("table")
+
+    if tabla is None:
+        raise ValueError("FT Markets no ha proporcionado la tabla histórica")
+
+    diarios = {}
+
+    for fila in tabla.find_all("tr")[1:]:
+        celdas = fila.find_all("td")
+
+        if len(celdas) < 6:
+            continue
+
+        coincidencia = re.search(
+            r'([A-Za-z]+,\s+[A-Za-z]+\s+\d{1,2},\s+\d{4})',
+            celdas[0].get_text(" ", strip=True)
+        )
+
+        if not coincidencia:
+            continue
+
+        try:
+            fecha = datetime.strptime(
+                coincidencia.group(1),
+                "%A, %B %d, %Y"
+            ).date()
+
+            precio = validar_precio(
+                celdas[4].get_text(strip=True).replace(",", "")
+            )
+
+        except (ValueError, TypeError, OverflowError):
+            continue
+
+        if fecha <= corte.astimezone(ZONA_HORARIA).date():
+            diarios[fecha] = precio
+
+    fechas = sorted(diarios)
+
     if not fechas:
-        raise ValueError(f"{ticker}: no hay observaciones diarias utilizables")
+        raise ValueError("FT Markets no contiene NAV diarios utilizables")
 
     ultima = fechas[-1]
-    base = (fechas[-2], diarios[fechas[-2]]) if len(fechas) > 1 else None
-    resultado = _resultado(ticker, _Observacion(ultima, diarios[ultima], "diaria_fondo"), identidad, corte, base)
+    antiguedad_dias = (
+        corte.astimezone(ZONA_HORARIA).date() - ultima
+    ).days
+
+    if antiguedad_dias > FIDELITY_MAX_AGE_DAYS:
+        raise ValueError(
+            f"El último NAV tiene {antiguedad_dias} días; "
+            f"supera el máximo de {FIDELITY_MAX_AGE_DAYS}"
+        )
+
+    identidad = {
+        "instrumento": "Fidelity MSCI World Index Fund P EUR Acc",
+        "isin_esperado": FIDELITY_ISIN,
+        "identificador_contrastado": True,
+        "estado_identidad": "confirmada",
+        "metadatos_sin_confirmar": [],
+        "confirmacion_emisor": False,
+        "proveedor": "FT Markets",
+        "ultima_consulta": datetime.now(ZONA_HORARIA).isoformat(),
+    }
+
+    base = (
+        (fechas[-2], diarios[fechas[-2]])
+        if len(fechas) > 1 else None
+    )
+
+    resultado = _resultado(
+        ticker,
+        _Observacion(ultima, diarios[ultima], "diaria_fondo"),
+        identidad,
+        corte,
+        base
+    )
+
+    alerta_anomalia = (
+        resultado["variacion"] is not None
+        and abs(resultado["variacion"]) >= FIDELITY_ANOMALY_THRESHOLD_PCT
+    )
+
+    historial_nav = []
+    anterior = None
+
+    for fecha in fechas:
+        precio = diarios[fecha]
+
+        if anterior is not None:
+            variacion_historica = (precio / anterior[1] - 1) * 100
+
+            if (
+                not math.isfinite(variacion_historica)
+                or abs(variacion_historica) >= FIDELITY_ANOMALY_THRESHOLD_PCT
+            ):
+                anterior = None
+                continue
+
+        historial_nav.append({
+            **identidad,
+            "ticker": ticker,
+            "isin_esperado": FIDELITY_ISIN,
+            "identificador_contrastado": True,
+            "fecha_referencia": fecha.isoformat(),
+            "ultimo_valor": precio,
+            "divisa": "EUR",
+            "proveedor": "FT Markets",
+            "fecha_consulta": identidad["ultima_consulta"],
+            "estado_dato": "actual",
+            "alerta_anomalia": False,
+            "tipo_dato": "Observación diaria histórica del fondo",
+            "fuente": url,
+        })
+
+        anterior = (fecha, precio)
+
     resultado.update({
-        "tipo_dato": "Observación diaria del fondo publicada por Yahoo Finance",
+        "tipo_dato": "NAV diario de Fidelity consultado en FT Markets",
         "fecha_valoracion_confirmada": None,
+        "estado_dato": "actual",
+        "antiguedad_dias": antiguedad_dias,
+        "fecha_consulta": identidad["ultima_consulta"],
+        "identidad_confirmada": True,
+        "alerta_anomalia": alerta_anomalia,
+        "umbral_alerta_anomalia_pct": FIDELITY_ANOMALY_THRESHOLD_PCT,
+        "historial_nav": historial_nav,
         "estado": (
-            "Observación de una fecha anterior al corte"
-            if ultima < dia_corte else "Observación fechada el día del corte"
+            "Último NAV disponible de una sesión anterior"
+            if ultima < corte.astimezone(ZONA_HORARIA).date()
+            else "NAV fechado el día del corte"
         ),
-        "tipo_variacion": "Entre fechas de la serie diaria" if resultado["variacion"] is not None else None,
+        "tipo_variacion": (
+            "Entre fechas de la serie diaria"
+            if resultado["variacion"] is not None else None
+        ),
+        "fuente": url,
         "limitacion": (
-            "Fecha informada por Yahoo. Sin hora de valoración ni de publicación verificadas. "
-            "Si coincide con el día del corte, se desconoce cuándo estuvo disponible."
+            "NAV diario publicado en FT Markets. "
+            "La hora exacta de valoración y publicación del emisor "
+            "no está confirmada."
         ),
     })
+
     return resultado
+
+
 
 
 def _seleccionar_barra(serie, horarios, corte):
@@ -292,16 +481,28 @@ def _obtener_etf(ticker, corte, calendario):
         observacion.clase == "referencia_historica" and observacion.marca is None
     )
     base = (previa, diarios[previa]) if comparable and previa in diarios else None
-    base_sin_identificar = observacion.clase == "intradia" and base is not None and not (
-        identidad["identificador_contrastado"] and identidad_diaria["identificador_contrastado"]
-    )
+
+    base_sin_identificar = (
+    observacion.clase == "intradia"
+    and previa is not None
+    and previa in diarios
+    and identidad_diaria is None
+)
+
+
     if base_sin_identificar:
         base = None
+
     resultado = _resultado(ticker, observacion, identidad, corte, base)
     reserva = observacion.clase != "intradia"
+
     # Una ventana completa posterior al extremo posible de la barra ya ha transcurrido.
     # Esto identifica un hueco en la referencia disponible, sin estimar el retraso de Yahoo.
-    faltan_barras_recientes = not reserva and observacion.marca + 2 * INTERVALO <= corte
+    faltan_barras_recientes = (
+        not reserva
+        and observacion.marca + 2 * INTERVALO <= corte
+    )
+
     if abierto is None:
         estado = "Sesión XAMS sin verificar"
     elif observacion.fecha != sesion:
@@ -320,7 +521,7 @@ def _obtener_etf(ticker, corte, calendario):
             resultado["variacion_motivo"] = "La observación diaria aún no acredita un cierre final."
         elif reserva and observacion.marca is not None:
             resultado["variacion_motivo"] = "La barra histórica no equivale al cierre diario."
-        elif base_sin_identificar:
+        elif observacion.clase == "intradia" and identidad_diaria is None:
             resultado["variacion_motivo"] = "Falta contrastar el símbolo o ISIN entre la barra y su base diaria."
         else:
             resultado["variacion_motivo"] = "Falta el precio diario de la sesión XAMS inmediatamente anterior."
@@ -330,6 +531,7 @@ def _obtener_etf(ticker, corte, calendario):
         "diaria_no_confirmada": "Observación diaria de IWDA, cierre sin confirmar",
         "referencia_historica": "Barra histórica de IWDA" if observacion.marca else "Referencia diaria histórica de IWDA",
     }
+
     resultado.update({
         "tipo_dato": etiqueta[observacion.clase],
         "estado": estado,
@@ -357,7 +559,9 @@ def _obtener_etf(ticker, corte, calendario):
             "La fila diaria de Yahoo no certifica el cierre; se desconoce la hora del precio."
         ),
     })
+
     return resultado
+
 
 
 def obtener_datos(ticker, intradia=False, *, corte=None, calendario=_CALENDARIO_PENDIENTE):

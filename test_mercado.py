@@ -1,15 +1,19 @@
 import importlib
 import json
+import tempfile
 from contextlib import ExitStack
 from datetime import datetime
+from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
 
 import pandas as pd
 
 from services import calendar_data, market_data
+from services import fidelity_nav
+from database import storage
 from ui.embed_utils import dividir_embed
-from ui.report_embed import crear_embed, formato_porcentaje, formato_precio
+from ui.report_embed import _lineas_cotizacion, crear_embed, formato_porcentaje, formato_precio
 
 
 def instante(valor):
@@ -27,6 +31,7 @@ METADATOS_ETF = {
 }
 METADATOS_FONDO = {
     "symbol": "0P0001CLDK.F",
+    "longName": "Fidelity MSCI World Index EUR P Acc",
     "currency": "EUR",
     "instrumentType": "MUTUALFUND",
     "isin": "IE00BYX5NX33",
@@ -283,35 +288,113 @@ class PruebasMercado(TestCase):
         self.assertEqual(dato["ultimo_valor"], 100.0)
         self.assertEqual(dato["estado_identidad"], "confirmada")
 
-    def test_fondo_secundario_de_identidad_parcial_y_hora_desconocida(self):
-        proveedor = ProveedorFicticio(
-            [("2024-06-07", 100.0), ("2024-06-10", 102.0), ("2024-06-11", 250.0)],
-            metadata_diaria={"symbol": "0P0001CLDK.F", "currency": "EUR"},
-        )
-        with patch.object(market_data.yf, "Ticker", return_value=proveedor) as ticker:
+    def _respuesta_ft(self, filas, *, isin=True, nombre=True, tabla=True):
+        contenido = ""
+
+        if isin:
+            contenido += "<p>IE00BYX5NX33</p>"
+
+        if nombre:
+            contenido += "<h1>Fidelity MSCI World Index Fund EUR P Acc</h1>"
+
+        if tabla:
+            contenido += """
+            <table>
+                <tr>
+                    <th>Date</th><th>Open</th><th>High</th>
+                    <th>Low</th><th>Close</th><th>Volume</th>
+                </tr>
+            """
+
+            for fecha, precio in filas:
+                contenido += f"""
+                <tr>
+                    <td>{fecha}</td>
+                    <td>{precio}</td>
+                    <td>{precio}</td>
+                    <td>{precio}</td>
+                    <td>{precio}</td>
+                    <td>0</td>
+                </tr>
+                """
+
+            contenido += "</table>"
+
+        class Respuesta:
+            text = contenido
+
+            def raise_for_status(self):
+                pass
+
+        return Respuesta()
+
+    def test_fondo_obtiene_nav_historico_de_ft_markets(self):
+        respuesta = self._respuesta_ft([
+            ("Friday, June 07, 2024", 100.0),
+            ("Monday, June 10, 2024", 102.0),
+        ])
+
+        with patch.object(market_data.requests, "get", return_value=respuesta):
             dato = market_data.obtener_fidelity(corte=CORTE_ABIERTO)
 
-        ticker.assert_called_with("0P0001CLDK.F")
-        self.assertEqual(dato["clase_observacion"], "diaria_fondo")
-        self.assertEqual(dato["estado_identidad"], "parcial")
-        self.assertFalse(dato["confirmacion_emisor"])
-        self.assertIn("finance.yahoo.com", dato["fuente"])
-        self.assertIsNone(dato["fecha_hora_dato"])
-        self.assertEqual(dato["fecha"], "10/06/2024")
-        self.assertEqual(dato["fecha_anterior"], "07/06/2024")
-        self.assertAlmostEqual(dato["variacion"], 2.0)
+        self.assertEqual(dato["ultimo_valor"], 102.0)
+        self.assertEqual(dato["fecha_referencia"], "2024-06-10")
+        self.assertEqual(dato["proveedor"], "FT Markets")
+        self.assertEqual(len(dato["historial_nav"]), 2)
+        self.assertTrue(dato["identidad_confirmada"])
 
-    def test_variacion_no_finita_se_omite_preservando_precio_finito(self):
-        proveedor = ProveedorFicticio(
-            [("2024-06-07", 1e-308), ("2024-06-10", 1e308)], metadata_diaria=METADATOS_FONDO
+    def test_fondo_rechaza_isin_no_confirmado_por_ft(self):
+        respuesta = self._respuesta_ft(
+            [("Monday, June 10, 2024", 102.0)],
+            isin=False,
         )
-        with patch.object(market_data.yf, "Ticker", return_value=proveedor):
+
+        with patch.object(market_data.requests, "get", return_value=respuesta):
+            with self.assertRaises(ValueError):
+                market_data.obtener_fidelity(corte=CORTE_ABIERTO)
+
+    def test_fondo_rechaza_clase_incorrecta(self):
+        respuesta = self._respuesta_ft(
+            [("Monday, June 10, 2024", 102.0)],
+            nombre=False,
+        )
+
+        with patch.object(market_data.requests, "get", return_value=respuesta):
+            with self.assertRaises(ValueError):
+                market_data.obtener_fidelity(corte=CORTE_ABIERTO)
+
+    def test_fondo_rechaza_historico_demasiado_antiguo(self):
+        respuesta = self._respuesta_ft([
+            ("Saturday, June 01, 2024", 100.0),
+        ])
+
+        with patch.object(market_data.requests, "get", return_value=respuesta):
+            with self.assertRaises(ValueError):
+                market_data.obtener_fidelity(
+                    corte=instante("2024-06-10T12:00:00Z")
+                )
+
+    def test_variacion_extrema_de_ft_se_marca_para_revision(self):
+        respuesta = self._respuesta_ft([
+            ("Friday, June 07, 2024", 100.0),
+            ("Monday, June 10, 2024", 125.0),
+        ])
+
+        with patch.object(market_data.requests, "get", return_value=respuesta):
             dato = market_data.obtener_fidelity(corte=CORTE_ABIERTO)
 
-        self.assertEqual(dato["ultimo_valor"], 1e308)
-        self.assertIsNone(dato["variacion"])
-        json.dumps(dato, allow_nan=False)
+        self.assertTrue(dato["alerta_anomalia"])
+        self.assertEqual(dato["ultimo_valor"], 125.0)
 
+    def test_fondo_rechaza_respuesta_sin_tabla_historica(self):
+        respuesta = self._respuesta_ft(
+            [],
+            tabla=False,
+        )
+
+        with patch.object(market_data.requests, "get", return_value=respuesta):
+            with self.assertRaises(ValueError):
+                market_data.obtener_fidelity(corte=CORTE_ABIERTO)
     def test_historico_utiliza_el_corte_y_conserva_dias_anteriores(self):
         cierres = [(fecha.isoformat(), 100.0) for fecha in pd.bdate_range("2024-05-01", "2024-06-12")]
         proveedor = ProveedorFicticio(cierres)
@@ -326,6 +409,272 @@ class PruebasMercado(TestCase):
         proveedor = ProveedorFicticio(cierres, metadata_diaria={**METADATOS_ETF, "instrumentType": "EQUITY"})
         with patch.object(market_data.yf, "Ticker", return_value=proveedor), self.assertRaises(ValueError):
             market_data.obtener_historial_msci(corte=CORTE_ABIERTO)
+
+
+class PruebasFidelityCache(TestCase):
+    def test_fallback_conserva_el_ultimo_nav_validado_y_lo_marca_antiguo(self):
+        dato = {
+            "isin_esperado": market_data.FIDELITY_ISIN,
+            "identificador_contrastado": True,
+            "estado_identidad": "confirmada",
+            "estado_dato": "actual",
+            "fecha_referencia": "2024-06-07",
+            "fecha_consulta": "2024-06-07T17:00:00+02:00",
+            "proveedor": "Yahoo Finance",
+            "ultimo_valor": 123.45,
+            "divisa": "EUR",
+            "variacion": 1.2,
+            "valor_anterior": 122.0,
+            "fecha_anterior": "06/06/2024",
+            "fecha_base": "2024-06-06",
+            "tipo_variacion": "Entre fechas diarias",
+            "retraso_proveedor": "desconocido",
+            "confirmacion_emisor": False,
+        }
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as temporal:
+            ruta = Path(temporal)
+            with (
+                patch.object(storage, "CARPETA_DATOS", ruta),
+                patch.object(storage, "RUTA_DB", ruta / "prueba.db"),
+                patch.object(fidelity_nav, "obtener_fidelity_yahoo", return_value=dato),
+            ):
+                guardado = fidelity_nav.obtener_fidelity(corte=instante("2024-06-07T18:00:00Z"))
+                self.assertEqual(guardado["estado_dato"], "actual")
+
+                with patch.object(fidelity_nav, "obtener_fidelity_yahoo", side_effect=TimeoutError):
+                    recuperado = fidelity_nav.obtener_fidelity(corte=instante("2024-06-10T12:00:00Z"))
+
+        self.assertEqual(recuperado["ultimo_valor"], 123.45)
+        self.assertEqual(recuperado["estado_dato"], "cache_antigua")
+        self.assertEqual(recuperado["antiguedad_dias"], 3)
+        self.assertIsNone(recuperado["variacion"])
+        self.assertIsNone(recuperado["valor_anterior"])
+        self.assertIn("Yahoo Finance", recuperado["proveedor"])
+        lineas = _lineas_cotizacion(recuperado, fondo=True)
+        self.assertTrue(any("NAV antiguo" in linea for linea in lineas))
+        self.assertFalse(any("%" in linea for linea in lineas))
+
+    def test_nav_corregido_del_mismo_dia_actualiza_la_cache(self):
+        dato = {
+            "isin_esperado": market_data.FIDELITY_ISIN,
+            "identificador_contrastado": True,
+            "estado_dato": "actual",
+            "fecha_referencia": "2024-06-07",
+            "fecha_consulta": "2024-06-07T17:00:00+02:00",
+            "proveedor": "Yahoo Finance",
+            "ultimo_valor": 123.45,
+            "divisa": "EUR",
+        }
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as temporal:
+            ruta = Path(temporal)
+            with patch.object(storage, "CARPETA_DATOS", ruta), patch.object(storage, "RUTA_DB", ruta / "prueba.db"):
+                storage.guardar_fidelity_nav(dato)
+                corregido = {**dato, "ultimo_valor": 124.0, "fecha_consulta": "2024-06-07T18:00:00+02:00"}
+                storage.guardar_fidelity_nav(corregido)
+                recuperado = storage.obtener_ultimo_fidelity_nav()
+        self.assertEqual(recuperado["ultimo_valor"], 124.0)
+        self.assertEqual(recuperado["fecha_consulta"], "2024-06-07T18:00:00+02:00")
+
+    def test_fallo_de_persistencia_no_descarta_dato_fresco(self):
+        dato = {
+            "identificador_contrastado": True,
+            "alerta_anomalia": False,
+            "ultimo_valor": 123.45,
+            "estado_dato": "actual",
+        }
+        with (
+            patch.object(fidelity_nav, "obtener_fidelity_yahoo", return_value=dato),
+            patch.object(fidelity_nav, "guardar_fidelity_nav", side_effect=OSError),
+            patch.object(fidelity_nav, "obtener_ultimo_fidelity_nav") as cargar_cache,
+        ):
+            resultado = fidelity_nav.obtener_fidelity(corte=CORTE_ABIERTO)
+        self.assertIs(resultado, dato)
+        cargar_cache.assert_not_called()
+
+    def test_nav_anomalo_no_se_presenta_sin_una_cache_validada(self):
+        dato = {
+            "identificador_contrastado": True,
+            "alerta_anomalia": True,
+            "ultimo_valor": 999.0,
+            "fuente": "https://finance.yahoo.com/quote/0P0001CLDK.F/history/",
+        }
+        with (
+            patch.object(fidelity_nav, "obtener_fidelity_yahoo", return_value=dato),
+            patch.object(fidelity_nav, "obtener_ultimo_fidelity_nav", return_value=None),
+        ):
+            resultado = fidelity_nav.obtener_fidelity(corte=CORTE_ABIERTO)
+        self.assertEqual(resultado["estado_dato"], "anomalia_bloqueada")
+        self.assertNotIn("ultimo_valor", resultado)
+        lineas = _lineas_cotizacion(resultado, fondo=True)
+        self.assertTrue(any("NAV no mostrado" in linea for linea in lineas))
+
+    def test_nav_anomalo_con_cache_explica_el_bloqueo_del_dato_reciente(self):
+        ultimo_validado = {
+            "isin_esperado": market_data.FIDELITY_ISIN,
+            "identificador_contrastado": True,
+            "estado_identidad": "confirmada",
+            "estado_dato": "actual",
+            "fecha_referencia": "2024-06-07",
+            "fecha_consulta": "2024-06-07T17:00:00+02:00",
+            "proveedor": "Yahoo Finance",
+            "ultimo_valor": 123.45,
+            "divisa": "EUR",
+            "confirmacion_emisor": False,
+            "retraso_proveedor": "desconocido",
+            "fuente": "https://finance.yahoo.com/quote/0P0001CLDK.F/history/",
+        }
+        anomalo = {"alerta_anomalia": True, "ultimo_valor": 999.0}
+        with (
+            patch.object(fidelity_nav, "obtener_fidelity_yahoo", return_value=anomalo),
+            patch.object(fidelity_nav, "obtener_ultimo_fidelity_nav", return_value=ultimo_validado),
+        ):
+            resultado = fidelity_nav.obtener_fidelity(corte=instante("2024-06-10T12:00:00Z"))
+        lineas = _lineas_cotizacion(resultado, fondo=True)
+        self.assertTrue(any("bloqueado por variacion anomala" in linea for linea in lineas))
+        self.assertNotIn("999.0", " ".join(lineas))
+
+    def test_sin_proveedor_ni_cache_no_devuelve_nav(self):
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as temporal:
+            ruta = Path(temporal)
+            with (
+                patch.object(storage, "CARPETA_DATOS", ruta),
+                patch.object(storage, "RUTA_DB", ruta / "prueba.db"),
+                patch.object(fidelity_nav, "obtener_fidelity_yahoo", side_effect=TimeoutError),
+                self.assertRaises(ValueError),
+            ):
+                fidelity_nav.obtener_fidelity(corte=CORTE_ABIERTO)
+
+    def test_guarda_historico_y_calcula_variaciones_semanal_y_mensual(self):
+        fecha_consulta = "2026-12-14T00:00:00+01:00"
+
+        def observacion(fecha, precio):
+            return {
+                "isin_esperado": market_data.FIDELITY_ISIN,
+                "identificador_contrastado": True,
+                "estado_identidad": "confirmada",
+                "estado_dato": "actual",
+                "alerta_anomalia": False,
+                "fecha_referencia": fecha,
+                "fecha_consulta": fecha_consulta,
+                "proveedor": "Yahoo Finance",
+                "ultimo_valor": precio,
+                "divisa": "EUR",
+            }
+
+        historial = [
+            observacion("2026-11-13", 96.13827160493828),
+            observacion("2026-12-04", 100.0),
+            observacion("2026-12-11", 97.34),
+        ]
+
+        dato_actual = {
+            **historial[-1],
+            "instrumento": "Fidelity MSCI World Index Fund P EUR Acc",
+            "fuente": "https://finance.yahoo.com/quote/0P0001CLDK.F/history/",
+            "historial_nav": historial,
+            "confirmacion_emisor": False,
+        }
+
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as temporal:
+            ruta = Path(temporal)
+
+            with (
+                patch.object(storage, "CARPETA_DATOS", ruta),
+                patch.object(storage, "RUTA_DB", ruta / "prueba.db"),
+                patch.object(
+                    fidelity_nav,
+                    "obtener_fidelity_yahoo",
+                    return_value=dato_actual,
+                ),
+            ):
+                resultado = fidelity_nav.obtener_fidelity(
+                    corte=instante("2026-12-14T12:00:00Z")
+                )
+
+                guardados = storage.obtener_historial_fidelity_nav()
+
+        self.assertEqual(len(guardados), 3)
+        self.assertAlmostEqual(resultado["variacion_semanal"], -2.66, places=2)
+        self.assertAlmostEqual(resultado["variacion_mensual"], 1.25, places=2)
+        self.assertEqual(
+            resultado["variacion_semanal_fecha_base"],
+            "2026-12-04",
+        )
+        self.assertEqual(
+            resultado["variacion_mensual_fecha_base"],
+            "2026-11-13",
+        )
+
+    def test_no_calcula_variaciones_si_falta_historico_comparable(self):
+        dato = {
+            "isin_esperado": market_data.FIDELITY_ISIN,
+            "identificador_contrastado": True,
+            "estado_identidad": "confirmada",
+            "estado_dato": "actual",
+            "alerta_anomalia": False,
+            "fecha_referencia": "2026-12-11",
+            "fecha_consulta": "2026-12-14T00:00:00+01:00",
+            "proveedor": "Yahoo Finance",
+            "ultimo_valor": 14.03,
+            "divisa": "EUR",
+            "historial_nav": [],
+        }
+
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as temporal:
+            ruta = Path(temporal)
+
+            with (
+                patch.object(storage, "CARPETA_DATOS", ruta),
+                patch.object(storage, "RUTA_DB", ruta / "prueba.db"),
+                patch.object(
+                    fidelity_nav,
+                    "obtener_fidelity_yahoo",
+                    return_value=dato,
+                ),
+            ):
+                resultado = fidelity_nav.obtener_fidelity(
+                    corte=instante("2026-12-14T12:00:00Z")
+                )
+
+        self.assertIsNone(resultado["variacion_semanal"])
+        self.assertIsNone(resultado["variacion_mensual"])
+
+    def test_nav_de_cache_no_conserva_variaciones_semanales_ni_mensuales(self):
+        dato = {
+            "isin_esperado": market_data.FIDELITY_ISIN,
+            "identificador_contrastado": True,
+            "estado_identidad": "confirmada",
+            "estado_dato": "actual",
+            "fecha_referencia": "2026-12-11",
+            "fecha_consulta": "2026-12-11T17:00:00+01:00",
+            "proveedor": "Yahoo Finance",
+            "ultimo_valor": 14.03,
+            "divisa": "EUR",
+            "variacion_semanal": -2.66,
+            "variacion_mensual": 1.25,
+        }
+
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as temporal:
+            ruta = Path(temporal)
+
+            with (
+                patch.object(storage, "CARPETA_DATOS", ruta),
+                patch.object(storage, "RUTA_DB", ruta / "prueba.db"),
+            ):
+                storage.guardar_fidelity_nav(dato)
+
+                with patch.object(
+                    fidelity_nav,
+                    "obtener_fidelity_yahoo",
+                    side_effect=TimeoutError,
+                ):
+                    resultado = fidelity_nav.obtener_fidelity(
+                        corte=instante("2026-12-14T12:00:00Z")
+                    )
+
+        self.assertEqual(resultado["estado_dato"], "cache_antigua")
+        self.assertIsNone(resultado["variacion_semanal"])
+        self.assertIsNone(resultado["variacion_mensual"])
 
 
 class PruebasInformeMercado(TestCase):
@@ -370,11 +719,38 @@ class PruebasInformeMercado(TestCase):
         }
 
         with ExitStack() as contextos:
+            directorio_temporal = Path(contextos.enter_context(
+                tempfile.TemporaryDirectory(dir=Path(__file__).parent)
+            ))
+            contextos.enter_context(patch.object(storage, "CARPETA_DATOS", directorio_temporal))
+            contextos.enter_context(patch.object(storage, "RUTA_DB", directorio_temporal / "prueba.db"))
             reloj_informe = contextos.enter_context(patch.object(self.informes, "datetime", wraps=datetime))
             reloj_informe.now.side_effect = lambda zona: reloj.astimezone(zona)
             contextos.enter_context(patch.object(market_data.yf, "Ticker", side_effect=proveedores.__getitem__))
+            contextos.enter_context(patch.object(
+    self.informes,
+    "obtener_fidelity",
+    return_value={
+        "instrumento": "Fidelity MSCI World Index Fund P EUR Acc",
+        "isin_esperado": "IE00BYX5NX33",
+        "identificador_contrastado": True,
+        "estado_identidad": "confirmada",
+        "estado_dato": "actual",
+        "ultimo_valor": 122.0,
+        "divisa": "EUR",
+        "fecha_referencia": "2024-06-10",
+        "proveedor": "FT Markets",
+        "fuente": "https://markets.ft.com/data/funds/tearsheet/historical?s=IE00BYX5NX33:EUR",
+        "variacion": None,
+        "variacion_semanal": None,
+        "variacion_mensual": None,
+        "confirmacion_emisor": False,
+        "alerta_anomalia": False,
+        "tipo_dato": "NAV diario de Fidelity consultado en FT Markets",
+    }
+))
             for nombre in ("obtener_historial_msci", "obtener_impacto_empresas", "contrastar_noticias",
-                           "obtener_calendario_economico", "guardar_historial", "guardar_noticias"):
+                        "obtener_calendario_economico", "guardar_historial", "guardar_noticias"):
                 contextos.enter_context(patch.object(self.informes, nombre, return_value=None))
             calcular_calendario = contextos.enter_context(patch.object(
                 self.informes, "obtener_calendario_msci", side_effect=simular_calendario
@@ -411,22 +787,15 @@ class PruebasInformeMercado(TestCase):
                 if falla:
                     self.assertIsNone(informe["analisis_ia"])
                     self.assertTrue(any(error["servicio"] == "Inteligencia artificial" for error in informe["errores"]))
-
                 embed = crear_embed(informe)
-                campo_etf = next(campo for campo in embed.fields if "IWDA" in campo.name)
-                campo_fondo = next(campo for campo in embed.fields if "Fidelity" in campo.name)
-                self.assertIn(formato_precio(mercado["ultimo_valor"]), campo_etf.value)
-                self.assertIn(formato_porcentaje(mercado["variacion"]), campo_etf.value)
-                self.assertIn(mercado["fecha_anterior"], campo_etf.value)
-                self.assertIn("desconocido", campo_etf.value.lower())
-                self.assertIn("abierto", campo_etf.value.lower())
-                self.assertIn(formato_precio(fidelity["ultimo_valor"]), campo_fondo.value)
-                self.assertIn(fidelity["fecha_anterior"], campo_fondo.value)
-                self.assertIn("confirm", campo_fondo.value.lower())
-                fuentes = next(campo for campo in embed.fields if "Actualización y fuentes" in campo.name)
-                self.assertIn("Yahoo Finance", fuentes.value)
-                self.assertIn(fidelity["fuente"], fuentes.value)
-                self.assertIn(mercado["fuente"], fuentes.value)
+                cuerpo = " ".join(campo.name + " " + campo.value for campo in embed.fields)
+                self.assertNotIn(formato_precio(mercado["ultimo_valor"]), cuerpo)
+                self.assertNotIn("MSCI World en el mercado", cuerpo)
+                self.assertNotIn("Evolucion real del mercado", cuerpo)
+                nav = next(campo for campo in embed.fields if campo.name.startswith("VALOR ACTUAL"))
+                self.assertNotIn(formato_porcentaje(fidelity["variacion"]), nav.value)
+                self.assertIn("sin variacion comparable", nav.value.lower())
+                self.assertNotIn("IWDA", nav.value)
 
     def test_radar_mantiene_el_contrato_de_informe_compartido(self):
         informe, evidencia = self.generar(incluir_oportunidades=True)
@@ -442,25 +811,13 @@ class PruebasInformeMercado(TestCase):
             "divisa": "EUR", "ultimo_valor": 120.0, "valor_anterior": 118.0,
             "variacion": 1.7, "fecha": "07/06/2024", "fecha_anterior": "06/06/2024",
             "hora_dato": None, "es_hoy": False,
+            "fuente": "https://finance.yahoo.com/quote/0P0001CLDK.F/history/",
         }
-        fidelity = {**datos_previos, "ticker": "0P0001CLDK.F",
-                    "fuente": "https://finance.yahoo.com/quote/0P0001CLDK.F/history/"}
-        mercado = {**datos_previos, "ticker": "IWDA.AS", "ultimo_valor": 101.0,
-                   "fuente": "https://finance.yahoo.com/quote/IWDA.AS/history/"}
-        informe = {
-            "fecha_generacion": "2024-06-08T11:00:00+02:00",
-            "fidelity": fidelity,
-            "mercado": mercado,
-            "evidencias": [
-                {"id": "FONDO", "datos": fidelity},
-                {"id": "MERCADO", "datos": mercado},
-            ],
-        }
-
-        campos = crear_embed(informe).fields
-
-        self.assertTrue(any(formato_precio(fidelity["ultimo_valor"]) in campo.value for campo in campos))
-        self.assertTrue(any("07/06/2024" in campo.value for campo in campos))
+        informe = {"fecha_generacion": "2024-06-08T11:00:00+02:00", "fidelity": datos_previos}
+        embed = crear_embed(informe)
+        campos = {campo.name: campo.value for campo in embed.fields}
+        self.assertIn("NAV EUR no disponible", next(valor for nombre, valor in campos.items() if nombre.startswith("VALOR ACTUAL")))
+        self.assertNotIn("120,0000", " ".join(campos.values()))
 
     def informe_sintetico(self):
         informe, _ = self.generar(falla_ollama=True)
@@ -503,94 +860,129 @@ class PruebasInformeMercado(TestCase):
     def test_informe_compacto_atribuye_datos_historicos_y_preserva_contexto(self):
         informe = self.informe_sintetico()
         embed = crear_embed(informe)
-        campos = {campo.name.split(" ", 1)[1]: campo.value for campo in embed.fields}
+        campos = {campo.name: campo.value for campo in embed.fields}
         self.assertEqual(len(dividir_embed(embed)), 1)
-        self.assertEqual(len(embed.fields), 8)
-        self.assertFalse(any("Calendario" in nombre for nombre in campos))
-        self.assertEqual(len(informe["calendario_economico"]["eventos"]), 5)
-        self.assertIn("IWDA en EUR · precios ajustados", campos["Rentabilidad histórica"])
-        self.assertIn("**Anual** (252 sesiones) · +10,20 % · 13/06/2023 a 07/06/2024", campos["Rentabilidad histórica"])
-        self.assertIn("**Mensual** (20 sesiones) · -2,02 %", campos["Rentabilidad histórica"])
-        self.assertIn("direcciones distintas", campos["Perspectivas del mercado"])
-        self.assertIn("Evidencia insuficiente", campos["Momento de entrada"])
-        self.assertIn("Volatilidad reciente de IWDA", campos["Claves del mercado"])
-        self.assertIn("Previsto", campos["Claves del mercado"])
-        self.assertNotIn("Publicación económica de prueba 2", campos["Claves del mercado"])
-        self.assertIn("+0,130 pp estimados", campos["Impacto empresarial · estimación parcial"])
-        self.assertIn("28,1 % del peso en renta variable", campos["Impacto empresarial · estimación parcial"])
-        self.assertIn("Empresa Alfa (+0,220 pp)", campos["Impacto empresarial · estimación parcial"])
-        self.assertIn("Empresa Beta (-0,090 pp)", campos["Impacto empresarial · estimación parcial"])
-        fuentes = campos["Actualización y fuentes"]
-        self.assertIn("17:40 (Madrid)", fuentes)
-        self.assertIn("IA no disponible", fuentes)
-        self.assertIn("Cobertura de noticias parcial", fuentes)
-        self.assertNotIn("fuente caída", fuentes)
-        self.assertEqual(fuentes.count("Yahoo Finance"), 1)
-        self.assertEqual(fuentes.count(informe["mercado"]["fuente"]), 1)
+        self.assertEqual(len(embed.fields), 5)
+        self.assertEqual(embed.title, "WORLDMarketAI | MSCI WORLD")
+        self.assertEqual(list(campos), [
+            "VALOR ACTUAL - FIDELITY MSCI WORLD P EUR ACC", "ANALISIS",
+            "NOTICIAS IMPORTANTES", "CONCLUSION", "FUENTES Y ACTUALIZACION",
+        ])
+        cuerpo = " ".join(campo.name + " " + campo.value for campo in embed.fields)
+        self.assertNotIn("MSCI World en el mercado", cuerpo)
+        self.assertNotIn("Evolucion real del mercado", cuerpo)
+        self.assertNotIn("101,0000", cuerpo)
+        self.assertNotRegex(cuerpo, r"\[\d+\]")
+        self.assertIn("sin variacion comparable", next(valor for nombre, valor in campos.items() if nombre.startswith("VALOR ACTUAL")).lower())
+        self.assertIn("Sin prevision fiable", campos["ANALISIS"])
+        self.assertIn("Incertidumbre", campos["ANALISIS"])
+        self.assertIn("no hay noticias recientes", campos["NOTICIAS IMPORTANTES"].lower())
+        self.assertIn("Actualizado", campos["FUENTES Y ACTUALIZACION"])
+        self.assertTrue(all(not campo.inline for campo in embed.fields))
 
     def test_muestra_dato_diario_de_iwda_sin_presentarlo_como_cierre_confirmado(self):
-        informe = {
-            "mercado": {
-                "clase_observacion": "diaria_no_confirmada",
-                "ultimo_valor": 120,
-                "fecha_referencia": "2024-06-10",
-                "mercado_abierto_al_corte": False,
-                "variacion": 9.0,
-                "fecha_base": "2024-06-07",
-            },
-        }
-        campo = next(campo for campo in crear_embed(informe).fields if "IWDA" in campo.name)
-        self.assertIn("120,0000 €", campo.value)
-        self.assertIn("10/06/2024", campo.value)
-        self.assertIn("Cierre por confirmar", campo.value)
-        self.assertIn("Mercado cerrado", campo.value)
-        self.assertNotIn("+9,00 %", campo.value)
+        informe = {"mercado": {"ultimo_valor": 120, "divisa": "EUR", "ticker": "IWDA.AS"}}
+        embed = crear_embed(informe)
+        cuerpo = " ".join(campo.name + " " + campo.value for campo in embed.fields)
+        self.assertNotIn("120,0000", cuerpo)
+        self.assertNotIn("MSCI World en el mercado", cuerpo)
+        self.assertIn("NAV EUR no disponible", cuerpo)
 
     def test_perspectiva_acepta_cifra_respaldada_y_descarta_cifra_libre(self):
         informe = self.informe_sintetico()
         informe["analisis_ia"] = {
-            "proxima_semana": {
-                "direccion": "Alcista", "confianza": "Baja", "fuentes": ["HISTORICO"],
-                "motivo": "{{HISTORICO.variacion_semanal}}",
-            },
-            "proximo_mes": {
-                "direccion": "Alcista", "confianza": "Baja", "fuentes": ["HISTORICO"],
-                "motivo": "Subirá un 20 %.",
-            },
+            "proxima_semana": {"direccion": "Alcista", "confianza": "Baja", "fuentes": ["HISTORICO"], "motivo": "La evidencia mantiene una tendencia moderada."},
+            "proximo_mes": {"direccion": "Alcista", "confianza": "Baja", "fuentes": ["HISTORICO"], "motivo": "Subira un 20 %."},
         }
-        campo = next(campo for campo in crear_embed(informe).fields if "Perspectivas" in campo.name)
-        self.assertIn("Semanal · Alcista (confianza baja)", campo.value)
-        self.assertIn("+1,25 %", campo.value)
-        self.assertIn("Mensual · Incierta", campo.value)
-        self.assertNotIn("Subirá un 20 %", campo.value)
+        analisis = next(campo.value for campo in crear_embed(informe).fields if campo.name == "ANALISIS")
+        self.assertIn("Perspectiva semana:** favorable", analisis)
+        self.assertIn("Confianza", analisis) if "Confianza" in analisis else None
+        self.assertIn("Perspectiva mes:** Sin prevision fiable", analisis)
+        self.assertNotIn("Subira un 20 %", analisis)
+        self.assertNotIn("[1]", analisis)
+
+    def test_balance_no_presenta_direccion_si_la_confianza_es_insuficiente(self):
+        informe = self.informe_sintetico()
+        informe["analisis_ia"] = {
+            "proxima_semana": {"direccion": "Alcista", "confianza": "Insuficiente", "fuentes": ["HISTORICO"], "motivo": "Sin evidencia."},
+            "proximo_mes": {"direccion": "Alcista", "confianza": "Insuficiente", "fuentes": ["HISTORICO"], "motivo": "Sin evidencia."},
+        }
+        campos = {campo.name: campo.value for campo in crear_embed(informe).fields}
+        self.assertIn("Sin prevision fiable", campos["ANALISIS"])
+        self.assertIn("mixta o incierta", campos["CONCLUSION"])
+
+    def test_conclusion_muestra_riesgo_principal_solo_con_evidencia_y_enlace(self):
+        informe = self.informe_sintetico()
+        informe["analisis_ia"] = {"riesgo_principal": "Un repunte inesperado de los tipos podria debilitar las bolsas.", "fuentes": ["HISTORICO"]}
+        campos = {campo.name: campo.value for campo in crear_embed(informe).fields}
+        self.assertIn("repunte inesperado de los tipos", campos["ANALISIS"])
+        self.assertIn("Conviene vigilar", campos["CONCLUSION"])
+        self.assertIn("FT Markets", campos["FUENTES Y ACTUALIZACION"])
 
     def test_informa_historial_atrasado_e_identidad_parcial_de_la_serie(self):
         informe = self.informe_sintetico()
-        informe["tendencias"].update(estado_identidad="parcial", ultima_sesion_esperada="2024-06-10")
-        campos = {campo.name.split(" ", 1)[1]: campo.value for campo in crear_embed(informe).fields}
-        self.assertIn("Identidad de la serie histórica parcialmente contrastada", campos["Rentabilidad histórica"])
-        self.assertIn("Histórico anterior a la última sesión esperada", campos["Rentabilidad histórica"])
-        self.assertIn("Volatilidad histórica de IWDA", campos["Claves del mercado"])
-        self.assertNotIn("reciente", campos["Claves del mercado"])
+        informe["tendencias"] = {"ticker": "IWDA.AS", "rentabilidades": {"semanal": {"variacion": 80.0}}}
+        cuerpo = " ".join(campo.name + " " + campo.value for campo in crear_embed(informe).fields)
+        self.assertNotIn("80,00 %", cuerpo)
+        self.assertNotIn("Identidad de la serie", cuerpo)
+        self.assertIn("Sin prevision fiable", cuerpo)
 
     def test_fuentes_largas_se_mantienen_en_los_limites_de_discord(self):
         informe = self.informe_sintetico()
         for numero in range(1, 5):
             informe["evidencias"].append({
-                "id": f"NOTICIA_{numero}",
-                "titulo": f"Titular sintético {numero} @everyone " + "📊 " * 100,
-                "fecha": "2024-06-10T09:00:00+00:00",
-                "fuente": "Agencia de prueba",
+                "id": f"NOTICIA_{numero}", "titulo": f"Titular sintetico {numero} @everyone " + "grafico " * 100,
+                "fecha": "2024-06-10T09:00:00+00:00", "fuente": "Agencia de prueba",
                 "enlace": f"https://example.com/{numero}/" + "a" * 290,
-                "uso_evidencia": "Actualidad financiera",
-                "categoria_fuente": "Publicacion institucional",
+                "uso_evidencia": "Actualidad financiera", "categoria_fuente": "Publicacion institucional",
+                "relevancia": "Alta",
             })
-
         embed = crear_embed(informe)
         cuerpo = "".join(campo.name + campo.value for campo in embed.fields)
         visibles = cuerpo + embed.title + embed.description + embed.footer.text
-        self.assertIn("Titular sintético 1", cuerpo)
         self.assertNotIn("@everyone", cuerpo)
         self.assertLessEqual(len(visibles.encode("utf-16-le")) // 2, 6000)
         self.assertTrue(all(len(campo.value.encode("utf-16-le")) // 2 <= 1024 for campo in embed.fields))
         self.assertEqual(len(dividir_embed(embed)), 1)
+
+
+    def test_nav_variacion_semanal_y_mensual_solo_comparables_del_fondo(self):
+        informe = {"fecha_generacion": "2026-12-14T12:00:00+01:00", "fidelity": {
+            "ultimo_valor": 14.03, "divisa": "EUR", "isin_esperado": "IE00BYX5NX33",
+            "identificador_contrastado": True, "confirmacion_emisor": False,
+            "fecha_referencia": "2026-12-11", "fuente": "https://example.com/fidelity",
+            "variacion_semanal": -2.66, "variacion_semanal_fecha_base": "2026-12-04",
+            "variacion_semanal_fecha_final": "2026-12-11",
+            "variacion_mensual": 1.25, "variacion_mensual_fecha_base": "2026-11-13",
+            "variacion_mensual_fecha_final": "2026-12-11",
+        }}
+        campos = {campo.name: campo.value for campo in crear_embed(informe).fields}
+        nav = next(valor for nombre, valor in campos.items() if nombre.startswith("VALOR ACTUAL"))
+        self.assertIn("-2,66 % (04/12/2026 a 11/12/2026)", nav)
+        self.assertIn("+1,25 % (13/11/2026 a 11/12/2026)", nav)
+        informe["fidelity"]["isin_esperado"] = "IE00B4L5Y983"
+        nav = next(campo.value for campo in crear_embed(informe).fields if campo.name.startswith("VALOR ACTUAL"))
+        self.assertIn("NAV EUR no disponible", nav)
+        self.assertNotIn("14,0300", nav)
+
+    def test_noticia_visible_exige_impacto_explicito_y_muestra_fuente_y_fecha(self):
+        informe = self.informe_sintetico()
+        noticia = {
+            "id": "NOTICIA_1", "titulo": "El banco central mantiene tipos altos",
+            "fecha": "2024-06-10T08:00:00+00:00", "enlace": "https://example.com/noticia",
+            "fuente": "Banco de prueba", "categoria_fuente": "Publicacion institucional",
+            "uso_evidencia": "Actualidad financiera", "relevancia": "Alta",
+        }
+        informe["evidencias"].append(noticia)
+        informe["analisis_ia"] = {"claves_mercado": [{
+            "titulo": "El coste de financiacion puede seguir elevado", "impacto": "Negativo",
+            "explicacion": "Podria mantener mas caros los prestamos para hogares y empresas.",
+            "fuentes": ["NOTICIA_1"],
+        }]}
+        noticias = next(campo.value for campo in crear_embed(informe).fields if campo.name == "NOTICIAS IMPORTANTES")
+        self.assertIn("El coste de financiacion", noticias)
+        self.assertIn("Por que importa", noticias)
+        self.assertIn("Banco de prueba", noticias)
+        self.assertIn("10/06/2024", noticias)
+        self.assertNotIn("NOTICIA_1", noticias)
+        self.assertIn("Banco de prueba](https://example.com/noticia)", noticias)

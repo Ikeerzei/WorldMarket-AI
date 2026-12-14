@@ -145,10 +145,15 @@ def construir_claves_mercado(informe):
     aptas = {publicacion["id"]: publicacion for publicacion in publicaciones}
     claves = []
     usadas = set()
+    eventos_usados = set()
+
+    def evento_compatible(referencias):
+        eventos = {aptas[ref].get("evento_id") for ref in referencias if aptas[ref].get("evento_id")}
+        return not eventos or (len(eventos) == 1 and not (eventos & eventos_usados))
 
     for clave in (informe.get("analisis_ia") or {}).get("claves_mercado", []):
         referencias = clave.get("fuentes") or []
-        if not referencias or not all(ref in aptas and ref not in usadas for ref in referencias):
+        if not referencias or not all(ref in aptas and ref not in usadas for ref in referencias) or not evento_compatible(referencias):
             continue
         explicacion = validar_texto_con_evidencia(clave.get("explicacion"), aptas, referencias)
         # La noticia acredita que hubo una publicación. Su efecto en el índice sigue siendo una hipótesis.
@@ -157,20 +162,27 @@ def construir_claves_mercado(informe):
             titulo = aptas[referencias[0]]["titulo"]
             claves.append(_clave(titulo, explicacion, referencias, "ia"))
             usadas.update(referencias)
+            eventos_usados.update(aptas[ref].get("evento_id") for ref in referencias if aptas[ref].get("evento_id"))
             if len(claves) == MAX_CLAVES:
                 return claves
 
     for publicacion in publicaciones:
         if publicacion["id"] in usadas:
             continue
+        evento_id = publicacion.get("evento_id")
+        if evento_id and evento_id in eventos_usados:
+            continue
         fecha = obtener_fecha(publicacion["fecha"]).astimezone(MADRID)
         tipo = "Publicación" if publicacion["categoria_fuente"] == "Publicacion institucional" else "Titular"
         claves.append(_clave(
             publicacion["titulo"],
-            f"{tipo} de {publicacion['fuente']} · {fecha:%d/%m/%Y}.",
+            f"{tipo} de {publicacion['fuente']} · {fecha:%d/%m/%Y}. "
+            "El titular no basta para confirmar su efecto en el índice.",
             [publicacion["id"]],
             "publicacion",
         ))
+        if evento_id:
+            eventos_usados.add(evento_id)
         if len(claves) == MAX_CLAVES:
             return claves
 

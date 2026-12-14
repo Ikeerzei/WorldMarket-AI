@@ -136,7 +136,27 @@ def comprobar_predicciones():
         ["precision_pct"] == 100
     )
 
-    print("[OK] Modelo estadistico y backtesting")
+    from analysis.quant_forecast import evaluar_pronostico_iwda
+    from services.calendar_data import cargar_calendario
+
+    sesiones = [
+        sesion.date().isoformat()
+        for sesion in cargar_calendario("XAMS").sessions_in_range(
+            "2020-01-02", "2022-12-30"
+        )
+    ][:400]
+    cuantitativo = evaluar_pronostico_iwda({
+        "ticker": "IWDA.AS", "divisa": "EUR", "ajustado": True,
+        "estado_identidad": "confirmada", "identificador_contrastado": True,
+        "fechas": sesiones,
+        "precios": [100 * (1.0002 ** i) for i in range(len(sesiones))],
+        "fuente": "synthetic diagnostic data",
+    }, sesiones_esperadas=sesiones)
+    assert cuantitativo["estado"] == "evaluacion_completada"
+    assert cuantitativo["resultados"]["proxima_semana"]["estado"] == "abstencion"
+    assert cuantitativo["resultados"]["proxima_semana"]["pronostico_log_pct"] is None
+
+    print("[OK] Modelo estadistico, walk-forward y abstencion cuantitativa")
 
 
 # COMPROBAR FILTRADO DE NOTICIAS

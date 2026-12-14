@@ -12,9 +12,14 @@ from zoneinfo import ZoneInfo
 from services.economic_calendar import obtener_calendario_economico
 from analysis.backtesting import ejecutar_backtest
 from analysis.predictions import generar_estadisticas
+from analysis.quant_forecast import evaluar_pronostico_iwda
 from services.fundamentals_data import obtener_fundamentales
 from analysis.opportunities import buscar_oportunidades_con_fundamentales
-from services.calendar_data import obtener_calendario_msci
+from services.calendar_data import (
+    cargar_calendario,
+    obtener_calendario_msci,
+    sesiones_xams,
+)
 
 from analysis.news_analysis import (
     analizar_noticia,
@@ -31,8 +36,9 @@ from analysis.source_validation import (
 
 from analysis.trends import analizar_tendencias
 
+from services.fidelity_nav import obtener_fidelity
+
 from services.market_data import (
-    obtener_fidelity,
     obtener_msci_world,
     obtener_historial_msci
 )
@@ -143,8 +149,15 @@ def seleccionar_publicaciones(
 
     actuales = []
     estrategicas = []
+    eventos_vistos = set()
 
     for noticia in eliminar_duplicados(ordenadas):
+
+        evento_id = noticia.get("evento_id")
+        if evento_id and evento_id in eventos_vistos:
+            continue
+        if evento_id:
+            eventos_vistos.add(evento_id)
 
         uso = uso_publicacion(noticia)
 
@@ -168,14 +181,38 @@ def preparar_publicacion(
     activo=None
 ):
 
+    relacionadas = []
+    enlaces_relacionados = set()
+    for relacionada in noticia.get("publicaciones_relacionadas", []):
+        enlace_relacionado = relacionada.get("enlace")
+        if not enlace_relacionado or enlace_relacionado in enlaces_relacionados:
+            continue
+        enlaces_relacionados.add(enlace_relacionado)
+        relacionadas.append({
+            "titulo": relacionada.get("titulo"),
+            "resumen": (relacionada.get("resumen") or "")[:800],
+            "fuente": relacionada.get("fuente"),
+            "grupo_fuente": relacionada.get("grupo"),
+            "enlace": enlace_relacionado,
+            "fecha": relacionada.get("fecha_publicacion"),
+            "categoria_fuente": relacionada.get("categoria_fuente"),
+            "relacion": "posible_republicacion" if relacionada.get("posible_copia") else "cobertura_relacionada",
+            "posible_copia": bool(relacionada.get("posible_copia")),
+            "independencia": "no_verificada",
+            "confirmacion_independiente": False,
+        })
+        if len(relacionadas) == 8:
+            break
+
     evidencia = {
         "id": identificador,
         "tipo": noticia.get("tipo_fuente"),
         "titulo": noticia.get("titulo"),
+        "afirmacion_original": noticia.get("titulo"),
 
         "resumen": (
             noticia.get("resumen") or ""
-        )[:400],
+        )[:1500],
 
         "fecha": noticia.get("fecha_publicacion"),
         "fuente": noticia.get("fuente"),
@@ -187,6 +224,22 @@ def preparar_publicacion(
         "relevancia": noticia.get("nivel_relevancia"),
         "categorias": noticia.get("categorias", []),
         "alcance": noticia.get("alcance"),
+        "estado_verificacion": noticia.get(
+            "estado_verificacion",
+            "Una fuente secundaria; sin corroboracion confirmada",
+        ),
+        "estado_afirmacion": noticia.get("estado_afirmacion", "sin_verificar"),
+        "negacion_comunicada": bool(noticia.get("negacion_comunicada", False)),
+        "atribucion": noticia.get("fuente"),
+        "estado_informativo": noticia.get("estado_informativo", "sin_confirmar"),
+        "evento_id": noticia.get("evento_id"),
+        "evento_repeticion_lote": noticia.get("evento_repeticion_lote"),
+        "mecanismo_economico_posible": noticia.get("mecanismo_economico_posible"),
+        "reaccion_mercado_observada": noticia.get("reaccion_mercado_observada"),
+        "fecha_evento": noticia.get("fecha_evento"),
+        "estado_fecha_evento": noticia.get("estado_fecha_evento"),
+        "limitacion_evento": noticia.get("limitacion_evento"),
+        "diversidad_fuentes": noticia.get("diversidad_fuentes", "Sin contraste"),
 
         "antiguedad_horas": noticia.get(
             "antiguedad_horas"
@@ -203,32 +256,7 @@ def preparar_publicacion(
 
         "confirmacion_independiente": False,
 
-        "publicaciones_relacionadas": [
-
-            {
-                "titulo": relacionada.get("titulo"),
-                "fuente": relacionada.get("fuente"),
-                "enlace": relacionada.get("enlace"),
-
-                "fecha": relacionada.get(
-                    "fecha_publicacion"
-                ),
-
-                "categoria_fuente": relacionada.get(
-                    "categoria_fuente"
-                ),
-
-                "confirmacion_independiente": False
-            }
-
-            for relacionada in noticia.get(
-                "publicaciones_relacionadas", []
-            )
-
-            if not relacionada.get(
-                "posible_copia", True
-            )
-        ][:2],
+        "publicaciones_relacionadas": relacionadas,
 
         "limitacion": (
             "Solo se dispone de titular y resumen. "
@@ -273,6 +301,8 @@ def preparar_evidencias(
             "tipo": "Observación diaria del fondo publicada por Yahoo Finance",
             "datos": fidelity
         })
+
+        evidencias[-1]["tipo"] = fidelity.get("tipo_dato", "Observacion diaria de Fidelity")
 
     if mercado:
 
@@ -511,6 +541,20 @@ def compactar_evidencias_ia(
         "cobertura",
         "veracidad",
         "confirmacion_independiente",
+        "estado_verificacion",
+        "estado_afirmacion",
+        "negacion_comunicada",
+        "afirmacion_original",
+        "atribucion",
+        "estado_informativo",
+        "diversidad_fuentes",
+        "publicaciones_relacionadas",
+        "evento_id",
+        "evento_repeticion_lote",
+        "mecanismo_economico_posible",
+        "reaccion_mercado_observada",
+        "fecha_evento",
+        "fecha_evento_verificada",
         "activo"
     )
 
@@ -789,6 +833,19 @@ def generar_informe(incluir_oportunidades=False):
 
     # CONSULTAS SIMULTANEAS
 
+    cierres_xams_noticias = {}
+    if historial and historial.get("fechas"):
+        try:
+            calendario_eventos = cargar_calendario("XAMS")
+            cierres_xams_noticias = {
+                sesion.date().isoformat(): calendario_eventos.session_open_close(sesion)[1].isoformat()
+                for sesion in calendario_eventos.sessions_in_range(
+                    historial["fechas"][0], historial["fechas"][-1]
+                )
+            }
+        except Exception as error:
+            logger.warning("No se pudo preparar el calendario XAMS para noticias: %s", type(error).__name__)
+
     errores_noticias = []
     errores_calendario = []
 
@@ -799,7 +856,10 @@ def generar_informe(incluir_oportunidades=False):
             "Investigacion financiera",
             lambda: contrastar_noticias(
                 dias=7,
-                limite=50
+                limite=50,
+                corte=corte,
+                historial=historial if not incluir_oportunidades else None,
+                cierres_xams=cierres_xams_noticias if not incluir_oportunidades else None,
             ),
             errores_noticias
         )
@@ -848,6 +908,7 @@ def generar_informe(incluir_oportunidades=False):
     # ESTADISTICAS PREDICTIVAS
 
     estadisticas = None
+    pronostico_cuantitativo = None
 
     if historial:
 
@@ -856,6 +917,24 @@ def generar_informe(incluir_oportunidades=False):
             lambda: generar_estadisticas(historial),
             errores
         )
+
+        if not incluir_oportunidades:
+            def calcular_pronostico_cuantitativo():
+                fechas = historial.get("fechas") or []
+                sesiones_esperadas = None
+                if fechas:
+                    calendario_xams = cargar_calendario("XAMS")
+                    sesiones_esperadas = [
+                        sesion.date().isoformat()
+                        for sesion in sesiones_xams(calendario_xams, fechas[0], fechas[-1])
+                    ]
+                return evaluar_pronostico_iwda(historial, sesiones_esperadas=sesiones_esperadas)
+
+            pronostico_cuantitativo = ejecutar_servicio(
+                "Motor predictivo cuantitativo",
+                calcular_pronostico_cuantitativo,
+                errores,
+            )
 
     # PREPARAR EVIDENCIAS
 
@@ -937,6 +1016,13 @@ def generar_informe(incluir_oportunidades=False):
             "id": "ESTADISTICA",
             "tipo": "Analisis estadistico historico",
             "datos": estadisticas
+        })
+
+    if pronostico_cuantitativo:
+        evidencias.append({
+            "id": "PREDICCION",
+            "tipo": "Evaluacion cuantitativa fuera de muestra de IWDA",
+            "datos": pronostico_cuantitativo,
         })
 
     # BACKTESTING
@@ -1032,6 +1118,7 @@ def generar_informe(incluir_oportunidades=False):
         "calendario_economico": calendario_economico,
         "tendencias": tendencias,
         "estadisticas": estadisticas,
+        "pronostico_cuantitativo": pronostico_cuantitativo,
         "empresas": empresas,
         "oportunidades": oportunidades,
         "fundamentales": fundamentales,

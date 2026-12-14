@@ -64,7 +64,8 @@ class PruebasClavesMercado(TestCase):
         claves = self.claves(*evidencias, estado_fuentes=[{"fuente": "Otro medio", "estado": "Error"}])
         self.assertEqual(len(claves), 1)
         self.assertEqual(claves[0]["fuentes"], ["NOTICIA_1"])
-        self.assertEqual(claves[0]["explicacion"], "Publicación de Organismo de prueba · 10/06/2024.")
+        self.assertIn("Publicación de Organismo de prueba · 10/06/2024.", claves[0]["explicacion"])
+        self.assertIn("no basta para confirmar su efecto", claves[0]["explicacion"])
         self.assertNotIn("provoc", claves[0]["explicacion"])
 
     def test_sin_noticias_utiliza_datos_y_preserva_comparabilidad(self):

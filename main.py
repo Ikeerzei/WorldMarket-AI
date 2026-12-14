@@ -7,6 +7,7 @@ import aiohttp
 import discord
 from ui.embed_utils import enviar_informe
 from discord.ext import commands
+from discord.utils import MISSING
 from dotenv import load_dotenv
 
 from services.report_service import generar_informe
@@ -22,7 +23,18 @@ from ui.radar_embed import crear_radar_embed
 load_dotenv()
 
 TOKEN = os.getenv("DISCORD_TOKEN")
-OWNER_ID = int(os.getenv("OWNER_ID") or "0")
+
+
+def leer_owner_id(valor):
+    if valor is None or not valor.strip():
+        return 0
+    valor = valor.strip()
+    if not valor.isascii() or not valor.isdecimal() or int(valor) <= 0:
+        raise SystemExit("OWNER_ID debe ser un ID numerico positivo de Discord.")
+    return int(valor)
+
+
+OWNER_ID = leer_owner_id(os.getenv("OWNER_ID"))
 
 
 # REGISTROS DEL PROGRAMA
@@ -40,8 +52,27 @@ logger = logging.getLogger("WorldMarketAI")
 intents = discord.Intents.default()
 intents.message_content = True
 
-bot = commands.Bot(
+class _CaseInsensitiveGroup(commands.Group):
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("case_insensitive", True)
+        super().__init__(*args, **kwargs)
+
+    def group(self, name=MISSING, cls=MISSING, *args, **kwargs):
+        if cls is MISSING:
+            cls = _CaseInsensitiveGroup
+        return super().group(name=name, cls=cls, *args, **kwargs)
+
+
+class _CaseInsensitiveBot(commands.Bot):
+    def group(self, name=MISSING, cls=MISSING, *args, **kwargs):
+        if cls is MISSING:
+            cls = _CaseInsensitiveGroup
+        return super().group(name=name, cls=cls, *args, **kwargs)
+
+
+bot = _CaseInsensitiveBot(
     command_prefix="!",
+    case_insensitive=True,
     intents=intents,
     help_command=None,
     allowed_mentions=discord.AllowedMentions.none()

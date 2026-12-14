@@ -6,6 +6,11 @@ from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 from analysis.news_analysis import analizar_noticias
+from analysis.news_language import (
+    clasificar_mencion_rumor,
+    clasificar_estado_afirmacion,
+    evidencia_apoya_parcialmente,
+)
 
 
 def url_publica_valida(url):
@@ -488,23 +493,56 @@ def evaluar_evidencia(noticia, noticias):
         }
     }
 
-    # EVALUAR LA COBERTURA INFORMATIVA
+    # DESCRIBIR LA DIVERSIDAD DE COBERTURA SIN CONFUNDIRLA CON CORROBORACION
 
     if grupo_original is None:
 
-        cobertura = "Procedencia sin clasificar"
+        diversidad = "Procedencia sin clasificar"
 
     elif len(grupos) >= 3:
 
-        cobertura = "Amplia"
+        diversidad = "Alta"
 
     elif len(grupos) == 2:
 
-        cobertura = "Moderada"
+        diversidad = "Media"
 
     else:
 
-        cobertura = "Limitada"
+        diversidad = "Limitada"
+
+    cobertura = (
+        f"Diversidad {diversidad}; no confirma veracidad ni independencia "
+        "editorial, y puede incluir sindicación."
+    )
+
+    estado_afirmacion = clasificar_estado_afirmacion(noticia.get("titulo"), noticia.get("resumen"))
+    estado_mencion_rumor = clasificar_mencion_rumor(noticia.get("titulo"), noticia.get("resumen"))
+    apoyos_parciales = [
+        coincidencia
+        for coincidencia in coincidencias
+        if not coincidencia["posible_copia"]
+        and coincidencia["categoria_fuente"] in {"Publicacion institucional", "Medio financiero"}
+        and evidencia_apoya_parcialmente(
+            noticia.get("titulo"), coincidencia.get("titulo"), coincidencia.get("resumen")
+        )
+    ]
+    if estado_afirmacion == "disputado_o_contradictorio":
+        estado_verificacion = "Titular y resumen contienen afirmaciones contradictorias; no resueltas"
+    elif estado_afirmacion == "negacion_comunicada":
+        estado_verificacion = "Una fuente comunica una negación; su veracidad no se ha contrastado"
+    elif estado_mencion_rumor == "mencionado":
+        estado_verificacion = "Rumor o especulación mencionados; no verificados"
+    elif apoyos_parciales:
+        estado_verificacion = "Corroboración parcial atribuida a varias fuentes; independencia no verificada"
+    elif categoria == "Publicacion institucional":
+        estado_verificacion = "Fuente primaria: acredita que el organismo publicó este material, no todas sus afirmaciones"
+    elif categoria in {"Opinion profesional", "Analisis institucional"}:
+        estado_verificacion = "Opinión o análisis; no es confirmación independiente"
+    elif len(grupos) >= 2:
+        estado_verificacion = "Varios grupos de publicación relacionados; puede haber sindicación, independencia y veracidad por verificar"
+    else:
+        estado_verificacion = "Una fuente secundaria; sin corroboración confirmada"
 
     # DESCRIBIR LA NATURALEZA DE LA EVIDENCIA
 
@@ -562,6 +600,16 @@ def evaluar_evidencia(noticia, noticias):
 
         "cobertura_informativa": cobertura,
 
+        "diversidad_fuentes": diversidad,
+
+        "estado_verificacion": estado_verificacion,
+        "estado_afirmacion": (
+            "corroboracion_parcial_atribuida"
+            if estado_afirmacion == "sin_verificar" and estado_mencion_rumor is None and apoyos_parciales
+            else estado_afirmacion
+        ),
+        "negacion_comunicada": estado_afirmacion == "negacion_comunicada",
+
         "grupos_detectados": sorted(grupos),
 
         "total_grupos": len(grupos),
@@ -603,13 +651,16 @@ def evaluar_evidencia(noticia, noticias):
 
 # CONTRASTAR LAS NOTICIAS PRIORITARIAS
 
-def contrastar_noticias(dias=7, limite=50):
+def contrastar_noticias(dias=7, limite=50, *, corte=None, historial=None, cierres_xams=None):
 
     datos = analizar_noticias(
 
         dias=dias,
 
-        limite=limite
+        limite=limite,
+        corte=corte,
+        historial=historial,
+        cierres_xams=cierres_xams,
     )
 
     noticias = datos["noticias_analizadas"]

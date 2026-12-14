@@ -1,12 +1,15 @@
 import json
 
 from copy import deepcopy
+from datetime import datetime
 from unittest import TestCase
 from unittest.mock import patch
 
 import requests
 
 from ai.evidence_validation import validar_texto_con_evidencia
+from analysis.source_validation import evaluar_evidencia
+from services.report_service import preparar_evidencias, compactar_evidencias_ia
 
 
 with (
@@ -130,8 +133,34 @@ class PruebasOllama(TestCase):
         self.assertEqual(resultado["largo_plazo"]["confianza"], "Baja")
         self.assertEqual(len(resultado["claves_mercado"]), 1)
         self.assertEqual(resultado["entrada_activo"]["valoracion"], "Evidencia insuficiente")
-        self.assertEqual(parametros["options"]["num_ctx"], 12288)
+        self.assertEqual(parametros["options"]["num_ctx"], 8192)
         self.assertEqual(parametros["options"]["num_predict"], 3072)
+
+    def test_lista_de_fuentes_esta_acotada_en_el_esquema(self):
+        _, parametros = self._analizar()
+        referencias = []
+
+        def recorrer(esquema):
+            if isinstance(esquema, dict):
+                if (
+                    esquema.get("type") == "array"
+                    and isinstance(esquema.get("items"), dict)
+                    and "enum" in esquema["items"]
+                ):
+                    referencias.append(esquema)
+                for valor in esquema.values():
+                    recorrer(valor)
+            elif isinstance(esquema, list):
+                for valor in esquema:
+                    recorrer(valor)
+
+        recorrer(parametros["format"])
+        self.assertTrue(referencias)
+        self.assertTrue(all(
+            esquema["maxItems"] == min(3, len(esquema["items"]["enum"]))
+            for esquema in referencias
+        ))
+        self.assertTrue(all(esquema["uniqueItems"] for esquema in referencias))
 
     def test_no_convierte_el_calendario_en_una_prediccion(self):
         self.evidencias.append({"id": "EVENTO_1", "nombre": "Reunión futura"})
@@ -193,6 +222,79 @@ class PruebasOllama(TestCase):
         sin_destacado, parametros = self._analizar(incluir_oportunidades=True)
         self.assertEqual(sin_destacado["entrada_fondo"]["valoracion"], "Evidencia insuficiente")
         self.assertNotIn("PRESENTACION DEL MERCADO", parametros["messages"][0]["content"])
+        self.assertEqual(parametros["options"]["num_ctx"], 12288)
+
+    def test_evidencias_de_afirmaciones_llegan_al_payload_real_de_ollama(self):
+        fecha = "2026-12-13T10:00:00+00:00"
+        def articulo(fuente, slug, titulo, resumen, evento):
+            return {
+                "fuente": fuente, "tipo_fuente": "Medio financiero", "enlace": f"https://{slug}.example.org/news",
+                "titulo": titulo, "resumen": resumen, "fecha_publicacion": fecha, "antiguedad_horas": 2,
+                "puntuacion": 10, "nivel_relevancia": "Alta", "evento_id": evento,
+                "categorias": ["politica monetaria"], "alcance": "Global",
+            }
+
+        publicaciones = [
+            articulo("CNBC World", "rumor", "Rumor: Treasury considers emergency bond purchase",
+                     "Unconfirmed reports say officials may consider an emergency bond purchase.", "EVT-RUMOR"),
+            articulo("CNBC World", "denial-cnbc", "Federal Reserve denies rumor of emergency rate cut",
+                     "The Federal Reserve said reports of an emergency rate cut are false.", "EVT-DENIAL"),
+            articulo("Financial Times", "denial-ft", "Federal Reserve denies rumor of emergency rate cut",
+                     "The Federal Reserve denied reports about an emergency rate cut; this account has not been independently checked.", "EVT-DENIAL"),
+            articulo("Financial Times", "contradiction", "Federal Reserve confirms emergency rate cut",
+                     "The Federal Reserve says it has not approved an emergency rate cut.", "EVT-CONTRADICTION"),
+            articulo("CNBC World", "partial-cnbc", "Federal Reserve signals possible policy rate change",
+                     "Officials discussed the pace of possible monetary policy changes.", "EVT-PARTIAL"),
+            articulo("Financial Times", "partial-ft", "Federal Reserve signals possible change to policy rates",
+                     "A second report corroborates that the Federal Reserve signaled a possible policy rate change.", "EVT-PARTIAL"),
+            articulo("CNBC World", "topic-only-main", "Federal Reserve signals possible policy rate change after meeting",
+                     "Officials are discussing potential changes to policy rates.", "EVT-TOPIC-ONLY"),
+            articulo("Financial Times", "topic-only-related", "Federal Reserve confirms possible policy rate change",
+                     "The outlet confirmed a separate technical interest-rate methodology update, unrelated to a shift in the policy rate.", "EVT-TOPIC-ONLY"),
+        ]
+        escenarios = [[publicaciones[0]], publicaciones[1:3], [publicaciones[3]], publicaciones[4:6], publicaciones[6:8]]
+        contrastadas = [evaluar_evidencia(n, escenario) for escenario in escenarios for n in escenario]
+        raw = preparar_evidencias(None, None, None, None, {"noticias_prioritarias": contrastadas}, corte=datetime.fromisoformat(fecha))
+        evidencias = compactar_evidencias_ia(raw)
+        resultado_modelo = deepcopy(self.resultado)
+        id_noticia_valido = next(e["id"] for e in evidencias if e["id"].startswith("NOTICIA_"))
+        for campo in ("proxima_sesion", "entrada_fondo", "entrada_activo", "proxima_semana", "proximo_mes", "largo_plazo"):
+            if campo in resultado_modelo:
+                resultado_modelo[campo]["fuentes"] = [id_noticia_valido]
+        resultado_modelo["claves_mercado"][0]["fuentes"] = [id_noticia_valido]
+        resultado_modelo["fuentes"] = [id_noticia_valido]
+        with patch.object(requests.Session, "post", autospec=True, return_value=_respuesta_modelo(resultado_modelo)) as post:
+            ollama_client.analizar_con_ia(evidencias)
+        peticion = post.call_args.kwargs["json"]
+        texto_usuario = peticion["messages"][1]["content"]
+        payload = json.loads(texto_usuario.split("Analiza las siguientes evidencias financieras:\n\n", 1)[1])
+        por_titulo = {item["titulo"]: item for item in payload}
+        rumor = por_titulo["Rumor: Treasury considers emergency bond purchase"]
+        denial = por_titulo["Federal Reserve denies rumor of emergency rate cut"]
+        contradiction = por_titulo["Federal Reserve confirms emergency rate cut"]
+        partial = next(item for item in payload if item["titulo"] == "Federal Reserve signals possible policy rate change" and item["fuente"] == "CNBC World")
+        topic_only = next(item for item in payload if item["enlace"].endswith("topic-only-main.example.org/news"))
+        self.assertEqual(rumor["estado_afirmacion"], "sin_verificar")
+        self.assertEqual(rumor["afirmacion_original"], rumor["titulo"])
+        self.assertEqual(denial["estado_afirmacion"], "negacion_comunicada")
+        self.assertTrue(denial["negacion_comunicada"])
+        self.assertEqual(denial["atribucion"], "CNBC World")
+        self.assertIn("Financial Times", [rel["fuente"] for rel in denial["publicaciones_relacionadas"]])
+        self.assertTrue(all(not rel["confirmacion_independiente"] for rel in denial["publicaciones_relacionadas"]))
+        self.assertEqual(contradiction["estado_afirmacion"], "disputado_o_contradictorio")
+        self.assertIn("has not approved", contradiction["resumen"])
+        self.assertEqual(partial["estado_afirmacion"], "corroboracion_parcial_atribuida")
+        self.assertEqual(partial["atribucion"], "CNBC World")
+        self.assertTrue(any("Financial Times" == rel["fuente"] for rel in partial["publicaciones_relacionadas"]))
+        self.assertEqual(topic_only["estado_afirmacion"], "sin_verificar")
+        self.assertIn("Financial Times", [rel["fuente"] for rel in topic_only["publicaciones_relacionadas"]])
+        from analysis.news_language import evidencia_apoya_parcialmente
+        self.assertFalse(evidencia_apoya_parcialmente(
+            "Federal Reserve signals potential shift in policy rates",
+            "Federal Reserve confirms possible policy rate change",
+            "The outlet confirmed a separate technical interest-rate methodology update, unrelated to a shift in the policy rate.",
+        ))
+        self.assertIn("negacion_comunicada", peticion["messages"][0]["content"])
 
         self.evidencias.extend([{"id": "RADAR"}, {"id": "FUNDAMENTALES_ACTIVO"}])
         self.resultado["entrada_activo"]["fuentes"] = ["RADAR", "FUNDAMENTALES_ACTIVO"]

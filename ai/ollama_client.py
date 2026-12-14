@@ -88,6 +88,12 @@ REGLAS DE FIABILIDAD:
 - La coincidencia entre titulares no demuestra veracidad.
 - Si faltan evidencias, reconoce la limitacion.
 - No confundas lateralidad con ausencia de informacion.
+- En cada noticia conserva la afirmacion_original y atribuyela a su fuente; el estado de la afirmacion no mide la fiabilidad de esa fuente.
+- `sin_verificar` significa que la evidencia no permite confirmar ni refutar la afirmacion.
+- `negacion_comunicada` solo indica que la fuente informa de una negacion; no demuestra que esa negacion sea verdadera.
+- `disputado_o_contradictorio` exige conservar las versiones incompatibles y declarar que no estan resueltas.
+- `corroboracion_parcial_atribuida` permite describir que varias fuentes apoyan parcialmente una afirmacion, manteniendo sus atribuciones y la independencia no verificada.
+- No conviertas publicaciones repetidas o posibles republicaciones en corroboracion independiente. Usa publicaciones_relacionadas para describir relaciones y atribuciones, no para contar pruebas independientes.
 
 ANALISIS DEL MSCI WORLD:
 
@@ -102,6 +108,13 @@ ANALISIS DEL MSCI WORLD:
 - Una noticia puntual no justifica una tendencia a tres anos.
 - Utiliza estadisticas y noticias pertinentes para cada horizonte.
 - No presentes frecuencias historicas como probabilidades futuras.
+- Si existe PREDICCION, describe sus métricas solo como evaluación histórica.
+  Solo una salida con estado `validado` contiene una estimación cuantitativa;
+  cualquier horizonte en abstención no admite completar ni inferir cifras.
+  Sus probabilidades no están calibradas y el instrumento es IWDA, no Fidelity.
+- En riesgo_principal, identifica un factor concreto que pueda
+  invalidar la lectura semanal o mensual y cita sus fuentes.
+  Si no hay evidencia para determinarlo, reconoce esa limitacion.
 
 MOMENTO DE ENTRADA:
 
@@ -128,17 +141,37 @@ MOMENTO DE ENTRADA:
 - Si faltan comparables, reconoce esa limitacion.
 - No fuerces recomendaciones.
 
+ANALISIS VISIBLE:
+
+- Escribe informacion_relevante como resumen claro de 3 a 5 frases cortas.
+- Incluye solo relaciones entre hechos cuando esten respaldadas por las fuentes.
+- Cada perspectiva semanal y mensual debe explicar su razon con evidencia y
+  reconocer la incertidumbre; si falta respaldo, usa Evidencia insuficiente.
+- No repitas literalmente el resumen en las perspectivas.
+
 CLAVES DEL MERCADO:
 
-- Genera entre 2 y 4 claves cuando existan noticias
+- Genera de 0 a 3 claves cuando existan noticias relevantes.
   suficientemente relevantes. Si no existen, devuelve menos o [].
 - Utiliza exclusivamente los identificadores autorizados
   para claves del mercado indicados en la peticion.
+- Cada titulo debe resumir el hecho en castellano sencillo, no copiar el titular.
+- La explicacion debe indicar que se publico y por que podria importar,
+  sin afirmar causalidad ni inventar mecanismos.
 - Cada clave debe incluir titulo, impacto, explicacion y fuentes.
 - Explica el efecto potencial sobre el MSCI World.
-- Clasifica el impacto como Positivo, Negativo o Mixto.
+- Clasifica el impacto como Positivo, Negativo, Mixto o Indeterminado.
 - No atribuyas automaticamente movimientos del mercado a noticias.
 - Distingue fecha de publicacion y fecha del acontecimiento.
+- La fecha de publicacion no demuestra cuando ocurrio el acontecimiento.
+- Un comunicado oficial acredita que se publico el documento, no todas las
+  afirmaciones que contiene. La similitud o el numero de medios no demuestran
+  corroboracion independiente; puede haber sindicación.
+- Separa el hecho publicado, la interpretacion y la reaccion observada.
+  La reaccion temporal no demuestra causalidad. Si falta hora, cierre comparable
+  o un mecanismo economico documentado, indica que no se pudo determinar.
+- No clasifiques el impacto como positivo o negativo si la evidencia no respalda
+  su direccion; usa «Indeterminado».
 - No inventes detalles que no aparezcan en el titular o resumen.
 - Las opiniones profesionales son contexto estrategico,
   no hechos confirmados ni noticias de actualidad.
@@ -174,6 +207,8 @@ FORMATO DE RESPUESTA:
 - Devuelve claves_mercado siempre como lista.
 - Evita repetir informacion entre apartados.
 - Utiliza identificadores internos exclusivamente en fuentes.
+- En cada lista de fuentes incluye solo los identificadores necesarios,
+  sin repetirlos y con un maximo de tres.
 - No escribas NOTICIA_1, EVENTO_1, RADAR ni referencias
   numeradas dentro de los textos visibles.
 - Cada referencia debe respaldar realmente su afirmacion.
@@ -204,6 +239,10 @@ def crear_formato(identificadores):
 
     referencias = {
         "type": "array",
+
+        # Ollama's constrained decoder may repeat an allowed ID despite
+        # uniqueItems; bounding the list prevents output from exhausting tokens.
+        "maxItems": min(3, len(identificadores)),
 
         "items": {
             "type": "string",
@@ -383,7 +422,8 @@ def crear_formato(identificadores):
                     "enum": [
                         "Positivo",
                         "Negativo",
-                        "Mixto"
+                            "Mixto",
+                            "Indeterminado"
                     ]
                 },
 
@@ -674,6 +714,8 @@ def analizar_con_ia(evidencias, *, incluir_oportunidades=False):
         esquema_claves["items"]["properties"]["fuentes"] = {
             "type": "array",
 
+            "maxItems": min(3, len(fuentes_noticias)),
+
             "items": {
                 "type": "string",
                 "enum": sorted(fuentes_noticias)
@@ -720,7 +762,7 @@ def analizar_con_ia(evidencias, *, incluir_oportunidades=False):
 
         "options": {
             "temperature": 0.1,
-            "num_ctx": 12288,
+            "num_ctx": 8192 if solo_mercado else 12288,
             "num_predict": 3072
         }
     }

@@ -55,6 +55,27 @@ TEMATICAS = {
         ]
     },
 
+    "Empleo": {
+        "peso": 4,
+        "palabras": [
+            "nonfarm payrolls", "payroll growth", "labor market",
+            "labour market", "job openings", "jobless claims",
+            "wage growth", "employment situation", "unemployment rate",
+            "mercado laboral", "creacion de empleo", "salarios",
+            "solicitudes de desempleo", "tasa de desempleo"
+        ]
+    },
+
+    "Energia": {
+        "peso": 3,
+        "palabras": [
+            "crude oil", "brent", "natural gas", "opec",
+            "energy supply", "electricity prices", "oil prices",
+            "petroleo", "gas natural", "suministro energetico",
+            "precios de la electricidad", "precios del crudo"
+        ]
+    },
+
     "Mercados financieros": {
         "peso": 5,
         "palabras": [
@@ -183,7 +204,8 @@ TEMATICAS_MACRO = {
     "Inflacion",
     "Economia global",
     "Mercados financieros",
-    "Estabilidad financiera"
+    "Estabilidad financiera",
+    "Empleo"
 }
 
 
@@ -749,12 +771,19 @@ def seleccionar_prioritarias(noticias, limite):
 def analizar_noticias(
     dias=7,
     limite=50,
-    alias_activo=None
+    alias_activo=None,
+    corte=None,
+    historial=None,
+    cierres_xams=None,
 ):
 
-    datos = obtener_noticias(dias=dias)
+    ahora = corte or datetime.now(timezone.utc)
+    if ahora.tzinfo is None or ahora.utcoffset() is None:
+        raise ValueError("El corte de noticias debe incluir zona horaria")
 
-    ahora = datetime.now(timezone.utc)
+    datos = obtener_noticias(dias=dias, corte=ahora)
+
+    ahora = ahora.astimezone(timezone.utc)
 
     noticias_analizadas = [
 
@@ -810,6 +839,37 @@ def analizar_noticias(
         if noticia["relevancia"] >= 4
     ]
 
+    # Agrupar publicaciones del mismo asunto sin tratarlas como confirmacion.
+    from analysis.news_events import agrupar_eventos, medir_movimiento_observado
+
+    eventos = agrupar_eventos(candidatas)
+    por_enlace = {noticia.get("enlace"): noticia for noticia in candidatas if noticia.get("enlace")}
+    for evento in eventos:
+        reaccion = medir_movimiento_observado(evento, historial, cierres_xams)
+        evento["reaccion_mercado_observada"] = reaccion
+        fecha_evento = evento.get("fecha_evento")
+        evento["estado_fecha_evento"] = (
+            "Fecha proporcionada por una fuente; sin contraste independiente"
+            if fecha_evento else "Fecha del acontecimiento no disponible; no se infiere de la publicación"
+        )
+        for articulo in evento["noticias"]:
+            noticia = por_enlace.get(articulo.get("enlace"))
+            if noticia is None:
+                continue
+            noticia.update({
+                "evento_id": evento["id"],
+                "evento_repeticion_lote": evento["novedad_en_lote"],
+                "estado_informativo": evento["estado_informativo"],
+                "estado_verificacion": evento["descripcion_estado_informativo"],
+                "diversidad_fuentes": len(evento["fuentes"]),
+                "mecanismo_economico_posible": evento["mecanismo_economico"],
+                "reaccion_mercado_observada": reaccion,
+                "fecha_evento": fecha_evento,
+                "fecha_evento_verificada": False,
+                "estado_fecha_evento": evento["estado_fecha_evento"],
+                "limitacion_evento": evento["limitacion"],
+            })
+
     prioritarias = seleccionar_prioritarias(
 
         candidatas,
@@ -834,6 +894,8 @@ def analizar_noticias(
         ),
 
         "noticias_prioritarias": prioritarias,
+
+        "eventos": eventos,
 
         "noticias_analizadas": noticias_analizadas,
 

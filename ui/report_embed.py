@@ -201,14 +201,20 @@ def fecha_visible(valor):
 
 
 def _lineas_cotizacion(datos, *, fondo=False, calendario=None):
+    if fondo and datos and datos.get("estado_dato") == "anomalia_bloqueada":
+        return [
+            "NAV no mostrado: variacion diaria anomala, pendiente de revision.",
+            "No habia una observacion anterior disponible en cache.",
+        ]
     if not datos or not numero_valido(datos.get("ultimo_valor")) or datos.get("divisa") not in (None, "EUR"):
         return ["Dato en EUR no disponible."]
 
     clase = datos.get("clase_observacion")
+    estado_dato = datos.get("estado_dato")
     base = fecha_visible(datos.get("fecha_base") or datos.get("fecha_anterior"))
     variacion = datos.get("variacion")
     precio = f"**{formato_precio(datos['ultimo_valor'])}**"
-    if base and numero_valido(variacion) and clase != "diaria_no_confirmada":
+    if estado_dato != "cache_antigua" and datos.get("alerta_anomalia") is not True and base and numero_valido(variacion) and clase != "diaria_no_confirmada":
         precio += f" · **{formato_porcentaje(variacion)}** (base {base})"
 
     momento = fecha_visible(datos.get("fecha_hora_dato"))
@@ -224,6 +230,13 @@ def _lineas_cotizacion(datos, *, fondo=False, calendario=None):
         confirmado = datos.get("confirmacion_emisor") is True
         estado = "Valor del emisor confirmado" if confirmado else "Valor del emisor sin confirmar"
         avisos = [estado, f"Retraso {retraso}"]
+        if estado_dato == "cache_antigua":
+            dias = datos.get("antiguedad_dias")
+            avisos = [f"NAV antiguo: {dias} dias" if isinstance(dias, int) else "NAV antiguo", "Emisor sin confirmar"]
+            if datos.get("alerta_anomalia_bloqueada") is True:
+                avisos.append("Dato reciente bloqueado por variacion anomala")
+        elif datos.get("alerta_anomalia") is True:
+            avisos.append("Variacion diaria anomala; valor sin guardar en cache")
         if identidad_parcial:
             avisos.append("Identidad parcial")
         return [precio, f"Dato del {observacion}", " · ".join(avisos)]
@@ -266,7 +279,7 @@ def _rentabilidades(tendencias):
         return {}
     periodos = {}
     datos = tendencias.get("rentabilidades") or {}
-    for clave, etiqueta in (("semanal", "Semanal"), ("mensual", "Mensual"), ("anual", "Anual")):
+    for clave, etiqueta in (("semanal", "Última semana"), ("mensual", "Último mes")):
         periodo = datos.get(clave) or {}
         variacion = periodo.get("variacion")
         base = fecha_visible(periodo.get("fecha_base"))
@@ -281,57 +294,6 @@ def _rentabilidades(tendencias):
                 f"**{etiqueta}** ({sesiones} sesiones) · {formato_porcentaje(variacion)} · {base} a {final}",
             )
     return periodos
-
-
-def _perspectiva_historica(nombre, periodos):
-    if nombre == "Largo plazo":
-        return "Falta contexto económico y de valoración a varios años."
-    semana = periodos.get("semanal")
-    mes = periodos.get("mensual")
-    if nombre == "Semanal" and semana and mes and semana[0] * mes[0] < 0:
-        return "Los tramos recientes muestran direcciones distintas."
-    if (semana if nombre == "Semanal" else mes):
-        return "Faltan señales para prolongar el movimiento observado."
-    return "Falta un historial comparable o noticias pertinentes."
-
-
-def _observacion_entrada(periodos):
-    semana = periodos.get("semanal")
-    mes = periodos.get("mensual")
-    if semana and mes and semana[0] * mes[0] < 0:
-        return "Hay señales históricas mixtas. Faltan datos de valoración para evaluar una entrada."
-    if semana and mes and semana[0] > 0 and mes[0] > 0:
-        return "IWDA avanzó en los dos tramos recientes. Falta una valoración comparable."
-    if semana and mes and semana[0] < 0 and mes[0] < 0:
-        return "IWDA retrocedió en los dos tramos recientes. Falta una valoración comparable."
-    return "Faltan datos de valoración comparables y de riesgo a largo plazo."
-
-
-def _empresas_visibles(empresas):
-    periodo = empresas.get("periodo_analizado")
-    if not isinstance(periodo, (tuple, list)) or len(periodo) != 2:
-        return [], []
-    inicio, final = map(fecha_visible, periodo)
-    cobertura = empresas.get("cobertura_renta_variable")
-    impacto = empresas.get("contribucion_parcial_pp")
-    if not inicio or not final or not numero_valido(cobertura) or not numero_valido(impacto):
-        return [], []
-
-    cobertura = f"{cobertura:.1f}".replace(".", ",")
-    impacto = f"{impacto:+.3f}".replace(".", ",")
-    lineas = [f"**{impacto} pp estimados** · {cobertura} % del peso en renta variable · {inicio} a {final}."]
-    posiciones = []
-    for grupo in ("mayores_subidas", "mayores_bajadas"):
-        candidatos = empresas.get(grupo) or []
-        if not candidatos:
-            continue
-        empresa = candidatos[0]
-        nombre = empresa.get("nombre")
-        contribucion = empresa.get("contribucion_pp")
-        if nombre and numero_valido(contribucion):
-            puntos = f"{contribucion:+.3f}".replace(".", ",")
-            posiciones.append((empresa, f"{texto_seguro(nombre, 50)} ({puntos} pp)"))
-    return lineas, posiciones
 
 
 def _longitud_discord(texto):
@@ -363,199 +325,186 @@ def _origen_url(url):
     return dominio.removeprefix("www.")
 
 
+def _texto_ia(dato, evidencias, maximo=350):
+    if not isinstance(dato, dict):
+        return ""
+    referencias = dato.get("fuentes") or []
+    texto = validar_texto_con_evidencia(dato.get("motivo"), list(evidencias.values()), referencias)
+    return texto_seguro(texto, maximo) if texto else ""
+
+
+def _fecha_evidencia(evidencia):
+    return fecha_visible(evidencia.get("fecha")) or "fecha no indicada"
+
+
+def _enlace_fuente(evidencia, etiqueta=None):
+    url = evidencia.get("enlace") or (evidencia.get("datos") or {}).get("fuente") or evidencia.get("fuente")
+    if not url_valida(url):
+        return ""
+    nombre = etiqueta or evidencia.get("fuente") or evidencia.get("organismo") or _origen_url(url)
+    nombre = texto_seguro(nombre, 50)
+    return f"[{nombre}]({url})"
+
+
+def _variacion_nav_fidelity(datos, periodo, fecha_nav):
+    variacion = datos.get(f"variacion_{periodo}")
+    base_texto = datos.get(f"variacion_{periodo}_fecha_base")
+    final_texto = datos.get(f"variacion_{periodo}_fecha_final")
+    if not numero_valido(variacion) or not isinstance(base_texto, str) or not isinstance(final_texto, str):
+        return None
+    try:
+        base = datetime.fromisoformat(base_texto).date()
+        final = datetime.fromisoformat(final_texto).date()
+        ultima = datetime.fromisoformat(fecha_nav).date() if isinstance(fecha_nav, str) else None
+    except ValueError:
+        return None
+    if not ultima or not base < final <= ultima:
+        return None
+    return f"{formato_porcentaje(variacion)} ({base:%d/%m/%Y} a {final:%d/%m/%Y})"
+
+
 def crear_embed(informe):
     fidelity = informe.get("fidelity") or {}
-    mercado = informe.get("mercado") or {}
-    empresas = informe.get("empresas") or {}
-    calendario = informe.get("calendario") or {}
-    tendencias = informe.get("tendencias") or {}
     ia = informe.get("analisis_ia") or {}
     lista_evidencias = informe.get("evidencias") or []
-    evidencias = {evidencia["id"]: evidencia for evidencia in lista_evidencias if evidencia.get("id")}
-    periodos = _rentabilidades(tendencias)
-    fuentes = {}
-    presupuesto_enlaces = 1700
+    evidencias = {
+        evidencia["id"]: evidencia
+        for evidencia in lista_evidencias
+        if isinstance(evidencia, dict) and evidencia.get("id")
+    }
 
-    def registrar(url, nombre):
-        nonlocal presupuesto_enlaces
-        if not url_valida(url):
-            return None
-        if url in fuentes:
-            return fuentes[url][0]
-        indice = len(fuentes) + 1
-        dominio = texto_seguro(_origen_url(url), 55)
-        etiqueta = texto_seguro(nombre, 44)
-        enlace = f"[{indice} {etiqueta}]({url})"
-        coste = _longitud_discord(enlace + dominio) + 4
-        if coste > presupuesto_enlaces:
-            return None
-        fuentes[url] = indice, dominio, enlace
-        presupuesto_enlaces -= coste
-        return indice
-
-    def referencias(identificadores, maximo=2):
-        numeros = []
-        for identificador in identificadores:
-            evidencia = evidencias.get(identificador, {})
-            datos = evidencia.get("datos") or {}
-            url = evidencia.get("enlace") or datos.get("fuente") or evidencia.get("fuente")
-            etiqueta = {
-                "FONDO": "Fidelity",
-                "MERCADO": "IWDA",
-                "HISTORICO": "Histórico IWDA",
-                "EMPRESAS": "Composición IWDA",
-            }.get(identificador)
-            etiqueta = etiqueta or evidencia.get("fuente") or evidencia.get("organismo") or "Publicación"
-            indice = registrar(url, etiqueta)
-            if indice and indice not in numeros:
-                numeros.append(indice)
-            if len(numeros) == maximo:
-                break
-        return " ".join(f"[{numero}]" for numero in numeros)
-
-    def analizar_texto(dato):
-        ids = dato.get("fuentes") or []
-        contenido = validar_texto_con_evidencia(dato.get("motivo"), lista_evidencias, ids)
-        if not contenido:
-            return ""
-        notas = referencias(ids)
-        if not notas:
-            return ""
-        return f"{texto_seguro(contenido, 122)} {notas}"
+    generacion = fecha_visible(informe.get("fecha_generacion"))
+    errores = {error.get("servicio") for error in informe.get("errores") or []}
+    estados_fuentes = [fuente.get("estado") for fuente in informe.get("estado_fuentes") or []]
+    if "Fidelity" in errores or not fidelity:
+        estado_datos = "NAV no disponible"
+    elif fidelity.get("estado_dato") == "cache_antigua":
+        estado_datos = "Ultimo NAV validado guardado; dato antiguo"
+    elif fidelity.get("identificador_contrastado") is True:
+        estado_datos = "NAV con identidad contrastada; valoracion del emisor sin confirmar"
+    else:
+        estado_datos = "NAV sin identidad suficientemente contrastada"
+    if "Investigacion financiera" in errores or (estados_fuentes and all(estado == "Error" for estado in estados_fuentes)):
+        estado_datos += " | noticias no disponibles"
+    elif "Error" in estados_fuentes:
+        estado_datos += " | cobertura de noticias parcial"
+    if not ia:
+        estado_datos += " | IA no disponible"
 
     embed = discord.Embed(
-        title="🌍 MSCI WORLD | Market Update",
-        description="Fidelity MSCI World Index P EUR Acc",
-        color=obtener_color(mercado),
+        title="WORLDMarketAI | MSCI WORLD",
+        description=f"Actualizado: {generacion or 'hora desconocida'} (Madrid)\nEstado: {estado_datos}",
+        color=AMARILLO if not fidelity else GRIS,
     )
 
-    for datos, nombre, es_fondo in (
-        (fidelity, "💶 Fondo Fidelity", True),
-        (mercado, "📊 IWDA · ETF de referencia", False),
-    ):
-        lineas = _lineas_cotizacion(datos, fondo=es_fondo, calendario=calendario)
-        indice = registrar(datos.get("fuente"), "Fidelity" if es_fondo else "IWDA")
-        if indice:
-            lineas[-1] += f" [{indice}]"
-        embed.add_field(name=nombre, value="\n".join(lineas), inline=True)
+    # El dato principal solo puede proceder del NAV Fidelity validado. IWDA no es sustituto.
+    nav_valido = (
+        numero_valido(fidelity.get("ultimo_valor"))
+        and fidelity.get("ultimo_valor") > 0
+        and fidelity.get("divisa") == "EUR"
+        and fidelity.get("isin_esperado") == "IE00BYX5NX33"
+        and (
+            fidelity.get("identificador_contrastado") is True
+            or (fidelity.get("estado_dato") == "cache_antigua" and fidelity.get("isin_esperado") == "IE00BYX5NX33")
+        )
+        and fidelity.get("alerta_anomalia") is not True
+        and fidelity.get("estado_dato") != "anomalia_bloqueada"
+    )
+    nav_fecha = fecha_visible(fidelity.get("fecha_referencia") or fidelity.get("fecha"))
+    lineas_nav = [f"**{formato_precio(fidelity['ultimo_valor'])}**" if nav_valido else "NAV EUR no disponible con identidad validada; fuente diaria autorizada no confirmada."]
+    lineas_nav.extend([
+        f"Esta semana: {_variacion_nav_fidelity(fidelity, 'semanal', fidelity.get('fecha_referencia'))}" if nav_valido and _variacion_nav_fidelity(fidelity, "semanal", fidelity.get("fecha_referencia")) else "Esta semana: sin variacion comparable del fondo.",
+        f"Este mes: {_variacion_nav_fidelity(fidelity, 'mensual', fidelity.get('fecha_referencia'))}" if nav_valido and _variacion_nav_fidelity(fidelity, "mensual", fidelity.get("fecha_referencia")) else "Este mes: sin variacion comparable del fondo.",
+        f"Ultimo NAV: {nav_fecha or 'fecha desconocida'}" if nav_valido else "No se sustituye por IWDA.",
+    ])
+    if fidelity.get("estado_dato") == "cache_antigua" and isinstance(fidelity.get("antiguedad_dias"), int):
+        lineas_nav.append(f"Dato guardado hace {fidelity['antiguedad_dias']} dias; no es una cotizacion actual.")
+    if fidelity.get("confirmacion_emisor") is not True:
+        lineas_nav.append("Fecha de valoracion del emisor y retraso no confirmados.")
+    embed.add_field(name="VALOR ACTUAL - FIDELITY MSCI WORLD P EUR ACC", value="\n".join(lineas_nav)[:1024], inline=False)
 
-    historico = ["Historial comparable no disponible."]
-    ventanas_actuales = periodos
-    if periodos:
-        indice = registrar(tendencias.get("fuente"), "Histórico IWDA")
-        nota = f" [{indice}]" if indice else ""
-        historico = [f"IWDA en EUR · precios ajustados{nota}", *(linea for _, linea in periodos.values())]
-        if tendencias.get("estado_identidad") == "parcial":
-            historico.append("Identidad de la serie histórica parcialmente contrastada.")
-        esperada = tendencias.get("ultima_sesion_esperada")
-        if esperada and any(tendencias["rentabilidades"][clave]["fecha_final"] < esperada for clave in periodos):
-            historico.append("Histórico anterior a la última sesión esperada.")
-            ventanas_actuales = {}
-    embed.add_field(name="📈 Rentabilidad histórica", value="\n".join(historico), inline=False)
-
-    claves = []
-    for clave in construir_claves_mercado(informe):
-        notas = referencias(clave["fuentes"])
-        origen = clave["origen"]
-        if not notas and origen in {"ia", "publicacion", "evento"}:
-            continue
-        titulo = texto_seguro(clave["titulo"], 68)
-        explicacion = texto_seguro(clave["explicacion"], 125) if clave["explicacion"] else ""
-        prefijo = "IA · " if origen == "ia" else ""
-        claves.append(f"• **{prefijo}{titulo}** {explicacion} {notas}".rstrip())
-
-    direcciones = {
-        "Alcista": "Alcista",
-        "Moderadamente alcista": "Alcista moderada",
-        "Lateral": "Neutral",
-        "Neutral": "Neutral",
-        "Moderadamente bajista": "Bajista moderada",
-        "Bajista": "Bajista",
-        "Incierta": "Incierta",
-    }
-    perspectivas = []
-    for clave, nombre, periodo in (
-        ("proxima_semana", "Semanal", "semanal"),
-        ("proximo_mes", "Mensual", "mensual"),
-        ("largo_plazo", "Largo plazo", "anual"),
-    ):
-        dato = ia.get(clave) or {}
-        direccion = direcciones.get(dato.get("direccion"))
-        razon = analizar_texto(dato) if direccion and dato.get("confianza") != "Insuficiente" else ""
-        horizonte = f"{nombre} (1–3 años)" if clave == "largo_plazo" else nombre
-        if not razon:
-            direccion = "Incierta" if periodo in ventanas_actuales and nombre != "Largo plazo" else "Evidencia insuficiente"
-            razon = _perspectiva_historica(nombre, ventanas_actuales)
-        elif dato.get("confianza") == "Baja":
-            direccion += " (confianza baja)"
-        perspectivas.append(f"**{horizonte} · {direccion}**. {razon}")
-    _agregar_grupo(embed, "🔮 Perspectivas del mercado", perspectivas)
-
-    entrada = ia.get("entrada_fondo") or {}
-    categorias = {
-        "Contexto favorable": "Contexto favorable",
-        "Mejor esperar": "Contexto de cautela",
-        "Entrada desfavorable": "Factores desfavorables",
-    }
-    valoracion = categorias.get(entrada.get("valoracion"))
-    horizonte_largo = entrada.get("horizonte", "").startswith("Largo plazo")
-    razon = analizar_texto(entrada) if valoracion and horizonte_largo and entrada.get("confianza") != "Insuficiente" else ""
-    if razon:
-        confianza = " (confianza baja)" if entrada.get("confianza") == "Baja" else ""
-        texto_entrada = f"**{valoracion} a largo plazo{confianza}**. {razon}"
+    resumen = validar_texto_con_evidencia(ia.get("informacion_relevante"), lista_evidencias, ia.get("fuentes") or []) if ia else ""
+    if resumen:
+        analisis = [texto_seguro(resumen, 650)]
     else:
-        texto_entrada = f"**Evidencia insuficiente**. {_observacion_entrada(ventanas_actuales)}"
-    embed.add_field(name="🎯 Momento de entrada", value=texto_entrada, inline=False)
+        analisis = ["Sin analisis fundamentado disponible con la evidencia actual."]
+    direcciones = {
+        "Alcista": "favorable, con cautela",
+        "Moderadamente alcista": "moderadamente favorable",
+        "Lateral": "sin direccion clara",
+        "Moderadamente bajista": "moderadamente desfavorable",
+        "Bajista": "desfavorable",
+    }
+    previsiones_validas = []
+    for clave, etiqueta in (("proxima_semana", "Semana"), ("proximo_mes", "Mes")):
+        dato = ia.get(clave) or {}
+        motivo = _texto_ia(dato, evidencias, 220)
+        fiable = dato.get("confianza") != "Insuficiente" and bool(motivo)
+        if fiable:
+            direccion = direcciones.get(dato.get("direccion"), "incierta")
+            analisis.append(f"**Perspectiva {etiqueta.lower()}:** {direccion}. {motivo}")
+            previsiones_validas.append(dato.get("direccion"))
+        else:
+            analisis.append(f"**Perspectiva {etiqueta.lower()}:** Sin prevision fiable: evidencia insuficiente.")
+    riesgo = validar_texto_con_evidencia(ia.get("riesgo_principal"), lista_evidencias, ia.get("fuentes") or []) if ia else ""
+    riesgo = texto_seguro(riesgo, 220) if riesgo else "No se puede determinar un riesgo principal con la evidencia disponible."
+    incertidumbre = "alta" if len(previsiones_validas) == 0 else "moderada" if len(previsiones_validas) == 1 else "presente; las perspectivas no son garantias"
+    analisis.extend([f"**Riesgo principal:** {riesgo}", f"**Incertidumbre:** {incertidumbre}."])
+    embed.add_field(name="ANALISIS", value="\n".join(analisis)[:1024], inline=False)
 
-    lineas_empresas, posiciones = _empresas_visibles(empresas)
-    if lineas_empresas:
-        indice = registrar(empresas.get("fuente_composicion"), "Composición IWDA")
-        if indice:
-            lineas_empresas[0] += f" [{indice}]"
-        cotizaciones = [url for url in empresas.get("fuentes_cotizaciones", []) if url_valida(url)]
-        nombres = []
-        for empresa, etiqueta in posiciones:
-            ticker = empresa.get("ticker") or ""
-            url = next((url for url in cotizaciones if ticker and f"/{ticker}/" in urlsplit(url).path), None)
-            indice = registrar(url, ticker)
-            nombres.append(f"{etiqueta} [{indice}]" if indice else etiqueta)
-        if nombres:
-            lineas_empresas.append(" · ".join(nombres))
-        antiguedad = empresas.get("antiguedad_composicion_dias")
-        if numero_valido(antiguedad) and antiguedad >= 3:
-            lineas_empresas.append(f"Composición de hace {antiguedad:g} días.")
+    noticias = []
+    claves_qwen = ia.get("claves_mercado") or []
+    for clave in construir_claves_mercado(informe):
+        if clave.get("origen") not in {"ia", "publicacion"}:
+            continue
+        ids = clave.get("fuentes") or []
+        texto = clave.get("explicacion")
+        if not texto or not ids or not all(ref in evidencias for ref in ids):
+            continue
+        qwen = next((item for item in claves_qwen if item.get("fuentes") == ids), {})
+        impacto = qwen.get("impacto")
+        if impacto not in {"Positivo", "Negativo", "Mixto"}:
+            continue
+        titulo = texto_seguro(qwen.get("titulo") or clave.get("titulo"), 100)
+        evidencia = next((evidencias.get(ref) for ref in ids if evidencias.get(ref)), {})
+        fuente = _enlace_fuente(evidencia) if evidencia else ""
+        fecha = _fecha_evidencia(evidencia) if evidencia else "fecha no indicada"
+        estado = evidencia.get("estado_afirmacion")
+        nota_estado = {
+            "sin_verificar": "La afirmacion no esta verificada de forma independiente.",
+            "negacion_comunicada": "La fuente comunica una negacion; eso no confirma que sea verdadera.",
+            "disputado_o_contradictorio": "Las versiones disponibles se contradicen y siguen sin resolverse.",
+        }.get(estado, "")
+        lineas = [f"**{titulo}**", f"Por que importa: {texto_seguro(texto, 250)}"]
+        if nota_estado:
+            lineas.append(nota_estado)
+        lineas.append(f"Fuente: {fuente or 'fuente no enlazable'} | {fecha}")
+        noticias.append("\n".join(lineas))
+        if len(noticias) == 3:
+            break
+    embed.add_field(name="NOTICIAS IMPORTANTES", value="\n\n".join(noticias)[:1024] if noticias else "No hay noticias recientes con suficiente relevancia y atribucion.", inline=False)
 
-    _agregar_grupo(embed, "📰 Claves del mercado", claves or ["Aún no hay evidencia suficiente para destacar claves."])
-    if lineas_empresas:
-        _agregar_grupo(embed, "🏢 Impacto empresarial · estimación parcial", lineas_empresas)
+    balance = "mixta o incierta"
+    if len(previsiones_validas) == 2 and previsiones_validas[0] == previsiones_validas[1]:
+        balance = "favorable" if "alcista" in previsiones_validas[0].lower() else "desfavorable" if "bajista" in previsiones_validas[0].lower() else "sin direccion clara"
+    conclusion = f"La lectura general es {balance}. Conviene vigilar: {riesgo} Incertidumbre: {incertidumbre}."
+    embed.add_field(name="CONCLUSION", value=texto_seguro(conclusion, 450), inline=False)
 
-    actualizacion = fecha_visible(informe.get("fecha_generacion"))
-    final = [f"{actualizacion} (Madrid)" if actualizacion else "Hora de actualización desconocida."]
-    apertura = fecha_visible(calendario.get("proxima_apertura"))
-    if calendario.get("abierto") is False and apertura:
-        indice = registrar(calendario.get("fuente"), "Horario XAMS")
-        nota = f" [{indice}]" if indice else ""
-        final[0] += f" · Próxima apertura {apertura}{nota}."
-    servicios_fallidos = {error.get("servicio") for error in informe.get("errores") or []}
-    if not ia:
-        aviso = "IA no disponible. Se muestran observaciones verificables."
-        final.append(aviso if "Inteligencia artificial" in servicios_fallidos else "Sin conclusiones de IA.")
-    estados_fuentes = {fuente.get("estado") for fuente in informe.get("estado_fuentes") or []}
-    if "Investigacion financiera" in servicios_fallidos or estados_fuentes == {"Error"}:
-        final.append("Noticias no disponibles.")
-    elif "Error" in estados_fuentes:
-        final.append("Cobertura de noticias parcial.")
-    grupos = {}
-    for _, dominio, enlace in fuentes.values():
-        grupos.setdefault(dominio, []).append(enlace)
-    for dominio, enlaces in grupos.items():
-        final.append(f"**{dominio}** · {enlaces[0]}")
-        for enlace in enlaces[1:]:
-            unido = f"{final[-1]} · {enlace}"
-            if _longitud_discord(unido) > MAX_VALOR_CAMPO:
-                final.append(enlace)
-            else:
-                final[-1] = unido
-    _agregar_grupo(embed, "🕒 Actualización y fuentes", final)
-    embed.set_footer(text="WorldMarket AI")
+    enlaces = []
+    vistos = set()
+    candidatos = []
+    if nav_valido:
+        candidatos.append((fidelity.get("fuente"), "FT Markets - Fidelity NAV"))
+    for identificador in (ia.get("fuentes") or []):
+        evidencia = evidencias.get(identificador)
+        if evidencia:
+            candidatos.append((evidencia.get("enlace") or evidencia.get("fuente"), evidencia.get("fuente") or _origen_url(evidencia.get("enlace") or "")))
+    for url, nombre in candidatos:
+        if not url_valida(url) or url in vistos:
+            continue
+        vistos.add(url)
+        enlaces.append(f"[{texto_seguro(nombre, 45)}]({url})")
+    fuentes = " | ".join(enlaces[:8]) or "No hay fuentes enlazables disponibles."
+    embed.add_field(name="FUENTES Y ACTUALIZACION", value=f"{fuentes}\nActualizado: {generacion or 'hora desconocida'} (Madrid). {estado_datos}"[:1024], inline=False)
+    embed.set_footer(text="WORLDMarketAI")
     return embed

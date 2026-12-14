@@ -16,6 +16,10 @@ FUENTE_CALENDARIO = (
     "https://github.com/gerrymanoim/exchange_calendars"
 )
 
+# The bundled XAMS calendar marks 2015-12-31 as a session, while Euronext's
+# published 2015 holiday calendar lists it as New Year's Eve closure.
+CIERRES_XAMS_HISTORICOS = frozenset({"2015-12-31"})
+
 
 # MERCADOS DISPONIBLES
 
@@ -69,6 +73,15 @@ def cargar_calendario(codigo):
     return exchange_calendars.get_calendar(
         codigo
     )
+
+
+def sesiones_xams(calendario, inicio, fin):
+    """Return XAMS sessions corrected for verified historical full closures."""
+    return [
+        sesion
+        for sesion in calendario.sessions_in_range(inicio, fin)
+        if sesion.date().isoformat() not in CIERRES_XAMS_HISTORICOS
+    ]
 
 
 # CONVERTIR HORARIOS A ESPAÑA

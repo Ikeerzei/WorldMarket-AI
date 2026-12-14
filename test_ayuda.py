@@ -30,7 +30,15 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
         with patch.dict("os.environ", entorno), patch("dotenv.load_dotenv", return_value=False):
             cls.main = importlib.import_module("main")
 
-    async def invocar(self, contenido="!ayuda", *, autor=None, servidor=False, error_envio=None):
+    def test_owner_id_requiere_un_id_decimal_positivo(self):
+        self.assertEqual(self.main.leer_owner_id(None), 0)
+        self.assertEqual(self.main.leer_owner_id(""), 0)
+        self.assertEqual(self.main.leer_owner_id("42"), 42)
+        for invalido in ("cero", "-42", "0", "42.5"):
+            with self.subTest(owner_id=invalido), self.assertRaisesRegex(SystemExit, "OWNER_ID"):
+                self.main.leer_owner_id(invalido)
+
+    async def invocar(self, contenido="!ayuda", *, autor=None, servidor=False, error_envio=None, dispatch=False):
         bot = self.main.bot
         enviar = AsyncMock(side_effect=error_envio)
         canal = SimpleNamespace(id=self.canal_servidor if servidor else self.canal_privado)
@@ -60,8 +68,62 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
         ):
             ctx = await bot.get_context(mensaje)
             self.assertTrue(ctx.valid, contenido)
-            await ctx.command.invoke(ctx)
+            if dispatch:
+                await bot.invoke(ctx)
+            else:
+                await ctx.command.invoke(ctx)
         return enviar, abrir_md
+
+    async def test_real_dispatch_case_insensitive_groups_subgroups_aliases_and_arguments(self):
+        bot = self.main.bot
+        llamadas = []
+
+        @bot.group(name="case-root", aliases=["cr"], invoke_without_command=True)
+        async def raiz(ctx):
+            llamadas.append(("raiz",))
+
+        @raiz.group(name="SubGroup", aliases=["sg"], invoke_without_command=True)
+        async def subgrupo(ctx):
+            llamadas.append(("subgrupo",))
+
+        @subgrupo.command(name="Leaf", aliases=["lf"])
+        async def hoja(ctx, *, texto):
+            llamadas.append(("hoja", texto))
+
+        self.addCleanup(bot.remove_command, "case-root")
+        self.assertTrue(raiz.case_insensitive)
+        self.assertTrue(subgrupo.case_insensitive)
+
+        await self.invocar("!CaSe-RoOt sUbGrOuP lEaF MiXeD Argument", dispatch=True)
+        await self.invocar("!CR SG LF Otra Mezcla", dispatch=True)
+        await self.invocar("!CASE-ROOT", dispatch=True)
+        self.assertEqual(llamadas, [
+            ("hoja", "MiXeD Argument"),
+            ("hoja", "Otra Mezcla"),
+            ("raiz",),
+        ])
+
+    async def test_registered_root_commands_and_alias_accept_mixed_case(self):
+        ejecutar = AsyncMock()
+        with patch.object(self.main, "ejecutar_consulta", ejecutar):
+            for contenido in ("!ACT", "!aCt", "!InTaCt"):
+                await self.invocar(contenido)
+        self.assertEqual(ejecutar.await_count, 3)
+        for contenido in ("!AYUDA", "!HeLp"):
+            envio, _ = await self.invocar(contenido)
+            self.assertTrue(envio.await_count > 0)
+
+    async def test_unknown_commands_and_normal_messages_are_not_dispatched(self):
+        bot = self.main.bot
+        for content in ("!comando_inexistente", "Una frase que menciona !act"):
+            # Discord solo reconoce prefijos al comienzo del mensaje.
+            estado = SimpleNamespace(allowed_mentions=bot.allowed_mentions, http=SimpleNamespace(send_message=AsyncMock()), create_message=lambda **_: object())
+            usuario = discord.User(state=estado, data={"id": self.propietario, "username": "usuario", "discriminator": "0", "avatar": None})
+            mensaje = SimpleNamespace(content=content, author=usuario, channel=SimpleNamespace(id=self.canal_privado), guild=None, attachments=[], _state=estado)
+            with patch.object(type(bot), "user", new_callable=PropertyMock, return_value=SimpleNamespace(id=1)):
+                contexto = await bot.get_context(mensaje)
+                self.assertFalse(contexto.valid, content)
+            estado.http.send_message.assert_not_awaited()
 
     def registrar(self, comando):
         self.main.bot.add_command(comando)
