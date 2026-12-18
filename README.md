@@ -1,6 +1,8 @@
 
 # 🌍 WorldMarket AI
 
+This project is still under active development. Features may be incomplete, unstable or subject to change.
+
 **Versión 0.4 — En desarrollo**
 
 Bot de inteligencia financiera desarrollado en Python,
