@@ -3,6 +3,8 @@
 
 **V0.5 en desarrollo en `v0.5-dev`. V0.4 estable en `main`.**
 
+Proyecto en desarrollo activo: puede haber funciones incompletas, inestables o sujetas a cambios.
+
 Bot de inteligencia financiera desarrollado en Python,
 especializado en el análisis de mercados, el seguimiento
 del MSCI World y la detección de oportunidades de inversión.
