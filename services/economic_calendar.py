@@ -1,4 +1,3 @@
-
 import logging
 import re
 
@@ -34,30 +33,24 @@ MAX_EVENTOS = 5
 # CALENDARIOS ECONOMICOS OFICIALES
 
 FUENTES_ECONOMICAS = {
-
     "BLS": {
         "url": (
             "https://www.bls.gov/schedule/"
             "news_release/bls.ics"
         ),
-
         "fuente": "https://www.bls.gov/schedule/"
     },
-
     "BEA": {
         "url": (
             "https://www.bea.gov/news/schedule/"
             "ics/online-calendar-subscription.ics"
         ),
-
         "fuente": "https://www.bea.gov/news/schedule"
     },
-
     "FED": {
         "url": URL_FED,
         "fuente": URL_FED
     },
-
     "BCE": {
         "url": URL_BCE,
         "fuente": URL_BCE
@@ -68,42 +61,34 @@ FUENTES_ECONOMICAS = {
 # ACONTECIMIENTOS RELEVANTES
 
 EVENTOS_RELEVANTES = {
-
     "BLS": {
-
         "consumer price index": {
             "nombre": "Inflacion IPC de Estados Unidos",
             "impacto": "Alto",
             "categoria": "Inflacion"
         },
-
         "employment situation": {
             "nombre": "Informe de empleo de Estados Unidos",
             "impacto": "Alto",
             "categoria": "Empleo"
         },
-
         "producer price index": {
             "nombre": "Precios de produccion de Estados Unidos",
             "impacto": "Medio",
             "categoria": "Inflacion"
         },
-
         "job openings and labor turnover": {
             "nombre": "Vacantes de empleo JOLTS",
             "impacto": "Medio",
             "categoria": "Empleo"
         }
     },
-
     "BEA": {
-
         "gross domestic product": {
             "nombre": "PIB de Estados Unidos",
             "impacto": "Alto",
             "categoria": "Crecimiento economico"
         },
-
         "personal income and outlays": {
             "nombre": "Consumo e inflacion PCE de USA",
             "impacto": "Alto",
@@ -116,11 +101,8 @@ EVENTOS_RELEVANTES = {
 # MESES DEL CALENDARIO ESTADOUNIDENSE
 
 MESES_INGLES = {
-
     nombre: i
-
     for i, nombre in enumerate((
-
         "January",
         "February",
         "March",
@@ -133,7 +115,6 @@ MESES_INGLES = {
         "October",
         "November",
         "December"
-
     ), start=1)
 }
 
@@ -141,9 +122,7 @@ MESES_INGLES = {
 # CONTROL DE CALENDARIOS PARCIALES
 
 class CalendarioBLSIncompleto(RuntimeError):
-
     def __init__(self, mensaje, eventos):
-
         super().__init__(mensaje)
 
         self.eventos = eventos
@@ -152,15 +131,11 @@ class CalendarioBLSIncompleto(RuntimeError):
 # CLASIFICAR ACONTECIMIENTOS
 
 def clasificar_evento(organismo, titulo):
-
     titulo = titulo.strip().casefold()
 
     if any(
-
         palabra in titulo
-
         for palabra in [
-
             "by state",
             "by county",
             "by metropolitan area",
@@ -168,24 +143,18 @@ def clasificar_evento(organismo, titulo):
             "regional"
         ]
     ):
-
         if not (
-
             organismo == "BEA"
-
             and titulo.startswith(
                 "gross domestic product,"
             )
         ):
-
             return None
 
     for patron, configuracion in (
         EVENTOS_RELEVANTES.get(organismo, {}).items()
     ):
-
         if titulo.startswith(patron):
-
             return configuracion
 
     return None
@@ -201,41 +170,27 @@ def crear_evento(
     fuente,
     metodo
 ):
-
     hora_confirmada = isinstance(fecha, datetime)
 
     if hora_confirmada:
-
         fecha = fecha.astimezone(
             ZONA_HORARIA
         ).isoformat()
 
     else:
-
         fecha = fecha.isoformat()
 
     return {
-
         "nombre": clasificacion["nombre"],
-
         "titulo_original": titulo,
-
         "categoria": clasificacion["categoria"],
-
         "impacto": clasificacion["impacto"],
-
         "fecha": fecha,
-
         "hora_confirmada": hora_confirmada,
-
         "organismo": organismo,
-
         "fuente": fuente,
-
         "metodo_obtencion": metodo,
-
         "estado": "Programado",
-
         "tipo_dato": (
             "Acontecimiento economico previsto"
         )
@@ -249,17 +204,13 @@ def descargar_ics(
     ahora,
     limite_fecha
 ):
-
     from icalendar import Calendar
 
     configuracion = FUENTES_ECONOMICAS[organismo]
 
     respuesta = requests.get(
-
         configuracion["url"],
-
         timeout=(5, 15),
-
         headers={
             "User-Agent": "WorldMarketAI/0.4",
             "Accept": "text/calendar,*/*"
@@ -275,7 +226,6 @@ def descargar_ics(
     componentes = calendario.walk("VEVENT")
 
     if not componentes:
-
         raise ValueError(
             "Calendario sin acontecimientos"
         )
@@ -283,9 +233,7 @@ def descargar_ics(
     eventos = []
 
     for componente in componentes:
-
         try:
-
             # EXCLUIR CANCELACIONES
 
             estado = str(
@@ -301,7 +249,6 @@ def descargar_ics(
                 componente.get("RRULE")
                 or componente.get("RDATE")
             ):
-
                 continue
 
             titulo = str(
@@ -327,7 +274,6 @@ def descargar_ics(
                 fecha.tzinfo is None
                 or fecha.utcoffset() is None
             ):
-
                 continue
 
             fecha = fecha.astimezone(timezone.utc)
@@ -336,19 +282,12 @@ def descargar_ics(
                 continue
 
             eventos.append(
-
                 crear_evento(
-
                     organismo,
-
                     titulo,
-
                     clasificacion,
-
                     fecha,
-
                     configuracion["fuente"],
-
                     "Calendario oficial ICS"
                 )
             )
@@ -359,7 +298,6 @@ def descargar_ics(
             KeyError,
             AttributeError
         ):
-
             logger.warning(
                 "Evento no valido en %s",
                 organismo
@@ -371,7 +309,6 @@ def descargar_ics(
 # IDENTIFICAR LOS MESES QUE DEBEN CONSULTARSE
 
 def meses_intervalo(ahora, limite_fecha):
-
     actual = ahora.astimezone(
         ZONA_BLS
     ).date().replace(day=1)
@@ -381,27 +318,20 @@ def meses_intervalo(ahora, limite_fecha):
     ).date().replace(day=1)
 
     while actual <= final:
-
         yield actual.year, actual.month
 
         actual = (
-
             actual.replace(day=28)
-
             + timedelta(days=4)
-
         ).replace(day=1)
 
 
 # INTERPRETAR FECHA DEL CALENDARIO HTML
 
 def leer_fecha_bls(texto):
-
     coincidencia = re.fullmatch(
-
         r"(?:[A-Za-z]+,\s*)?"
         r"([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})",
-
         texto.strip()
     )
 
@@ -409,17 +339,13 @@ def leer_fecha_bls(texto):
         not coincidencia
         or coincidencia[1] not in MESES_INGLES
     ):
-
         raise ValueError(
             "Fecha BLS no reconocida"
         )
 
     return date(
-
         int(coincidencia[3]),
-
         MESES_INGLES[coincidencia[1]],
-
         int(coincidencia[2])
     )
 
@@ -427,13 +353,9 @@ def leer_fecha_bls(texto):
 # INTERPRETAR HORA DE ESTADOS UNIDOS
 
 def leer_hora_bls(texto, dia):
-
     coincidencia = re.fullmatch(
-
         r"(\d{1,2}):(\d{2})\s*([AP]M)",
-
         texto.strip(),
-
         re.IGNORECASE
     )
 
@@ -441,7 +363,6 @@ def leer_hora_bls(texto, dia):
         not coincidencia
         or not 1 <= int(coincidencia[1]) <= 12
     ):
-
         raise ValueError(
             "Hora BLS no reconocida"
         )
@@ -449,21 +370,14 @@ def leer_hora_bls(texto, dia):
     hora = int(coincidencia[1]) % 12
 
     if coincidencia[3].upper() == "PM":
-
         hora += 12
 
     return datetime(
-
         dia.year,
-
         dia.month,
-
         dia.day,
-
         hora,
-
         int(coincidencia[2]),
-
         tzinfo=ZONA_BLS
     )
 
@@ -471,57 +385,42 @@ def leer_hora_bls(texto, dia):
 # EXTRAER TABLA DEL CALENDARIO OFICIAL
 
 def extraer_filas_bls(contenido):
-
     sopa = BeautifulSoup(
         contenido,
         "html.parser"
     )
 
     for tabla in sopa.find_all("table"):
-
         filas = []
 
         cabecera = False
 
         for fila in tabla.find_all("tr"):
-
             valores = [
-
                 " ".join(celda.stripped_strings)
-
                 for celda in fila.find_all(
-
                     ["td", "th"],
-
                     recursive=False
                 )
             ]
 
             valores = [
-
                 " ".join(valor.split())
-
                 for valor in valores
             ]
 
             if [
-
                 valor.casefold()
-
                 for valor in valores
-
             ] == ["date", "time", "release"]:
-
                 cabecera = True
 
                 continue
 
             if cabecera and len(valores) == 3:
-
                 filas.append(valores)
 
         if cabecera and filas:
-
             return filas
 
     raise ValueError(
@@ -537,25 +436,17 @@ def descargar_mes_bls(
     ahora,
     limite_fecha
 ):
-
     url = (
-
         f"https://www.bls.gov/schedule/"
         f"{anio}/{mes:02d}_sched_list.htm"
     )
 
     respuesta = requests.get(
-
         url,
-
         timeout=(5, 15),
-
         headers={
-
             "User-Agent": "WorldMarketAI/0.4",
-
             "Accept": "text/html",
-
             "Accept-Language": "en-US,en;q=0.9"
         }
     )
@@ -569,26 +460,22 @@ def descargar_mes_bls(
     eventos = []
 
     for fecha_texto, hora_texto, titulo in filas:
-
         clasificacion = clasificar_evento(
             "BLS",
             titulo
         )
 
         if not clasificacion:
-
             continue
 
         dia = leer_fecha_bls(fecha_texto)
 
         if dia.year != anio or dia.month != mes:
-
             raise ValueError(
                 "El calendario no corresponde al mes solicitado"
             )
 
         if hora_texto:
-
             fecha = leer_hora_bls(
                 hora_texto,
                 dia
@@ -599,11 +486,9 @@ def descargar_mes_bls(
             )
 
             if not ahora <= fecha_utc <= limite_fecha:
-
                 continue
 
         else:
-
             # CONSERVAR FECHA SIN INVENTAR HORARIO
 
             fecha = dia
@@ -617,35 +502,23 @@ def descargar_mes_bls(
             ).date()
 
             if not inicio <= dia <= final:
-
                 continue
 
         eventos.append(
-
             crear_evento(
-
                 "BLS",
-
                 titulo,
-
                 clasificacion,
-
                 fecha,
-
                 url,
-
                 "Calendario mensual oficial HTML"
             )
         )
 
     logger.info(
-
         "BLS HTML | %s/%02d | %s eventos relevantes",
-
         anio,
-
         mes,
-
         len(eventos)
     )
 
@@ -658,7 +531,6 @@ def obtener_eventos_bls_html(
     ahora,
     limite_fecha
 ):
-
     eventos = []
 
     errores = []
@@ -667,17 +539,11 @@ def obtener_eventos_bls_html(
         ahora,
         limite_fecha
     ):
-
         try:
-
             resultado = descargar_mes_bls(
-
                 anio,
-
                 mes,
-
                 ahora,
-
                 limite_fecha
             )
 
@@ -688,7 +554,6 @@ def obtener_eventos_bls_html(
             ValueError,
             TypeError
         ) as error:
-
             mensaje = (
                 f"{anio}/{mes:02d}: {error}"
             )
@@ -701,12 +566,9 @@ def obtener_eventos_bls_html(
             )
 
     if errores:
-
         raise CalendarioBLSIncompleto(
-
             "Calendario BLS incompleto: "
             + " | ".join(errores),
-
             eventos
         )
 
@@ -720,18 +582,15 @@ def descargar_calendario(
     ahora,
     limite_fecha
 ):
-
     # CALENDARIOS DE POLITICA MONETARIA
 
     if organismo == "FED":
-
         return obtener_eventos_fed(
             ahora,
             limite_fecha
         )
 
     if organismo == "BCE":
-
         return obtener_eventos_bce(
             ahora,
             limite_fecha
@@ -740,24 +599,16 @@ def descargar_calendario(
     # BLS: ICS CON ALTERNATIVA HTML
 
     if organismo == "BLS":
-
         try:
-
             eventos = descargar_ics(
-
                 organismo,
-
                 ahora,
-
                 limite_fecha
             )
 
             if eventos:
-
                 logger.info(
-
                     "BLS ICS | %s eventos relevantes",
-
                     len(eventos)
                 )
 
@@ -773,30 +624,22 @@ def descargar_calendario(
             ValueError,
             TypeError
         ) as error:
-
             logger.warning(
-
                 "BLS ICS no disponible: %s. "
                 "Consultando calendario oficial HTML.",
-
                 error
             )
 
         return obtener_eventos_bls_html(
-
             ahora,
-
             limite_fecha
         )
 
     # CONSERVAR CALENDARIO BEA
 
     return descargar_ics(
-
         organismo,
-
         ahora,
-
         limite_fecha
     )
 
@@ -804,7 +647,6 @@ def descargar_calendario(
 # CONSULTAR TODAS LAS FUENTES
 
 def obtener_calendario_economico():
-
     ahora = datetime.now(timezone.utc)
 
     limite_fecha = ahora + timedelta(
@@ -820,42 +662,29 @@ def obtener_calendario_economico():
     with ThreadPoolExecutor(
         max_workers=4
     ) as executor:
-
         consultas = {
-
             organismo: executor.submit(
-
                 descargar_calendario,
-
                 organismo,
-
                 ahora,
-
                 limite_fecha
             )
-
             for organismo in FUENTES_ECONOMICAS
         }
 
         for organismo, consulta in consultas.items():
-
             try:
-
                 resultado = consulta.result()
 
                 eventos.extend(resultado)
 
                 estado_fuentes.append({
-
                     "fuente": organismo,
-
                     "estado": "OK",
-
                     "eventos": len(resultado)
                 })
 
             except CalendarioBLSIncompleto as error:
-
                 # CONSERVAR LOS EVENTOS VALIDOS
 
                 eventos.extend(error.eventos)
@@ -866,33 +695,22 @@ def obtener_calendario_economico():
                 )
 
                 estado_fuentes.append({
-
                     "fuente": organismo,
-
                     "estado": "Error",
-
                     "eventos": len(error.eventos),
-
                     "error": type(error).__name__
                 })
 
             except Exception as error:
-
                 logger.warning(
-
                     "Error calendario %s: %s",
-
                     organismo,
-
                     error
                 )
 
                 estado_fuentes.append({
-
                     "fuente": organismo,
-
                     "estado": "Error",
-
                     "error": type(error).__name__
                 })
 
@@ -901,13 +719,9 @@ def obtener_calendario_economico():
     unicos = {}
 
     for evento in eventos:
-
         clave = (
-
             evento["nombre"],
-
             evento["fecha"],
-
             evento["organismo"]
         )
 
@@ -920,24 +734,17 @@ def obtener_calendario_economico():
     # PRIORIZAR ACONTECIMIENTOS IMPORTANTES
 
     def clave_fecha(evento):
-
         fecha = evento["fecha"]
 
         return (
-
             fecha[:10],
-
             not evento.get("hora_confirmada", True),
-
             fecha
         )
 
     eventos.sort(
-
         key=lambda evento: (
-
             evento["impacto"] != "Alto",
-
             clave_fecha(evento)
         )
     )
@@ -951,21 +758,14 @@ def obtener_calendario_economico():
     )
 
     return {
-
         "eventos": seleccionados,
-
         "total_eventos": len(eventos),
-
         "estado_fuentes": estado_fuentes,
-
         "ultima_consulta": ahora.astimezone(
             ZONA_HORARIA
         ).isoformat(),
-
         "dias_prevision": DIAS_PREVISION,
-
         "limitacion": (
-
             "Fechas previstas sujetas a cambios. "
             "La relevancia no predice la direccion "
             "del mercado."

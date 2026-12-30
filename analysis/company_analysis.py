@@ -1,11 +1,9 @@
-
 import math
 
 
 # IDENTIFICAR CADA POSICIÓN
 
 def clave_posicion(empresa):
-
     return (
         empresa["ticker"],
         empresa["bolsa"],
@@ -16,7 +14,6 @@ def clave_posicion(empresa):
 # CALCULAR RENTABILIDAD EN EUROS
 
 def calcular_rendimiento_eur(cotizacion):
-
     anterior = float(cotizacion["precio_anterior"])
     actual = float(cotizacion["precio_actual"])
 
@@ -57,7 +54,6 @@ def calcular_rendimiento_eur(cotizacion):
 # ANALIZAR TODAS LAS EMPRESAS
 
 def analizar_impacto(composicion, cotizaciones):
-
     resultados = []
     sin_datos = []
 
@@ -68,7 +64,6 @@ def analizar_impacto(composicion, cotizaciones):
     peso_analizado = 0.0
 
     for empresa in composicion["empresas"]:
-
         peso = float(empresa["peso"])
 
         if not math.isfinite(peso) or peso < 0:
@@ -79,7 +74,6 @@ def analizar_impacto(composicion, cotizaciones):
         clave = clave_posicion(empresa)
 
         try:
-
             if not all(clave):
                 raise ValueError("Identificador incompleto")
 
@@ -96,7 +90,6 @@ def analizar_impacto(composicion, cotizaciones):
             OverflowError,
             ZeroDivisionError
         ):
-
             sin_datos.append(empresa)
             continue
 
@@ -160,11 +153,9 @@ def analizar_impacto(composicion, cotizaciones):
     return {
         "posiciones_analizadas": len(resultados),
         "posiciones_sin_datos": len(sin_datos),
-
         "peso_analizado": peso_analizado,
         "peso_total": peso_total,
         "cobertura_renta_variable": cobertura,
-
         "contribucion_parcial_pp": (
             sum(
                 empresa["contribucion_pp"]
@@ -172,20 +163,15 @@ def analizar_impacto(composicion, cotizaciones):
             )
             if resultados else None
         ),
-
         "mayores_subidas": mayores_subidas,
         "mayores_bajadas": mayores_bajadas,
-
         "impacto_sectores": sectores,
         "impacto_paises": paises,
-
         "empresas_analizadas": resultados,
         "empresas_sin_datos": sin_datos,
-
         "fecha_composicion": composicion.get(
             "fecha_composicion"
         ),
-
         "tipo_analisis": (
             "Contribucion aproximada de posiciones con datos"
         )

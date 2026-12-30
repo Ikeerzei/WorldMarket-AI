@@ -1,4 +1,3 @@
-
 import re
 import unicodedata
 
@@ -11,7 +10,6 @@ from services.news_data import obtener_noticias
 # TEMÁTICAS FINANCIERAS Y RELEVANCIA
 
 TEMATICAS = {
-
     "Politica monetaria": {
         "peso": 5,
         "palabras": [
@@ -27,7 +25,6 @@ TEMATICAS = {
             "bajada de tipos", "subida de tipos"
         ]
     },
-
     "Inflacion": {
         "peso": 5,
         "palabras": [
@@ -37,7 +34,6 @@ TEMATICAS = {
             "precios al consumo", "disinflation"
         ]
     },
-
     "Economia global": {
         "peso": 5,
         "palabras": [
@@ -54,7 +50,6 @@ TEMATICAS = {
             "ventas minoristas"
         ]
     },
-
     "Empleo": {
         "peso": 4,
         "palabras": [
@@ -65,7 +60,6 @@ TEMATICAS = {
             "solicitudes de desempleo", "tasa de desempleo"
         ]
     },
-
     "Energia": {
         "peso": 3,
         "palabras": [
@@ -75,7 +69,6 @@ TEMATICAS = {
             "precios de la electricidad", "precios del crudo"
         ]
     },
-
     "Mercados financieros": {
         "peso": 5,
         "palabras": [
@@ -92,7 +85,6 @@ TEMATICAS = {
             "european stocks", "us stocks"
         ]
     },
-
     "Grandes empresas": {
         "peso": 2,
         "palabras": [
@@ -103,7 +95,6 @@ TEMATICAS = {
             "berkshire hathaway"
         ]
     },
-
     "Resultados empresariales": {
         "peso": 4,
         "palabras": [
@@ -116,7 +107,6 @@ TEMATICAS = {
             "corporate earnings"
         ]
     },
-
     "Tecnologia": {
         "peso": 3,
         "palabras": [
@@ -128,7 +118,6 @@ TEMATICAS = {
             "tecnologia", "cloud computing"
         ]
     },
-
     "Geopolitica": {
         "peso": 4,
         "palabras": [
@@ -143,7 +132,6 @@ TEMATICAS = {
             "supply chain", "cadena de suministro"
         ]
     },
-
     "Divisas y materias primas": {
         "peso": 3,
         "palabras": [
@@ -157,7 +145,6 @@ TEMATICAS = {
             "eur usd", "eur/usd"
         ]
     },
-
     "Estabilidad financiera": {
         "peso": 5,
         "palabras": [
@@ -175,7 +162,6 @@ TEMATICAS = {
             "liquidez"
         ]
     },
-
     "Valoracion e inversion": {
         "peso": 3,
         "palabras": [
@@ -212,7 +198,6 @@ TEMATICAS_MACRO = {
 # NORMALIZAR TEXTOS
 
 def normalizar_texto(texto):
-
     texto = str(texto or "")
 
     texto = unicodedata.normalize("NFKD", texto)
@@ -237,7 +222,6 @@ def normalizar_texto(texto):
 # DETECTAR PALABRAS COMPLETAS
 
 def contiene_palabra(texto, palabra):
-
     texto = normalizar_texto(texto)
     palabra = normalizar_texto(palabra)
 
@@ -258,9 +242,7 @@ def contiene_palabra(texto, palabra):
 PATRONES = {}
 
 for categoria, configuracion in TEMATICAS.items():
-
     PATRONES[categoria] = [
-
         (
             palabra,
             re.compile(
@@ -269,7 +251,6 @@ for categoria, configuracion in TEMATICAS.items():
                 + r"(?!\w)"
             )
         )
-
         for palabra in configuracion["palabras"]
     ]
 
@@ -277,40 +258,33 @@ for categoria, configuracion in TEMATICAS.items():
 # CLASIFICAR PROCEDENCIA
 
 def clasificar_procedencia(noticia):
-
     tipo = normalizar_texto(
         noticia.get("tipo_fuente")
     )
 
     if tipo == "institucional":
-
         return (
             "Fuente primaria institucional",
             4
         )
 
     if tipo == "analisis institucional":
-
         return (
             "Analisis de organismo oficial",
             2
         )
 
     if tipo in {
-
         "analisis independiente",
         "opinion profesional",
         "analisis profesional"
-
     }:
-
         return (
             "Opinion o analisis de un especialista",
             2
         )
 
     if tipo == "medio financiero":
-
         return (
             "Fuente secundaria",
             3
@@ -325,15 +299,12 @@ def clasificar_procedencia(noticia):
 # ANALIZAR FECHA Y ACTUALIDAD
 
 def analizar_actualidad(fecha_publicacion, ahora):
-
     try:
-
         fecha = datetime.fromisoformat(
             fecha_publicacion.replace("Z", "+00:00")
         )
 
         if fecha.tzinfo is None:
-
             return None, 0
 
         fecha = fecha.astimezone(timezone.utc)
@@ -343,7 +314,6 @@ def analizar_actualidad(fecha_publicacion, ahora):
         ).total_seconds() / 3600
 
         if horas < 0:
-
             return None, 0
 
     except (
@@ -351,27 +321,21 @@ def analizar_actualidad(fecha_publicacion, ahora):
         TypeError,
         AttributeError
     ):
-
         return None, 0
 
     if horas <= 6:
-
         actualidad = 5
 
     elif horas <= 24:
-
         actualidad = 4
 
     elif horas <= 48:
-
         actualidad = 3
 
     elif horas <= 72:
-
         actualidad = 2
 
     else:
-
         actualidad = 1
 
     return round(horas, 2), actualidad
@@ -380,26 +344,21 @@ def analizar_actualidad(fecha_publicacion, ahora):
 # AGRUPAR PUBLICACIONES DEL MISMO MEDIO
 
 def obtener_grupo_publicacion(fuente):
-
     fuente = normalizar_texto(fuente)
 
     if fuente.startswith("cnbc"):
-
         return "CNBC"
 
     if fuente.startswith("investing"):
-
         return "Investing"
 
     if fuente.startswith("bls"):
-
         return "BLS"
 
     if fuente in {
         "banco central europeo",
         "blog del bce"
     }:
-
         return "BCE"
 
     return fuente or "Desconocido"
@@ -412,9 +371,7 @@ def analizar_noticia(
     alias_activo=None,
     ahora=None
 ):
-
     if ahora is None:
-
         ahora = datetime.now(timezone.utc)
 
     titulo = normalizar_texto(
@@ -436,23 +393,18 @@ def analizar_noticia(
     # DETECTAR TEMÁTICAS RELEVANTES
 
     for categoria, configuracion in TEMATICAS.items():
-
         palabras_titulo = []
 
         palabras_resumen = []
 
         for palabra, patron in PATRONES[categoria]:
-
             if patron.search(titulo):
-
                 palabras_titulo.append(palabra)
 
             elif patron.search(resumen):
-
                 palabras_resumen.append(palabra)
 
         if not palabras_titulo and not palabras_resumen:
-
             continue
 
         categorias.append(categoria)
@@ -467,13 +419,11 @@ def analizar_noticia(
         # EL TITULAR TIENE MAYOR IMPORTANCIA
 
         if palabras_titulo:
-
             categorias_titular.append(categoria)
 
             relevancia += peso
 
         else:
-
             relevancia += max(
                 1,
                 (peso + 1) // 2
@@ -482,7 +432,6 @@ def analizar_noticia(
     # IDENTIFICAR EL ALCANCE DE LA NOTICIA
 
     impacto_macro = bool(
-
         set(categorias_titular)
         & TEMATICAS_MACRO
     )
@@ -494,29 +443,21 @@ def analizar_noticia(
     # PREPARADO PARA ACCIONES INDIVIDUALES
 
     if isinstance(alias_activo, str):
-
         alias_activo = [alias_activo]
 
     alias = [
-
         normalizar_texto(nombre)
-
         for nombre in (alias_activo or [])
-
         if normalizar_texto(nombre)
     ]
 
     activo_en_titular = any(
-
         contiene_palabra(titulo, nombre)
-
         for nombre in alias
     )
 
     activo_en_resumen = any(
-
         contiene_palabra(resumen, nombre)
-
         for nombre in alias
     )
 
@@ -526,33 +467,27 @@ def analizar_noticia(
     )
 
     if alias:
-
         alcance = "Contexto general"
 
         if activo_en_titular:
-
             relevancia += 8
 
             alcance = "Activo analizado"
 
         elif activo_en_resumen:
-
             relevancia += 4
 
             alcance = "Posible relacion con el activo"
 
     else:
-
         # MODO ACTUAL: MSCI WORLD
 
         if impacto_macro:
-
             alcance = "Mercado general"
 
             relevancia += 3
 
         elif contiene_empresa:
-
             alcance = "Empresa individual"
 
             # EVITAR SOBREVALORAR NOTICIAS EMPRESARIALES
@@ -560,15 +495,12 @@ def analizar_noticia(
             relevancia = min(relevancia, 6)
 
         else:
-
             alcance = "Sector o contexto economico"
 
     # ANALIZAR ACTUALIDAD
 
     horas, actualidad = analizar_actualidad(
-
         noticia.get("fecha_publicacion"),
-
         ahora
     )
 
@@ -581,66 +513,42 @@ def analizar_noticia(
     # PUNTUACIÓN INTERNA
 
     puntuacion = (
-
         relevancia * 3
-
         + actualidad
-
         + prioridad_fuente
     )
 
     if horas is None or relevancia == 0:
-
         puntuacion = 0
 
     if relevancia >= 12:
-
         nivel = "Alta"
 
     elif relevancia >= 4:
-
         nivel = "Media"
 
     else:
-
         nivel = "Baja"
 
     resultado = noticia.copy()
 
     resultado.update({
-
         # CAMPOS ANTERIORES
-
         "categorias": categorias,
-
         "relevancia": relevancia,
-
         "nivel_relevancia": nivel,
-
         "actualidad": actualidad,
-
         "antiguedad_horas": horas,
-
         "procedencia": procedencia,
-
         "puntuacion": puntuacion,
-
         "veracidad": "Pendiente de contrastar",
-
         # NUEVOS CAMPOS
-
         "categorias_titular": categorias_titular,
-
         "coincidencias": coincidencias,
-
         "prioridad_fuente": prioridad_fuente,
-
         "alcance": alcance,
-
         "impacto_macro": impacto_macro,
-
         "activo_relacionado": activo_relacionado,
-
         "fecha_valida": horas is not None
     })
 
@@ -650,7 +558,6 @@ def analizar_noticia(
 # DETECTAR PUBLICACIONES REPETIDAS
 
 def eliminar_duplicados(noticias):
-
     resultado = []
 
     titulos_vistos = set()
@@ -660,7 +567,6 @@ def eliminar_duplicados(noticias):
     resumenes_vistos = set()
 
     for noticia in noticias:
-
         titulo = normalizar_texto(
             noticia.get("titulo")
         )
@@ -672,22 +578,18 @@ def eliminar_duplicados(noticias):
         enlace = noticia.get("enlace")
 
         if not titulo or not enlace:
-
             continue
 
         if titulo in titulos_vistos:
-
             continue
 
         if enlace in enlaces_vistos:
-
             continue
 
         if (
             len(resumen) >= 150
             and resumen in resumenes_vistos
         ):
-
             continue
 
         titulos_vistos.add(titulo)
@@ -695,7 +597,6 @@ def eliminar_duplicados(noticias):
         enlaces_vistos.add(enlace)
 
         if len(resumen) >= 150:
-
             resumenes_vistos.add(resumen)
 
         resultado.append(noticia)
@@ -706,11 +607,9 @@ def eliminar_duplicados(noticias):
 # SELECCIONAR NOTICIAS DIVERSIFICADAS
 
 def seleccionar_prioritarias(noticias, limite):
-
     limite = max(0, int(limite))
 
     if limite == 0:
-
         return []
 
     seleccionadas = []
@@ -727,13 +626,11 @@ def seleccionar_prioritarias(noticias, limite):
     # PRIORIZAR LA DIVERSIDAD DE FUENTES
 
     for noticia in noticias:
-
         grupo = obtener_grupo_publicacion(
             noticia.get("fuente")
         )
 
         if contador[grupo] >= maximo_por_grupo:
-
             restantes.append(noticia)
 
             continue
@@ -743,13 +640,11 @@ def seleccionar_prioritarias(noticias, limite):
         contador[grupo] += 1
 
         if len(seleccionadas) >= limite:
-
             break
 
     # COMPLETAR SI EXISTEN POCAS FUENTES
 
     if len(seleccionadas) < limite:
-
         disponibles = limite - len(seleccionadas)
 
         seleccionadas.extend(
@@ -757,9 +652,7 @@ def seleccionar_prioritarias(noticias, limite):
         )
 
     seleccionadas.sort(
-
         key=lambda noticia: noticia["puntuacion"],
-
         reverse=True
     )
 
@@ -776,7 +669,6 @@ def analizar_noticias(
     historial=None,
     cierres_xams=None,
 ):
-
     ahora = corte or datetime.now(timezone.utc)
     if ahora.tzinfo is None or ahora.utcoffset() is None:
         raise ValueError("El corte de noticias debe incluir zona horaria")
@@ -786,13 +678,11 @@ def analizar_noticias(
     ahora = ahora.astimezone(timezone.utc)
 
     noticias_analizadas = [
-
         analizar_noticia(
             noticia,
             alias_activo=alias_activo,
             ahora=ahora
         )
-
         for noticia in datos["noticias"]
     ]
 
@@ -800,27 +690,18 @@ def analizar_noticias(
     # PARA EL CONTRASTE Y OTROS SERVICIOS
 
     relevantes = [
-
         noticia
-
         for noticia in noticias_analizadas
-
         if noticia["relevancia"] > 0
-
         and noticia["fecha_valida"]
     ]
 
     relevantes.sort(
-
         key=lambda noticia: (
-
             noticia["puntuacion"],
-
             noticia["actualidad"],
-
             noticia["prioridad_fuente"]
         ),
-
         reverse=True
     )
 
@@ -831,11 +712,8 @@ def analizar_noticias(
     # EVITAR NOTICIAS DE RELEVANCIA MUY BAJA
 
     candidatas = [
-
         noticia
-
         for noticia in sin_duplicados
-
         if noticia["relevancia"] >= 4
     ]
 
@@ -871,35 +749,22 @@ def analizar_noticias(
             })
 
     prioritarias = seleccionar_prioritarias(
-
         candidatas,
-
         limite
     )
 
     return {
-
         "total_recopiladas": datos["total_noticias"],
-
         "total_analizadas": len(noticias_analizadas),
-
         "total_relevantes": len(relevantes),
-
         "total_sin_duplicados": len(sin_duplicados),
-
         "total_candidatas": len(candidatas),
-
         "total_duplicados": (
             len(relevantes) - len(sin_duplicados)
         ),
-
         "noticias_prioritarias": prioritarias,
-
         "eventos": eventos,
-
         "noticias_analizadas": noticias_analizadas,
-
         "estado_fuentes": datos["estado_fuentes"],
-
         "ultima_consulta": datos["ultima_consulta"]
     }

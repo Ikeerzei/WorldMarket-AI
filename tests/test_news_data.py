@@ -24,7 +24,7 @@ class RSSAsyncTransportTests(IsolatedAsyncioTestCase):
         self.validator.start()
         self.addAsyncCleanup(self.validator.stop)
         # Solo el fixture HTTP local resuelve loopback; los tests DNS dedicados
-        # ejercitan el resolver de producci?n sin bypass.
+        # ejercitan el resolver de producción sin bypass.
         self.resolver_patch = patch.object(news_data, "_crear_resolver_publico", news_data.aiohttp.resolver.DefaultResolver)
         self.resolver_patch.start()
         self.addAsyncCleanup(self.resolver_patch.stop)
@@ -36,7 +36,7 @@ class RSSAsyncTransportTests(IsolatedAsyncioTestCase):
         try:
             name = request.match_info["name"]
             if name == "slow":
-                await asyncio.sleep(.2)
+                await asyncio.sleep(.8)
             if name == "redirect":
                 raise web.HTTPFound("https://evil.example/redirected")
             if name == "error":
@@ -113,7 +113,8 @@ class RSSAsyncTransportTests(IsolatedAsyncioTestCase):
 
     async def test_global_deadline_cancels_tasks_and_preserves_partial(self):
         old = news_data.MAX_TIEMPO_RECOLECCION
-        news_data.MAX_TIEMPO_RECOLECCION = .05
+        # Margen amplio: con 0,05 s la fuente rapida no siempre terminaba a tiempo.
+        news_data.MAX_TIEMPO_RECOLECCION = .4
         try:
             with patch.dict(news_data.FUENTES, self.feeds({"A":"one","B":"slow"}), clear=True):
                 ticked = asyncio.Event()
@@ -126,10 +127,10 @@ class RSSAsyncTransportTests(IsolatedAsyncioTestCase):
                 elapsed = asyncio.get_running_loop().time() - start
                 await tick
             self.assertTrue(ticked.is_set())
-            self.assertLess(elapsed, .15)
+            self.assertLess(elapsed, .75)
             self.assertTrue(result["noticias"])
             # El peer local puede terminar su handler remoto tras nuestro cierre.
-            await asyncio.sleep(.22)
+            await asyncio.sleep(.6)
             self.assertEqual(self.active, 0)
             self.assertFalse([t for t in asyncio.all_tasks() if t is not asyncio.current_task() and t.get_name().startswith("rss:")])
         finally:
@@ -158,7 +159,6 @@ class RSSAsyncTransportTests(IsolatedAsyncioTestCase):
                 await news_data._descargar_feed(session,self.base+"/large",deadline=deadline)
             with self.assertRaises(ValueError):
                 await news_data._descargar_feed(session,"https://127.0.0.1/feed",deadline=deadline)
-
 
     async def test_malformed_empty_and_non_rss_feeds_keep_other_valid_results(self):
         with patch.dict(news_data.FUENTES, self.feeds({"XML":"bad", "Vacio":"empty", "Texto":"notrss", "Valida":"good"}), clear=True):

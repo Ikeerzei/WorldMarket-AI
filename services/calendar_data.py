@@ -1,4 +1,3 @@
-
 import logging
 
 from datetime import datetime, timezone
@@ -24,7 +23,6 @@ CIERRES_XAMS_HISTORICOS = frozenset({"2015-12-31"})
 # MERCADOS DISPONIBLES
 
 MERCADOS = {
-
     "XAMS": {
         "nombre": "Euronext Amsterdam",
         "fuente": (
@@ -32,14 +30,12 @@ MERCADOS = {
             "trading-hours-holidays"
         )
     },
-
     "XNYS": {
         "nombre": "Bolsa de Nueva York",
         "fuente": (
             "https://www.nyse.com/markets/hours-calendars"
         )
     },
-
     "XNAS": {
         "nombre": "Nasdaq",
         "fuente": (
@@ -47,12 +43,10 @@ MERCADOS = {
             "stock-market-holiday-schedule"
         )
     },
-
     "XMAD": {
         "nombre": "Bolsa de Madrid",
         "fuente": "https://www.bolsasymercados.es/"
     },
-
     "XPAR": {
         "nombre": "Euronext Paris",
         "fuente": (
@@ -67,7 +61,6 @@ MERCADOS = {
 
 @lru_cache(maxsize=10)
 def cargar_calendario(codigo):
-
     import exchange_calendars
 
     return exchange_calendars.get_calendar(
@@ -87,9 +80,7 @@ def sesiones_xams(calendario, inicio, fin):
 # CONVERTIR HORARIOS A ESPAÑA
 
 def convertir_hora(fecha):
-
     if fecha is None:
-
         return None
 
     return fecha.tz_convert(
@@ -103,21 +94,17 @@ def obtener_calendario_mercado(
     codigo="XAMS",
     ahora=None
 ):
-
     import pandas as pd
 
     if codigo not in MERCADOS:
-
         raise ValueError(
             f"Mercado no configurado: {codigo}"
         )
 
     if ahora is None:
-
         ahora = datetime.now(timezone.utc)
 
     if ahora.tzinfo is None:
-
         raise ValueError(
             "La fecha debe incluir zona horaria"
         )
@@ -155,37 +142,25 @@ def obtener_calendario_mercado(
     )
 
     return {
-
         "codigo": codigo,
-
         "mercado": MERCADOS[codigo]["nombre"],
-
         "estado": estado,
-
         "abierto": bool(abierto),
-
         "proxima_apertura": convertir_hora(
             proxima_apertura
         ),
-
         "proximo_cierre": convertir_hora(
             proximo_cierre
         ),
-
         "ultima_consulta": ahora.astimezone(
             ZONA_HORARIA
         ).isoformat(),
-
         "zona_horaria": "Europe/Madrid",
-
         "fuente": MERCADOS[codigo]["fuente"],
-
         "fuente_calculo": FUENTE_CALENDARIO,
-
         "tipo_dato": (
             "Horario previsto segun calendario bursatil"
         ),
-
         "limitacion": (
             "No confirma suspensiones extraordinarias, "
             "subastas ni disponibilidad de cotizaciones "

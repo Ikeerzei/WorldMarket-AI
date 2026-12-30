@@ -21,13 +21,11 @@ ACTIVOS = {
     "META": ("Meta", "Accion", "USD"),
     "AVGO": ("Broadcom", "Accion", "USD"),
     "TSLA": ("Tesla", "Accion", "USD"),
-
     "SXR8.DE": (
         "iShares Core S&P 500",
         "ETF",
         "EUR"
     ),
-
     "IUSN.DE": (
         "iShares MSCI World Small Cap",
         "ETF",
@@ -52,7 +50,6 @@ ZONA_HORARIA = ZoneInfo("Europe/Madrid")
 # CLASIFICAR VOLATILIDAD
 
 def clasificar_volatilidad(volatilidad):
-
     if volatilidad < 15:
         return "Baja"
 
@@ -67,7 +64,6 @@ def clasificar_volatilidad(volatilidad):
 
 
 def analizar_activo(simbolo, configuracion, referencia, cambios):
-
     nombre, tipo, divisa = configuracion
 
     cierres_originales = obtener_cierres(
@@ -79,7 +75,6 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
     # VALIDAR PRECIOS
 
     def precio_valido(valor):
-
         return (
             isinstance(valor, (int, float))
             and not isinstance(valor, bool)
@@ -94,7 +89,6 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
     }
 
     if not cierres_originales:
-
         raise ValueError("Sin precios validos")
 
     cierres = cierres_originales.copy()
@@ -102,7 +96,6 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
     # CONVERTIR LOS PRECIOS A EUROS
 
     if divisa == "USD":
-
         cierres = {
             fecha: precio / cambios[fecha]
             for fecha, precio in cierres.items()
@@ -112,18 +105,13 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
     # COMPARAR FECHAS EQUIVALENTES
 
     fechas = sorted(
-
         fecha
-
         for fecha in set(cierres) & set(referencia)
-
         if precio_valido(cierres[fecha])
-
         and precio_valido(referencia[fecha])
     )
 
     if len(fechas) < 61:
-
         raise ValueError("Historial insuficiente")
 
     # VALIDAR ACTUALIDAD DE LOS DATOS
@@ -135,19 +123,15 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
     ).date()
 
     if not 0 <= (hoy - fecha_final).days <= 7:
-
         raise ValueError("Cotizacion desactualizada")
 
     if (
-
         sum(f > fechas[-1] for f in referencia) > 2
-
         or sum(
             f > fechas[-1]
             for f in cierres_originales
         ) > 2
     ):
-
         raise ValueError(
             "Fechas de comparacion desactualizadas"
         )
@@ -179,7 +163,6 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
     fecha_inicio_anual = None
 
     if len(fechas) >= 253:
-
         rendimiento_anual = calcular_variacion(
             precios[-253],
             precios[-1]
@@ -190,16 +173,12 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
     # COMPARACIÓN CON EL MSCI WORLD
 
     rendimiento_referencia = calcular_variacion(
-
         referencia[fechas[-61]],
-
         referencia[fechas[-1]]
     )
 
     rendimiento_relativo = (
-
         rendimiento_trimestre
-
         - rendimiento_referencia
     )
 
@@ -210,26 +189,20 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
     )
 
     if not math.isfinite(volatilidad) or volatilidad < 0:
-
         raise ValueError("Volatilidad no valida")
 
     # DETECTAR SEÑALES FAVORABLES
 
     senal_positiva = (
-
         rendimiento_mes > 0
-
         and rendimiento_trimestre > 0
-
         and rendimiento_relativo > 0
     )
 
     # PUNTUACIÓN INTERNA PROVISIONAL
 
     puntuacion = (
-
         rendimiento_relativo
-
         / max(volatilidad, 1)
     )
 
@@ -244,7 +217,6 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
             fecha_ultimo_precio
         ).date()
     ).days <= 7:
-
         raise ValueError(
             "Fecha del ultimo precio no valida"
         )
@@ -252,68 +224,43 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
     # RESULTADO FINAL
 
     return {
-
         "nombre": nombre,
-
         "simbolo": simbolo,
-
         "tipo": tipo,
-
         "divisa": divisa,
-
         "ultimo_precio_historico": (
             cierres_originales[fecha_ultimo_precio]
         ),
-
         "fecha_ultimo_precio": fecha_ultimo_precio,
-
         "rendimiento_semana": rendimiento_semana,
-
         "rendimiento_mes": rendimiento_mes,
-
         "rendimiento_trimestre": rendimiento_trimestre,
-
         "rendimiento_anual": rendimiento_anual,
-
         "rendimiento_relativo": rendimiento_relativo,
-
         "volatilidad": volatilidad,
-
         "nivel_volatilidad": (
             clasificar_volatilidad(volatilidad)
         ),
-
         "senal_positiva": senal_positiva,
-
         "puntuacion": puntuacion,
-
         "fecha": fechas[-1],
-
         "fecha_inicio_semana": fechas[-6],
-
         "fecha_inicio_mes": fechas[-21],
-
         "fecha_inicio_trimestre": fechas[-61],
-
         "fecha_inicio_anual": fecha_inicio_anual,
-
         "divisa_rendimientos": "EUR",
-
         "limitacion_historico": (
             "Rendimientos en EUR sobre sesiones comunes. "
             "El periodo anual equivale a 252 sesiones comunes. "
             "El ultimo precio procede de la serie historica "
             "y no es una cotizacion en directo."
         ),
-
         "fuente": (
             f"https://finance.yahoo.com/quote/{simbolo}/history/"
         ),
-
         "fuente_referencia": (
             "https://finance.yahoo.com/quote/IWDA.AS/history/"
         ),
-
         "fuente_divisa": (
             "https://finance.yahoo.com/quote/EURUSD=X/"
             if divisa == "USD" else None
@@ -323,7 +270,6 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
 # BUSCAR ACTIVOS INTERESANTES
 
 def buscar_oportunidades():
-
     resultados = []
     errores = []
 
@@ -340,13 +286,11 @@ def buscar_oportunidades():
     ).date()
 
     if (hoy - fecha_referencia).days > 7:
-
         raise ValueError(
             "Referencia del mercado desactualizada"
         )
 
     try:
-
         cambios = obtener_cierres(
             "EURUSD=X",
             "USD",
@@ -354,13 +298,10 @@ def buscar_oportunidades():
         )
 
     except Exception:
-
         cambios = {}
 
     for simbolo, configuracion in ACTIVOS.items():
-
         try:
-
             resultado = analizar_activo(
                 simbolo,
                 configuracion,
@@ -371,7 +312,6 @@ def buscar_oportunidades():
             resultados.append(resultado)
 
         except Exception as error:
-
             errores.append({
                 "simbolo": simbolo,
                 "error": str(error)
@@ -379,7 +319,6 @@ def buscar_oportunidades():
     # COMPROBAR DISPONIBILIDAD DE DATOS
 
     if not resultados:
-
         raise RuntimeError(
             "No se pudo analizar ningun activo del radar"
         )
@@ -406,11 +345,9 @@ def buscar_oportunidades():
         "candidatos": candidatos,
         "resultados": resultados,
         "errores": errores,
-
         "ultima_consulta": datetime.now(
             ZONA_HORARIA
         ).isoformat(),
-
         "tipo_analisis": (
             "Seleccion cuantitativa historica, "
             "no prediccion validada"
@@ -420,7 +357,6 @@ def buscar_oportunidades():
 # EVALUAR LA SITUACIÓN FINANCIERA
 
 def evaluar_fundamentales(datos):
-
     if datos.get("tipo_activo") != "EQUITY":
         return None
 
@@ -435,18 +371,13 @@ def evaluar_fundamentales(datos):
     ]
 
     if any(
-
         not isinstance(
             metricas.get(nombre), (int, float)
         )
-
         or isinstance(metricas.get(nombre), bool)
-
         or not math.isfinite(metricas[nombre])
-
         for nombre in necesarias
     ):
-
         return None
     fecha = datos.get("ultimo_trimestre_declarado")
 
@@ -462,19 +393,15 @@ def evaluar_fundamentales(datos):
         return None
 
     criterios = {
-
         "crecimiento_ingresos": (
             metricas["crecimiento_ingresos_pct"] > 0
         ),
-
         "crecimiento_beneficios": (
             metricas["crecimiento_beneficios_pct"] > 0
         ),
-
         "margen_positivo": (
             metricas["margen_beneficio_pct"] > 0
         ),
-
         "flujo_caja_positivo": (
             metricas["flujo_caja_libre"] > 0
         )
@@ -500,7 +427,6 @@ def evaluar_fundamentales(datos):
 # COMPARAR CANDIDATOS
 
 def buscar_oportunidades_con_fundamentales():
-
     radar = buscar_oportunidades()
 
     evaluados = []
@@ -510,10 +436,8 @@ def buscar_oportunidades_con_fundamentales():
         # EVALUACIÓN FUNDAMENTAL EXCLUSIVA DE EMPRESAS
 
         if activo["tipo"] != "Accion":
-
             continue
         try:
-
             datos = obtener_fundamentales(
                 activo["simbolo"]
             )
@@ -521,7 +445,6 @@ def buscar_oportunidades_con_fundamentales():
             evaluacion = evaluar_fundamentales(datos)
 
             if evaluacion is None:
-
                 pendientes.append({
                     "simbolo": activo["simbolo"],
                     "motivo": (
@@ -539,7 +462,6 @@ def buscar_oportunidades_con_fundamentales():
             })
 
         except Exception as error:
-
             pendientes.append({
                 "simbolo": activo["simbolo"],
                 "motivo": type(error).__name__
@@ -553,7 +475,6 @@ def buscar_oportunidades_con_fundamentales():
     ]
 
     for activo in evaluados:
-
         datos = activo["fundamentales"]
 
         datos["valoracion_preliminar"] = (
@@ -578,7 +499,6 @@ def buscar_oportunidades_con_fundamentales():
     )
 
     if not candidatos and (pendientes or radar["errores"]):
-
         raise RuntimeError(
             "No se ha podido completar la evaluacion "
             "fundamental de los candidatos"

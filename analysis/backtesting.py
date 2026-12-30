@@ -1,4 +1,3 @@
-
 import math
 
 from analysis.predictions import (
@@ -16,7 +15,6 @@ MINIMO_PRUEBAS = 30
 # EVALUAR EL MODELO PREDICTIVO
 
 def ejecutar_backtest(datos):
-
     precios = datos["precios"]
     fechas = datos["fechas"]
 
@@ -32,7 +30,6 @@ def ejecutar_backtest(datos):
             for a, b in zip(fechas, fechas[1:])
         )
     ):
-
         raise ValueError(
             "Historial insuficiente o incorrecto"
         )
@@ -54,7 +51,6 @@ def ejecutar_backtest(datos):
     # EVALUAR CADA HORIZONTE TEMPORAL
 
     for nombre, sesiones in PERIODOS.items():
-
         aciertos = 0
         aciertos_base = 0
         pruebas = 0
@@ -65,25 +61,20 @@ def ejecutar_backtest(datos):
             len(precios) - sesiones,
             sesiones
         ):
-
             # UTILIZAR SOLO INFORMACIÓN
             # DISPONIBLE HASTA ESA FECHA
 
             similares = [
-
                 precios[j + sesiones] > precios[j]
-
                 for j in range(
                     i - sesiones,
                     19,
                     -sesiones
                 )
-
                 if estados[j] == estados[i]
             ]
 
             if len(similares) < MINIMO_MUESTRAS:
-
                 omitidas += 1
                 continue
 
@@ -122,23 +113,15 @@ def ejecutar_backtest(datos):
         suficientes = pruebas >= MINIMO_PRUEBAS
 
         resultados[nombre] = {
-
             "sesiones": sesiones,
-
             "pruebas": pruebas,
-
             "omitidas": omitidas,
-
             "aciertos": aciertos,
-
             "precision_pct": precision,
-
             "precision_siempre_subida_pct": (
                 precision_base
             ),
-
             "muestra_minima_alcanzada": suficientes,
-
             "supera_referencia": (
                 aciertos > aciertos_base
                 if suficientes else None
@@ -149,13 +132,9 @@ def ejecutar_backtest(datos):
 
     return {
         "inicio_pruebas": fechas[inicio],
-
         "fin_historial": fechas[-1],
-
         "resultados": resultados,
-
         "fuente": datos["fuente"],
-
         "limitacion": (
             "Prueba historica del modelo estadistico, "
             "no de la IA ni de las noticias. "

@@ -1,4 +1,3 @@
-
 import logging
 import math
 import statistics
@@ -18,14 +17,12 @@ logger = logging.getLogger(__name__)
 # CALCULAR VARIACIÓN PORCENTUAL
 
 def calcular_variacion(inicial, final):
-
     return ((final - inicial) / inicial) * 100
 
 
 # CLASIFICAR DIRECCIÓN DEL MERCADO
 
 def clasificar_tendencia(variacion):
-
     if variacion > UMBRAL_LATERAL:
         return "Alcista"
 
@@ -39,11 +36,9 @@ def clasificar_tendencia(variacion):
 # CALCULAR VOLATILIDAD HISTÓRICA
 
 def calcular_volatilidad(precios):
-
     rendimientos = []
 
     for i in range(1, len(precios)):
-
         rendimiento = (
             precios[i] / precios[i - 1]
         ) - 1
@@ -100,7 +95,6 @@ def calcular_rentabilidades_iwda(datos, *, calendario=None):
 # ANALIZAR EL MSCI WORLD
 
 def analizar_tendencias(datos=None):
-
     if datos is None:
         datos = obtener_historial_msci()
 
@@ -124,9 +118,7 @@ def analizar_tendencias(datos=None):
     resultados = {}
 
     for nombre, sesiones in periodos.items():
-
         if len(precios) > sesiones:
-
             variacion = calcular_variacion(
                 precios[-(sesiones + 1)],
                 ultimo_precio
@@ -139,7 +131,6 @@ def analizar_tendencias(datos=None):
             )
 
         else:
-
             resultados[f"variacion_{nombre}"] = None
 
             resultados[f"tendencia_{nombre}"] = (
@@ -160,13 +151,11 @@ def analizar_tendencias(datos=None):
     )
 
     if len(precios) >= 253:
-
         resultados["volatilidad_ultimo_ano"] = (
             calcular_volatilidad(precios[-253:])
         )
 
     else:
-
         resultados["volatilidad_ultimo_ano"] = None
 
     resultados["volatilidad_historica"] = (
@@ -179,7 +168,6 @@ def analizar_tendencias(datos=None):
     mayor_caida = 0
 
     for precio in precios:
-
         maximo = max(maximo, precio)
 
         caida = ((precio / maximo) - 1) * 100
@@ -219,4 +207,3 @@ def analizar_tendencias(datos=None):
             logger.warning("Calendario XAMS no disponible para contrastar el histórico de IWDA")
 
     return resultados
-

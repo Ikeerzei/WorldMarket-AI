@@ -1,4 +1,3 @@
-
 import sqlite3
 import json
 import math
@@ -19,7 +18,6 @@ RUTA_DB = CARPETA_DATOS / "worldmarket.db"
 # FECHA Y HORA ACTUAL
 
 def fecha_actual():
-
     return datetime.now(timezone.utc).isoformat()
 
 
@@ -27,7 +25,6 @@ def fecha_actual():
 
 @contextmanager
 def conectar():
-
     CARPETA_DATOS.mkdir(
         parents=True,
         exist_ok=True
@@ -39,21 +36,17 @@ def conectar():
     )
 
     try:
-
         with conexion:
             yield conexion
 
     finally:
-
         conexion.close()
 
 
 # CREAR LAS TABLAS
 
 def inicializar_bd():
-
     with conectar() as conexion:
-
         conexion.executescript("""
 
             CREATE TABLE IF NOT EXISTS noticias (
@@ -111,7 +104,6 @@ def inicializar_bd():
 # GUARDAR SOLO OBSERVACIONES DE FIDELITY CON IDENTIDAD CONFIRMADA
 
 def guardar_fidelity_nav(datos):
-
     precio = datos.get("ultimo_valor")
     try:
         fecha_referencia = date.fromisoformat(datos.get("fecha_referencia", ""))
@@ -140,7 +132,6 @@ def guardar_fidelity_nav(datos):
     inicializar_bd()
 
     with conectar() as conexion:
-
         conexion.execute(
             """
             INSERT INTO fidelity_nav (
@@ -167,11 +158,9 @@ def guardar_fidelity_nav(datos):
 
 
 def obtener_ultimo_fidelity_nav(isin="IE00BYX5NX33"):
-
     inicializar_bd()
 
     with conectar() as conexion:
-
         registro = conexion.execute(
             """
             SELECT contenido FROM fidelity_nav
@@ -191,7 +180,6 @@ def obtener_historial_fidelity_nav(
     isin="IE00BYX5NX33",
     fecha_desde=None
 ):
-
     if isin != "IE00BYX5NX33":
         raise ValueError("ISIN no permitido para el histórico de Fidelity")
 
@@ -220,7 +208,6 @@ def obtener_historial_fidelity_nav(
     """
 
     with conectar() as conexion:
-
         registros = conexion.execute(
             consulta,
             parametros
@@ -229,7 +216,6 @@ def obtener_historial_fidelity_nav(
     historial = []
 
     for registro in registros:
-
         try:
             dato = json.loads(registro[0])
 
@@ -261,13 +247,11 @@ def obtener_historial_fidelity_nav(
 # GUARDAR NOTICIAS
 
 def guardar_noticias(noticias):
-
     inicializar_bd()
 
     ahora = fecha_actual()
 
     registros = [
-
         (
             noticia["enlace"],
             noticia["titulo"],
@@ -278,13 +262,10 @@ def guardar_noticias(noticias):
             ahora,
             ahora
         )
-
         for noticia in noticias
-
     ]
 
     with conectar() as conexion:
-
         conexion.executemany("""
 
             INSERT INTO noticias VALUES (
@@ -303,13 +284,11 @@ def guardar_noticias(noticias):
 # GUARDAR PRECIOS HISTÓRICOS
 
 def guardar_historial(datos):
-
     inicializar_bd()
 
     ahora = fecha_actual()
 
     registros = [
-
         (
             datos["ticker"],
             fecha,
@@ -318,17 +297,14 @@ def guardar_historial(datos):
             datos["fuente"],
             ahora
         )
-
         for fecha, precio in zip(
             datos["fechas"],
             datos["precios"],
             strict=True
         )
-
     ]
 
     with conectar() as conexion:
-
         conexion.executemany("""
 
             INSERT INTO precios_historicos VALUES (
@@ -347,7 +323,6 @@ def guardar_historial(datos):
 # GUARDAR INFORMES Y ANÁLISIS
 
 def guardar_informe(tipo, datos):
-
     inicializar_bd()
 
     contenido = json.dumps(
@@ -357,7 +332,6 @@ def guardar_informe(tipo, datos):
     )
 
     with conectar() as conexion:
-
         cursor = conexion.execute("""
 
             INSERT INTO informes (
@@ -375,30 +349,3 @@ def guardar_informe(tipo, datos):
         ))
 
         return cursor.lastrowid
-
-
-# CONSULTAR ESTADÍSTICAS DE LA BASE DE DATOS
-
-def obtener_estadisticas():
-
-    inicializar_bd()
-
-    with conectar() as conexion:
-
-        noticias = conexion.execute(
-            "SELECT COUNT(*) FROM noticias"
-        ).fetchone()[0]
-
-        precios = conexion.execute(
-            "SELECT COUNT(*) FROM precios_historicos"
-        ).fetchone()[0]
-
-        informes = conexion.execute(
-            "SELECT COUNT(*) FROM informes"
-        ).fetchone()[0]
-
-    return {
-        "noticias": noticias,
-        "precios_historicos": precios,
-        "informes": informes
-    }

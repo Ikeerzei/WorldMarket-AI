@@ -13,7 +13,7 @@ from services import calendar_data, market_data
 from services import fidelity_nav
 from database import storage
 from ui.embed_utils import dividir_embed
-from ui.report_embed import _lineas_cotizacion, crear_embed, formato_porcentaje, formato_precio
+from ui.report_embed import crear_embed, formato_porcentaje, formato_precio
 
 
 def instante(valor):
@@ -29,14 +29,6 @@ METADATOS_ETF = {
     "exchangeName": "AMS",
     "isin": "IE00B4L5Y983",
 }
-METADATOS_FONDO = {
-    "symbol": "0P0001CLDK.F",
-    "longName": "Fidelity MSCI World Index EUR P Acc",
-    "currency": "EUR",
-    "instrumentType": "MUTUALFUND",
-    "isin": "IE00BYX5NX33",
-}
-
 
 def marco(filas):
     fechas = [fecha for fecha, _ in filas]
@@ -420,7 +412,7 @@ class PruebasFidelityCache(TestCase):
             "estado_dato": "actual",
             "fecha_referencia": "2024-06-07",
             "fecha_consulta": "2024-06-07T17:00:00+02:00",
-            "proveedor": "Yahoo Finance",
+            "proveedor": "FT Markets",
             "ultimo_valor": 123.45,
             "divisa": "EUR",
             "variacion": 1.2,
@@ -431,17 +423,17 @@ class PruebasFidelityCache(TestCase):
             "retraso_proveedor": "desconocido",
             "confirmacion_emisor": False,
         }
-        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as temporal:
+        with tempfile.TemporaryDirectory() as temporal:
             ruta = Path(temporal)
             with (
                 patch.object(storage, "CARPETA_DATOS", ruta),
                 patch.object(storage, "RUTA_DB", ruta / "prueba.db"),
-                patch.object(fidelity_nav, "obtener_fidelity_yahoo", return_value=dato),
+                patch.object(fidelity_nav, "consultar_proveedor", return_value=dato),
             ):
                 guardado = fidelity_nav.obtener_fidelity(corte=instante("2024-06-07T18:00:00Z"))
                 self.assertEqual(guardado["estado_dato"], "actual")
 
-                with patch.object(fidelity_nav, "obtener_fidelity_yahoo", side_effect=TimeoutError):
+                with patch.object(fidelity_nav, "consultar_proveedor", side_effect=TimeoutError):
                     recuperado = fidelity_nav.obtener_fidelity(corte=instante("2024-06-10T12:00:00Z"))
 
         self.assertEqual(recuperado["ultimo_valor"], 123.45)
@@ -449,10 +441,11 @@ class PruebasFidelityCache(TestCase):
         self.assertEqual(recuperado["antiguedad_dias"], 3)
         self.assertIsNone(recuperado["variacion"])
         self.assertIsNone(recuperado["valor_anterior"])
-        self.assertIn("Yahoo Finance", recuperado["proveedor"])
-        lineas = _lineas_cotizacion(recuperado, fondo=True)
-        self.assertTrue(any("NAV antiguo" in linea for linea in lineas))
-        self.assertFalse(any("%" in linea for linea in lineas))
+        self.assertEqual(recuperado["proveedor"], "FT Markets")
+        embed = crear_embed({"fidelity": recuperado})
+        self.assertIn("dato antiguo", embed.description)
+        self.assertIn("Dato guardado hace 3 dias", embed.fields[0].value)
+        self.assertNotIn("%", embed.fields[0].value)
 
     def test_nav_corregido_del_mismo_dia_actualiza_la_cache(self):
         dato = {
@@ -461,11 +454,11 @@ class PruebasFidelityCache(TestCase):
             "estado_dato": "actual",
             "fecha_referencia": "2024-06-07",
             "fecha_consulta": "2024-06-07T17:00:00+02:00",
-            "proveedor": "Yahoo Finance",
+            "proveedor": "FT Markets",
             "ultimo_valor": 123.45,
             "divisa": "EUR",
         }
-        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as temporal:
+        with tempfile.TemporaryDirectory() as temporal:
             ruta = Path(temporal)
             with patch.object(storage, "CARPETA_DATOS", ruta), patch.object(storage, "RUTA_DB", ruta / "prueba.db"):
                 storage.guardar_fidelity_nav(dato)
@@ -483,7 +476,7 @@ class PruebasFidelityCache(TestCase):
             "estado_dato": "actual",
         }
         with (
-            patch.object(fidelity_nav, "obtener_fidelity_yahoo", return_value=dato),
+            patch.object(fidelity_nav, "consultar_proveedor", return_value=dato),
             patch.object(fidelity_nav, "guardar_fidelity_nav", side_effect=OSError),
             patch.object(fidelity_nav, "obtener_ultimo_fidelity_nav") as cargar_cache,
         ):
@@ -494,19 +487,23 @@ class PruebasFidelityCache(TestCase):
     def test_nav_anomalo_no_se_presenta_sin_una_cache_validada(self):
         dato = {
             "identificador_contrastado": True,
+            "proveedor": "FT Markets",
             "alerta_anomalia": True,
             "ultimo_valor": 999.0,
-            "fuente": "https://finance.yahoo.com/quote/0P0001CLDK.F/history/",
+            "fuente": "https://markets.ft.com/data/funds/tearsheet/historical?s=IE00BYX5NX33:EUR",
         }
         with (
-            patch.object(fidelity_nav, "obtener_fidelity_yahoo", return_value=dato),
+            patch.object(fidelity_nav, "consultar_proveedor", return_value=dato),
             patch.object(fidelity_nav, "obtener_ultimo_fidelity_nav", return_value=None),
         ):
             resultado = fidelity_nav.obtener_fidelity(corte=CORTE_ABIERTO)
         self.assertEqual(resultado["estado_dato"], "anomalia_bloqueada")
         self.assertNotIn("ultimo_valor", resultado)
-        lineas = _lineas_cotizacion(resultado, fondo=True)
-        self.assertTrue(any("NAV no mostrado" in linea for linea in lineas))
+        self.assertEqual(resultado["proveedor"], "FT Markets")
+        embed = crear_embed({"fidelity": resultado})
+        self.assertIn("NAV descartado por una variacion anomala", embed.description)
+        self.assertIn("NAV EUR no disponible: el dato recibido tiene una variacion anomala", embed.fields[0].value)
+        self.assertNotIn("999", embed.fields[0].value)
 
     def test_nav_anomalo_con_cache_explica_el_bloqueo_del_dato_reciente(self):
         ultimo_validado = {
@@ -516,30 +513,31 @@ class PruebasFidelityCache(TestCase):
             "estado_dato": "actual",
             "fecha_referencia": "2024-06-07",
             "fecha_consulta": "2024-06-07T17:00:00+02:00",
-            "proveedor": "Yahoo Finance",
+            "proveedor": "FT Markets",
             "ultimo_valor": 123.45,
             "divisa": "EUR",
             "confirmacion_emisor": False,
             "retraso_proveedor": "desconocido",
-            "fuente": "https://finance.yahoo.com/quote/0P0001CLDK.F/history/",
+            "fuente": "https://markets.ft.com/data/funds/tearsheet/historical?s=IE00BYX5NX33:EUR",
         }
         anomalo = {"alerta_anomalia": True, "ultimo_valor": 999.0}
         with (
-            patch.object(fidelity_nav, "obtener_fidelity_yahoo", return_value=anomalo),
+            patch.object(fidelity_nav, "consultar_proveedor", return_value=anomalo),
             patch.object(fidelity_nav, "obtener_ultimo_fidelity_nav", return_value=ultimo_validado),
         ):
             resultado = fidelity_nav.obtener_fidelity(corte=instante("2024-06-10T12:00:00Z"))
-        lineas = _lineas_cotizacion(resultado, fondo=True)
-        self.assertTrue(any("bloqueado por variacion anomala" in linea for linea in lineas))
-        self.assertNotIn("999.0", " ".join(lineas))
+        nav = crear_embed({"fidelity": resultado}).fields[0].value
+        self.assertIn("123,4500", nav)
+        self.assertIn("descartado el ultimo dato recibido por una variacion anomala", nav)
+        self.assertNotIn("999", nav)
 
     def test_sin_proveedor_ni_cache_no_devuelve_nav(self):
-        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as temporal:
+        with tempfile.TemporaryDirectory() as temporal:
             ruta = Path(temporal)
             with (
                 patch.object(storage, "CARPETA_DATOS", ruta),
                 patch.object(storage, "RUTA_DB", ruta / "prueba.db"),
-                patch.object(fidelity_nav, "obtener_fidelity_yahoo", side_effect=TimeoutError),
+                patch.object(fidelity_nav, "consultar_proveedor", side_effect=TimeoutError),
                 self.assertRaises(ValueError),
             ):
                 fidelity_nav.obtener_fidelity(corte=CORTE_ABIERTO)
@@ -556,7 +554,7 @@ class PruebasFidelityCache(TestCase):
                 "alerta_anomalia": False,
                 "fecha_referencia": fecha,
                 "fecha_consulta": fecha_consulta,
-                "proveedor": "Yahoo Finance",
+                "proveedor": "FT Markets",
                 "ultimo_valor": precio,
                 "divisa": "EUR",
             }
@@ -570,12 +568,12 @@ class PruebasFidelityCache(TestCase):
         dato_actual = {
             **historial[-1],
             "instrumento": "Fidelity MSCI World Index Fund P EUR Acc",
-            "fuente": "https://finance.yahoo.com/quote/0P0001CLDK.F/history/",
+            "fuente": "https://markets.ft.com/data/funds/tearsheet/historical?s=IE00BYX5NX33:EUR",
             "historial_nav": historial,
             "confirmacion_emisor": False,
         }
 
-        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as temporal:
+        with tempfile.TemporaryDirectory() as temporal:
             ruta = Path(temporal)
 
             with (
@@ -583,7 +581,7 @@ class PruebasFidelityCache(TestCase):
                 patch.object(storage, "RUTA_DB", ruta / "prueba.db"),
                 patch.object(
                     fidelity_nav,
-                    "obtener_fidelity_yahoo",
+                    "consultar_proveedor",
                     return_value=dato_actual,
                 ),
             ):
@@ -614,13 +612,13 @@ class PruebasFidelityCache(TestCase):
             "alerta_anomalia": False,
             "fecha_referencia": "2026-12-11",
             "fecha_consulta": "2026-12-14T00:00:00+01:00",
-            "proveedor": "Yahoo Finance",
+            "proveedor": "FT Markets",
             "ultimo_valor": 14.03,
             "divisa": "EUR",
             "historial_nav": [],
         }
 
-        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as temporal:
+        with tempfile.TemporaryDirectory() as temporal:
             ruta = Path(temporal)
 
             with (
@@ -628,7 +626,7 @@ class PruebasFidelityCache(TestCase):
                 patch.object(storage, "RUTA_DB", ruta / "prueba.db"),
                 patch.object(
                     fidelity_nav,
-                    "obtener_fidelity_yahoo",
+                    "consultar_proveedor",
                     return_value=dato,
                 ),
             ):
@@ -647,14 +645,14 @@ class PruebasFidelityCache(TestCase):
             "estado_dato": "actual",
             "fecha_referencia": "2026-12-11",
             "fecha_consulta": "2026-12-11T17:00:00+01:00",
-            "proveedor": "Yahoo Finance",
+            "proveedor": "FT Markets",
             "ultimo_valor": 14.03,
             "divisa": "EUR",
             "variacion_semanal": -2.66,
             "variacion_mensual": 1.25,
         }
 
-        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as temporal:
+        with tempfile.TemporaryDirectory() as temporal:
             ruta = Path(temporal)
 
             with (
@@ -665,7 +663,7 @@ class PruebasFidelityCache(TestCase):
 
                 with patch.object(
                     fidelity_nav,
-                    "obtener_fidelity_yahoo",
+                    "consultar_proveedor",
                     side_effect=TimeoutError,
                 ):
                     resultado = fidelity_nav.obtener_fidelity(
@@ -709,9 +707,6 @@ class PruebasInformeMercado(TestCase):
             return {"claves_mercado": []}
 
         proveedores = {
-            "0P0001CLDK.F": ProveedorFicticio(
-                [("2024-06-07", 120.0), ("2024-06-10", 122.0)], metadata_diaria=METADATOS_FONDO
-            ),
             "IWDA.AS": ProveedorFicticio(DIARIOS_ETF, [
                 ("2024-06-10T15:15:00Z", 103.0),
                 ("2024-06-10T15:26:00Z", 130.0),
@@ -720,7 +715,7 @@ class PruebasInformeMercado(TestCase):
 
         with ExitStack() as contextos:
             directorio_temporal = Path(contextos.enter_context(
-                tempfile.TemporaryDirectory(dir=Path(__file__).parent)
+                tempfile.TemporaryDirectory()
             ))
             contextos.enter_context(patch.object(storage, "CARPETA_DATOS", directorio_temporal))
             contextos.enter_context(patch.object(storage, "RUTA_DB", directorio_temporal / "prueba.db"))
@@ -728,27 +723,27 @@ class PruebasInformeMercado(TestCase):
             reloj_informe.now.side_effect = lambda zona: reloj.astimezone(zona)
             contextos.enter_context(patch.object(market_data.yf, "Ticker", side_effect=proveedores.__getitem__))
             contextos.enter_context(patch.object(
-    self.informes,
-    "obtener_fidelity",
-    return_value={
-        "instrumento": "Fidelity MSCI World Index Fund P EUR Acc",
-        "isin_esperado": "IE00BYX5NX33",
-        "identificador_contrastado": True,
-        "estado_identidad": "confirmada",
-        "estado_dato": "actual",
-        "ultimo_valor": 122.0,
-        "divisa": "EUR",
-        "fecha_referencia": "2024-06-10",
-        "proveedor": "FT Markets",
-        "fuente": "https://markets.ft.com/data/funds/tearsheet/historical?s=IE00BYX5NX33:EUR",
-        "variacion": None,
-        "variacion_semanal": None,
-        "variacion_mensual": None,
-        "confirmacion_emisor": False,
-        "alerta_anomalia": False,
-        "tipo_dato": "NAV diario de Fidelity consultado en FT Markets",
-    }
-))
+                self.informes,
+                "obtener_fidelity",
+                return_value={
+                    "instrumento": "Fidelity MSCI World Index Fund P EUR Acc",
+                    "isin_esperado": "IE00BYX5NX33",
+                    "identificador_contrastado": True,
+                    "estado_identidad": "confirmada",
+                    "estado_dato": "actual",
+                    "ultimo_valor": 122.0,
+                    "divisa": "EUR",
+                    "fecha_referencia": "2024-06-10",
+                    "proveedor": "FT Markets",
+                    "fuente": "https://markets.ft.com/data/funds/tearsheet/historical?s=IE00BYX5NX33:EUR",
+                    "variacion": None,
+                    "variacion_semanal": None,
+                    "variacion_mensual": None,
+                    "confirmacion_emisor": False,
+                    "alerta_anomalia": False,
+                    "tipo_dato": "NAV diario de Fidelity consultado en FT Markets",
+                }
+            ))
             for nombre in ("obtener_historial_msci", "obtener_impacto_empresas", "contrastar_noticias",
                         "obtener_calendario_economico", "guardar_historial", "guardar_noticias"):
                 contextos.enter_context(patch.object(self.informes, nombre, return_value=None))
@@ -811,7 +806,7 @@ class PruebasInformeMercado(TestCase):
             "divisa": "EUR", "ultimo_valor": 120.0, "valor_anterior": 118.0,
             "variacion": 1.7, "fecha": "07/06/2024", "fecha_anterior": "06/06/2024",
             "hora_dato": None, "es_hoy": False,
-            "fuente": "https://finance.yahoo.com/quote/0P0001CLDK.F/history/",
+            "fuente": "https://markets.ft.com/data/funds/tearsheet/historical?s=IE00BYX5NX33:EUR",
         }
         informe = {"fecha_generacion": "2024-06-08T11:00:00+02:00", "fidelity": datos_previos}
         embed = crear_embed(informe)
@@ -896,7 +891,6 @@ class PruebasInformeMercado(TestCase):
         }
         analisis = next(campo.value for campo in crear_embed(informe).fields if campo.name == "ANALISIS")
         self.assertIn("Perspectiva semana:** favorable", analisis)
-        self.assertIn("Confianza", analisis) if "Confianza" in analisis else None
         self.assertIn("Perspectiva mes:** Sin prevision fiable", analisis)
         self.assertNotIn("Subira un 20 %", analisis)
         self.assertNotIn("[1]", analisis)
@@ -945,7 +939,6 @@ class PruebasInformeMercado(TestCase):
         self.assertTrue(all(len(campo.value.encode("utf-16-le")) // 2 <= 1024 for campo in embed.fields))
         self.assertEqual(len(dividir_embed(embed)), 1)
 
-
     def test_nav_variacion_semanal_y_mensual_solo_comparables_del_fondo(self):
         informe = {"fecha_generacion": "2026-12-14T12:00:00+01:00", "fidelity": {
             "ultimo_valor": 14.03, "divisa": "EUR", "isin_esperado": "IE00BYX5NX33",
@@ -960,6 +953,9 @@ class PruebasInformeMercado(TestCase):
         nav = next(valor for nombre, valor in campos.items() if nombre.startswith("VALOR ACTUAL"))
         self.assertIn("-2,66 % (04/12/2026 a 11/12/2026)", nav)
         self.assertIn("+1,25 % (13/11/2026 a 11/12/2026)", nav)
+        for proveedor in ("FT Markets", "Yahoo Finance"):
+            informe["fidelity"]["proveedor"] = proveedor
+            self.assertIn(f"[{proveedor} - Fidelity](https://example.com/fidelity)", crear_embed(informe).fields[-1].value)
         informe["fidelity"]["isin_esperado"] = "IE00B4L5Y983"
         nav = next(campo.value for campo in crear_embed(informe).fields if campo.name.startswith("VALOR ACTUAL"))
         self.assertIn("NAV EUR no disponible", nav)

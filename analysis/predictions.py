@@ -1,4 +1,3 @@
-
 import statistics
 
 
@@ -18,7 +17,6 @@ MINIMO_MUESTRAS = 30
 # IDENTIFICAR EL ESTADO DEL MERCADO
 
 def estado_mercado(precios, indice):
-
     variacion = (
         precios[indice] / precios[indice - 20] - 1
     ) * 100
@@ -35,7 +33,6 @@ def estado_mercado(precios, indice):
 # ANALIZAR RESULTADOS HISTÓRICOS
 
 def resumir_muestras(muestras):
-
     cantidad = len(muestras)
 
     resultado = {
@@ -48,7 +45,6 @@ def resumir_muestras(muestras):
     }
 
     if cantidad:
-
         resultado["mediana_pct"] = round(
             statistics.median(muestras),
             4
@@ -68,12 +64,10 @@ def resumir_muestras(muestras):
 # GENERAR ESTADÍSTICAS PREDICTIVAS
 
 def generar_estadisticas(datos):
-
     precios = datos["precios"]
     fechas = datos["fechas"]
 
     if len(precios) < 21 or len(precios) != len(fechas):
-
         raise ValueError(
             "Historial insuficiente o incoherente"
         )
@@ -88,7 +82,6 @@ def generar_estadisticas(datos):
     resultados = {}
 
     for nombre, sesiones in PERIODOS.items():
-
         todas = []
         similares = []
 
@@ -99,7 +92,6 @@ def generar_estadisticas(datos):
             19,
             -sesiones
         ):
-
             rendimiento = (
                 precios[i + sesiones] / precios[i] - 1
             ) * 100
@@ -107,17 +99,13 @@ def generar_estadisticas(datos):
             todas.append(rendimiento)
 
             if estado_mercado(precios, i) == estado_actual:
-
                 similares.append(rendimiento)
 
         resultados[nombre] = {
-
             "sesiones": sesiones,
-
             "historico_general": (
                 resumir_muestras(todas)
             ),
-
             "situaciones_similares": (
                 resumir_muestras(similares)
             )
@@ -125,15 +113,10 @@ def generar_estadisticas(datos):
 
     return {
         "estado_actual_20_sesiones": estado_actual,
-
         "fecha_referencia": fechas[-1],
-
         "fecha_inicio": fechas[0],
-
         "resultados": resultados,
-
         "fuente": datos["fuente"],
-
         "limitacion": (
             "Frecuencias historicas del ETF, "
             "no probabilidades predictivas validadas. "

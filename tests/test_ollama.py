@@ -31,6 +31,11 @@ def _respuesta_modelo(resultado, **datos):
     return _respuesta_http({"message": {"content": json.dumps(resultado)}, **datos})
 
 
+def _sin_activo(resultado):
+    """El informe de mercado no pide al modelo la valoración del radar."""
+    return {clave: valor for clave, valor in resultado.items() if clave != "entrada_activo"}
+
+
 def _entrada(referencias):
     return {
         "valoracion": "Entrada favorable",
@@ -96,7 +101,8 @@ class PruebasOllama(TestCase):
         })
 
     def _analizar(self, **opciones):
-        with patch.object(requests.Session, "post", autospec=True, return_value=_respuesta_modelo(self.resultado)) as post:
+        generado = self.resultado if opciones.get("incluir_oportunidades") else _sin_activo(self.resultado)
+        with patch.object(requests.Session, "post", autospec=True, return_value=_respuesta_modelo(generado)) as post:
             resultado = ollama_client.analizar_con_ia(self.evidencias, **opciones)
         self.assertFalse(post.call_args.args[0].trust_env)
         self.assertFalse(post.call_args.kwargs["allow_redirects"])
@@ -118,6 +124,9 @@ class PruebasOllama(TestCase):
         for respuesta, esperado in (
             (_respuesta_http({"error": "model 'qwen3:8b' not found"}, 404), ollama_client.OllamaModeloNoDisponible),
             (_respuesta_http({"error": "ruta ausente"}, 404), ollama_client.OllamaComunicacion),
+            (_respuesta_http({"error": "request (30025 tokens) exceeds the available context size (8192 tokens)"}, 400),
+             ollama_client.OllamaContextoExcedido),
+            (_respuesta_http({"error": "invalid format"}, 400), ollama_client.OllamaComunicacion),
             (contenido_invalido, ollama_client.OllamaRespuestaInvalida),
             (_respuesta_modelo({}, done=True), ollama_client.OllamaRespuestaInvalida),
             (_respuesta_modelo(self.resultado, done_reason="length"), ollama_client.OllamaRespuestaIncompleta),
@@ -134,7 +143,68 @@ class PruebasOllama(TestCase):
         self.assertEqual(len(resultado["claves_mercado"]), 1)
         self.assertEqual(resultado["entrada_activo"]["valoracion"], "Evidencia insuficiente")
         self.assertEqual(parametros["options"]["num_ctx"], 8192)
-        self.assertEqual(parametros["options"]["num_predict"], 3072)
+        self.assertEqual(parametros["options"]["num_predict"], 2048)
+        self.assertNotIn("entrada_activo", parametros["format"]["properties"])
+
+    def test_exige_error_en_lugar_de_recorte_silencioso(self):
+        for opciones in ({}, {"incluir_oportunidades": True}):
+            with self.subTest(opciones=opciones):
+                _, parametros = self._analizar(**opciones)
+                self.assertIs(parametros["truncate"], False)
+                self.assertIs(parametros["shift"], False)
+
+    def _evidencias_voluminosas(self):
+        observacion = {"fecha_referencia": "2026-12-08", "ultimo_valor": 14.304, "fuente": "https://example.com/nav"}
+        fondo = next(e for e in self.evidencias if e["id"] == "FONDO")
+        fondo["datos"]["historial_nav"] = [observacion] * 60
+        self.evidencias.extend(
+            {
+                "id": f"NOTICIA_{i}", "titulo": f"Titular {i} sobre tipos", "resumen": "inflación y empleo " * 80,
+                "fuente": "CNBC World", "categoria_fuente": "Medio financiero", "uso_evidencia": "Actualidad financiera",
+                "enlace": f"https://example.com/{i}", "fecha": "2026-12-09T10:00:00+00:00",
+                "mecanismo_economico_posible": "Los tipos pueden influir en la financiación. " * 6,
+            }
+            for i in range(3, 25)
+        )
+
+    def test_las_evidencias_voluminosas_se_reducen_hasta_caber(self):
+        self._evidencias_voluminosas()
+        self.evidencias.append({
+            **self.evidencias[-1], "id": "ACTIVO_NOTICIA_1", "enlace": "https://example.com/activo", "resumen": "banca " * 200,
+        })
+        for radar in (False, True):
+            with self.subTest(radar=radar):
+                with self.assertLogs(ollama_client.logger, "WARNING") as registro:
+                    _, parametros = self._analizar(incluir_oportunidades=radar)
+                sistema, usuario = (mensaje["content"] for mensaje in parametros["messages"])
+                limite = parametros["options"]["num_ctx"] - parametros["options"]["num_predict"]
+                self.assertLessEqual(
+                    ollama_client.estimar_tokens(sistema) + ollama_client.estimar_tokens(usuario), limite
+                )
+                self.assertNotIn("historial_nav", usuario)
+                self.assertNotIn("https://", usuario)
+                self.assertIn("NOTICIA_24", registro.output[0])
+
+                enviadas = json.loads(usuario.split("evidencias financieras:\n\n", 1)[1])
+                enviados = {e["id"] for e in enviadas}
+                self.assertLessEqual({"FONDO", "HISTORICO", "NOTICIA_1", "NOTICIA_2", "ACTIVO_NOTICIA_1"}, enviados)
+                self.assertNotIn("NOTICIA_24", enviados)
+                self.assertLess(max(len(e.get("resumen", "")) for e in enviadas), 500)
+                esquema = parametros["format"]["properties"]
+                claves = esquema["claves_mercado"]["items"]["properties"]["fuentes"]["items"]["enum"]
+                self.assertEqual(set(esquema["fuentes"]["items"]["enum"]), enviados)
+                self.assertLessEqual(set(claves), enviados)
+
+    def test_no_consulta_al_modelo_si_lo_imprescindible_no_cabe(self):
+        self.evidencias.append({"id": "RADAR", "datos": {"texto": "dato 123 " * 5000}})
+        for radar in (False, True):
+            with (
+                self.subTest(radar=radar),
+                patch.object(requests.Session, "post") as post,
+                self.assertRaises(ollama_client.OllamaContextoExcedido),
+            ):
+                ollama_client.analizar_con_ia(self.evidencias, incluir_oportunidades=radar)
+            post.assert_not_called()
 
     def test_lista_de_fuentes_esta_acotada_en_el_esquema(self):
         _, parametros = self._analizar()
@@ -221,8 +291,11 @@ class PruebasOllama(TestCase):
     def test_radar_conserva_su_contrato_y_su_valoracion(self):
         sin_destacado, parametros = self._analizar(incluir_oportunidades=True)
         self.assertEqual(sin_destacado["entrada_fondo"]["valoracion"], "Evidencia insuficiente")
-        self.assertNotIn("PRESENTACION DEL MERCADO", parametros["messages"][0]["content"])
+        instrucciones = parametros["messages"][0]["content"]
+        self.assertNotIn("PRESENTACION DEL MERCADO", instrucciones)
+        self.assertIn("RADAR DE INVERSION", instrucciones)
         self.assertEqual(parametros["options"]["num_ctx"], 12288)
+        self.assertEqual(parametros["options"]["num_predict"], 3072)
 
     def test_evidencias_de_afirmaciones_llegan_al_payload_real_de_ollama(self):
         fecha = "2026-12-13T10:00:00+00:00"
@@ -256,6 +329,13 @@ class PruebasOllama(TestCase):
         contrastadas = [evaluar_evidencia(n, escenario) for escenario in escenarios for n in escenario]
         raw = preparar_evidencias(None, None, None, None, {"noticias_prioritarias": contrastadas}, corte=datetime.fromisoformat(fecha))
         evidencias = compactar_evidencias_ia(raw)
+        for evidencia in evidencias:
+            self.assertEqual(evidencia["atribucion"], evidencia["fuente"])
+            self.assertEqual(evidencia["afirmacion_original"], evidencia["titulo"])
+            self.assertTrue(all(
+                relacionada["confirmacion_independiente"] is False
+                for relacionada in evidencia["publicaciones_relacionadas"]
+            ))
         resultado_modelo = deepcopy(self.resultado)
         id_noticia_valido = next(e["id"] for e in evidencias if e["id"].startswith("NOTICIA_"))
         for campo in ("proxima_sesion", "entrada_fondo", "entrada_activo", "proxima_semana", "proximo_mes", "largo_plazo"):
@@ -263,7 +343,8 @@ class PruebasOllama(TestCase):
                 resultado_modelo[campo]["fuentes"] = [id_noticia_valido]
         resultado_modelo["claves_mercado"][0]["fuentes"] = [id_noticia_valido]
         resultado_modelo["fuentes"] = [id_noticia_valido]
-        with patch.object(requests.Session, "post", autospec=True, return_value=_respuesta_modelo(resultado_modelo)) as post:
+        respuesta = _respuesta_modelo(_sin_activo(resultado_modelo))
+        with patch.object(requests.Session, "post", autospec=True, return_value=respuesta) as post:
             ollama_client.analizar_con_ia(evidencias)
         peticion = post.call_args.kwargs["json"]
         texto_usuario = peticion["messages"][1]["content"]
@@ -273,18 +354,17 @@ class PruebasOllama(TestCase):
         denial = por_titulo["Federal Reserve denies rumor of emergency rate cut"]
         contradiction = por_titulo["Federal Reserve confirms emergency rate cut"]
         partial = next(item for item in payload if item["titulo"] == "Federal Reserve signals possible policy rate change" and item["fuente"] == "CNBC World")
-        topic_only = next(item for item in payload if item["enlace"].endswith("topic-only-main.example.org/news"))
+        topic_only = por_titulo["Federal Reserve signals possible policy rate change after meeting"]
         self.assertEqual(rumor["estado_afirmacion"], "sin_verificar")
-        self.assertEqual(rumor["afirmacion_original"], rumor["titulo"])
         self.assertEqual(denial["estado_afirmacion"], "negacion_comunicada")
         self.assertTrue(denial["negacion_comunicada"])
-        self.assertEqual(denial["atribucion"], "CNBC World")
+        self.assertEqual(denial["fuente"], "CNBC World")
         self.assertIn("Financial Times", [rel["fuente"] for rel in denial["publicaciones_relacionadas"]])
-        self.assertTrue(all(not rel["confirmacion_independiente"] for rel in denial["publicaciones_relacionadas"]))
+        self.assertIn("Ninguna acredita una confirmacion independiente", peticion["messages"][0]["content"])
         self.assertEqual(contradiction["estado_afirmacion"], "disputado_o_contradictorio")
         self.assertIn("has not approved", contradiction["resumen"])
         self.assertEqual(partial["estado_afirmacion"], "corroboracion_parcial_atribuida")
-        self.assertEqual(partial["atribucion"], "CNBC World")
+        self.assertEqual(partial["fuente"], "CNBC World")
         self.assertTrue(any("Financial Times" == rel["fuente"] for rel in partial["publicaciones_relacionadas"]))
         self.assertEqual(topic_only["estado_afirmacion"], "sin_verificar")
         self.assertIn("Financial Times", [rel["fuente"] for rel in topic_only["publicaciones_relacionadas"]])

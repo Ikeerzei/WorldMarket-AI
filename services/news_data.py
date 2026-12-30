@@ -1,4 +1,3 @@
-
 import calendar
 import asyncio
 import html
@@ -9,7 +8,6 @@ import socket
 from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
-from time import monotonic
 from urllib.parse import urljoin, urlsplit
 
 import feedparser
@@ -253,100 +251,81 @@ FUENTES = {
 # FUENTES MACROECONÓMICAS ADICIONALES
 
 FUENTES.update({
-
     "BLS - Inflacion USA": {
         "url": "https://www.bls.gov/feed/cpi.rss",
         "tipo": "Institucional"
     },
-
     "BLS - Empleo USA": {
         "url": "https://www.bls.gov/feed/empsit.rss",
         "tipo": "Institucional"
     }
-
 })
 
 # FUENTES INTERNACIONALES ADICIONALES
 
 FUENTES.update({
-
     "Bank of England": {
         "url": "https://www.bankofengland.co.uk/rss/news",
         "tipo": "Institucional"
     },
-
     "Bank of Japan": {
         "url": "https://www.boj.or.jp/en/rss/whatsnew.xml",
         "tipo": "Institucional"
     },
-
     "BLS": {
         "url": "https://www.bls.gov/feed/bls_latest.rss",
         "tipo": "Institucional"
     },
-
     "The Guardian Business": {
         "url": "https://www.theguardian.com/business/rss",
         "tipo": "Medio financiero"
     },
-
     "Investing Stock Markets": {
         "url": "https://www.investing.com/rss/news_25.rss",
         "tipo": "Medio financiero"
     },
-
     "Investing Economic Indicators": {
         "url": "https://www.investing.com/rss/news_95.rss",
         "tipo": "Medio financiero"
     },
-
     "Aswath Damodaran": {
         "url": "https://aswathdamodaran.blogspot.com/feeds/posts/default",
         "tipo": "Analisis independiente"
     }
-
 })
 
 
 # NUEVAS FUENTES DE INVESTIGACIÓN GLOBAL
 
 FUENTES.update({
-
     "Bank of Canada": {
         "url": "https://www.bankofcanada.ca/content_type/press-releases/feed/",
         "tipo": "Institucional"
     },
-
     "Reserve Bank of Australia": {
         "url": "https://www.rba.gov.au/rss/rss-cb-media-releases.xml",
         "tipo": "Institucional"
     },
-
     "BIS": {
         "url": "https://www.bis.org/doclist/all_pressrels.rss",
         "tipo": "Institucional"
     },
-
     "A Wealth of Common Sense": {
         "url": "https://awealthofcommonsense.com/feed/",
         "tipo": "Analisis independiente"
     }
-
 })
 # FUENTES ESPAÑOLAS DE ANÁLISIS PROFESIONAL
 
 FUENTES.update({
-
     "Icaria Capital": {
         "url": "https://icariacap.substack.com/feed",
         "tipo": "Analisis independiente"
     },
-
     "Attitude Small Caps": {
         "url": "https://attitudesmallcaps.substack.com/feed",
         "tipo": "Analisis independiente"
     }
-
 })
 # LIMPIAR TEXTOS
 
@@ -466,7 +445,6 @@ async def obtener_noticias_async(dias=7, corte=None):
     resultados = [estado_por_fuente.get(nombre, {"fuente": nombre, "estado": "Omitida", "error": "Deadline global agotado", "noticias": []}) for nombre in FUENTES]
 
     for resultado in resultados:
-
         estado_fuentes.append({
             "fuente": resultado["fuente"],
             "estado": resultado["estado"],
@@ -494,7 +472,6 @@ async def obtener_noticias_async(dias=7, corte=None):
                 "Analisis independiente",
                 "Analisis institucional"
             }:
-
                 dias_permitidos = max(dias, 30)
 
             limite_publicacion = corte_utc - timedelta(

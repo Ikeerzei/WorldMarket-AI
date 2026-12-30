@@ -1,4 +1,3 @@
-
 import math
 import statistics
 
@@ -6,7 +5,6 @@ import statistics
 # VALIDAR RATIOS FINANCIEROS
 
 def positivo(valor):
-
     return (
         isinstance(valor, (int, float))
         and math.isfinite(valor)
@@ -17,7 +15,6 @@ def positivo(valor):
 # ANALIZAR VALORACIÓN EMPRESARIAL
 
 def analizar_valoracion(datos, comparables):
-
     metricas = datos.get("metricas", {})
 
     per_actual = metricas.get("per_actual")
@@ -38,7 +35,6 @@ def analizar_valoracion(datos, comparables):
     rentabilidad_beneficio = None
 
     if positivo(per_actual):
-
         rentabilidad_beneficio = 100 / per_actual
 
     # CRECIMIENTO IMPLÍCITO DEL BENEFICIO
@@ -46,7 +42,6 @@ def analizar_valoracion(datos, comparables):
     crecimiento_esperado = None
 
     if positivo(beneficio) and positivo(beneficio_futuro):
-
         crecimiento_esperado = (
             (beneficio_futuro / beneficio) - 1
         ) * 100
@@ -56,7 +51,6 @@ def analizar_valoracion(datos, comparables):
     deuda_neta = None
 
     if deuda is not None and efectivo is not None:
-
         deuda_neta = deuda - efectivo
 
     # COMPARAR EMPRESAS DE LA MISMA INDUSTRIA
@@ -66,7 +60,6 @@ def analizar_valoracion(datos, comparables):
     empresas_comparables = []
 
     for otra in comparables:
-
         if otra["simbolo"] == datos["simbolo"]:
             continue
 
@@ -84,7 +77,6 @@ def analizar_valoracion(datos, comparables):
         )
 
         if positivo(per):
-
             empresas_comparables.append({
                 "simbolo": otra["simbolo"],
                 "per": per,
@@ -97,14 +89,12 @@ def analizar_valoracion(datos, comparables):
     # EXIGIR AL MENOS TRES EMPRESAS COMPARABLES
 
     if len(empresas_comparables) >= 3:
-
         per_comparables = statistics.median(
             empresa["per"]
             for empresa in empresas_comparables
         )
 
         if positivo(per_actual):
-
             diferencia_valoracion = (
                 (per_actual / per_comparables) - 1
             ) * 100
@@ -114,34 +104,24 @@ def analizar_valoracion(datos, comparables):
     return {
         "per_actual": per_actual,
         "per_futuro_estimado": per_futuro,
-
         "rentabilidad_beneficio_pct": (
             rentabilidad_beneficio
         ),
-
         "crecimiento_beneficio_implicito_pct": (
             crecimiento_esperado
         ),
-
         "deuda_neta": deuda_neta,
         "flujo_caja_libre": flujo_caja,
-
         "divisa_financiera": datos.get(
             "divisa_financiera"
         ),
-
         "per_mediano_comparables": per_comparables,
-
         "diferencia_per_pct": diferencia_valoracion,
-
         "total_comparables": len(
             empresas_comparables
         ),
-
         "empresas_comparables": empresas_comparables,
-
         "fuente": datos["fuente_valoracion"],
-
         "limitacion": (
             "Valoracion relativa preliminar. "
             "Las estimaciones pueden cambiar. "

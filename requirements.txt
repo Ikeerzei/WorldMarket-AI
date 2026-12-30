@@ -1,13 +1,15 @@
-discord.py
-python-dotenv
-yfinance
-tzdata
-feedparser
-requests
-jsonschema
-exchange-calendars>=4.13,<5
-icalendar>=6,<8
-beautifulsoup4>=4.12,<5
-aiohttp
-pandas
-urllib3
+# Dependencias directas, con las versiones probadas el 30/12/2026 en Python 3.13.
+# Las indirectas (numpy, curl_cffi...) las resuelve pip. Actualiza a propósito y pasa las pruebas.
+aiohttp==3.14.5
+beautifulsoup4==4.15.0
+discord.py==2.7.1
+exchange-calendars==4.13.4
+feedparser==6.0.14
+icalendar==7.3.3
+jsonschema==4.26.0
+pandas==3.1.2
+python-dotenv==1.2.5
+requests==2.34.2
+tzdata==2026.6
+urllib3==2.8.1
+yfinance==1.9.0

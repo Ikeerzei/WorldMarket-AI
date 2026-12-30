@@ -137,4 +137,3 @@ class PruebasMovimientoObservado(TestCase):
         resultado = medir_movimiento_observado(evento, historial(), CIERRES)
         self.assertEqual(resultado["estado"], "abstencion")
         self.assertIn("posterior", resultado["motivo_abstencion"])
-

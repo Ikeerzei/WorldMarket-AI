@@ -1,32 +1,29 @@
-# Hoja de ruta de WorldMarket AI
+# Hoja de ruta
 
-## Punto de partida
+## Plan de cierre de V0.5
 
-La validacion de Fidelity incorporo rechazo sin ISIN, limite de antiguedad, alertas de variaciones extremas y recuperacion desde SQLite. Sigue pendiente una fuente diaria recurrente, automatizable y autorizada que confirme el NAV publicado por Fidelity; no se considera resuelta la dependencia de Yahoo.
+Cada paso termina validado y con su propio commit en `v0.5-dev`. V0.5 se publica en `main` al completar el paso 8. La situación detallada de cada área está en [estado.md](estado.md).
 
-`!act` e `!intact` están implementados. Iker comunicó la prueba real de los comandos y la CI satisfactoria de la fase 6.1 en `v0.5-dev`. La presentación se ha ajustado al orden vertical aprobado y deja las previsiones en términos cualitativos, ya que el backtest no calibra probabilidades. Siguen pendientes la validación visual en Discord, las fuentes alternativas con identidad verificada, el contraste con proveedores y la evaluación predictiva fuera de muestra. [Contexto y limitaciones](contexto_proyecto.md) · [Integración continua](../README.md#integración-continua-con-github-actions)
-
-## Estado local y validación (13/12/2026)
-
-Suite final: 104 pruebas pasaron; `check_project.py`: 40 comprobaciones; `pip check` y `git diff --check` pasaron (CRLF considerado). Qwen3 8B respondio mediante `analizar_con_ia` en ~21 s con evidencia sintetica tras limitar referencias y ajustar contexto solo para `!act`; `!intact` conserva 12288. Se corrigio el falso dia XAMS del 31/12/2015; Yahoo no aporta ISIN y el motor de produccion se abstiene por identidad parcial; con identidad completa tambien se observaron dos sesiones abiertas ausentes. Fidelity no tiene una fuente recurrente autorizada de NAV identificada. RSS es parcial. Discord espera autenticacion y prueba visual manual.
-
-| Prioridad | Estado | Objetivo | Criterios de aceptación |
+| Paso | Estado | Objetivo | Se considera terminado cuando |
 | --- | --- | --- | --- |
-| 1 · `!ayuda` y `!help` | Implementados y probados localmente, incluido despacho del alias. La prueba visual y la conexión real de esta versión siguen pendientes. | Mostrar los comandos disponibles y su utilidad. | Ambos nombres activan la misma ayuda dinámica del propietario en el canal de origen, incluso durante un análisis. Mantener regresiones de destino, autorización, despacho y fallos de envío. |
-| 2 - `!act` | Implementado, con cliente Qwen real probado en evidencia sintetica y fallback seguro. Suite completa pasa; validacion Discord/visual pendiente. | Presentar datos de Fidelity e IWDA con identidad, procedencia y corte coherentes, noticias atribuidas y conclusiones limitadas por evidencia. | Se puede pasar a preparacion/validacion guiada de lanzamiento. Antes de declarar lanzamiento: probar Discord en servidor privado, revisar el embed, confirmar configuracion y disponibilidad de proveedores. La abstencion actual por identidad parcial de IWDA es correcta; con identidad completa tambien faltan dos sesiones reales; NAV diario autorizado Fidelity sigue pendiente y RSS se declara parcial. |
-| 3 · `!intact` | Implementado y probado localmente; evaluación operativa reciente en Discord pendiente. | Revisar selección, fundamentales, valoración, volatilidad, riesgo, sector y noticias del activo. | Casos reproducibles justifican selección, fuentes/fechas y datos ausentes. Comprobar ausencia de candidato, estabilidad del primer radar diario en `Europe/Madrid`, cambio de día y rechazo de informes inválidos con almacenamiento temporal. |
-| 4 · Optimización general | Cambios RSS, evidencia Qwen y despacho case-insensitive implementados y cubiertos localmente; auditoría de código cerrada. Evaluación real de IA, proveedores, latencia y presentación pendiente. | Mejorar fuentes, calidad de Qwen3, presentación y tiempos, y cerrar la validación de estabilidad. | Medir con entradas equivalentes y referencia definida; verificar datos con fuentes autorizadas; completar pruebas reales pertinentes en entorno aprobado; preservar citas, abstenciones, límites de Discord y rendimiento. No ampliar comandos sin autorización. |
-| 5 · `!analizar` | Futuro. | Analizar una empresa u otro activo a partir de un ticker o identificador válido. | Resuelve instrumento, mercado y divisa, distingue identificadores ambiguos y explica entradas desconocidas. El informe cita fuentes y fechas para precios, históricos, fundamentales y riesgos cuando estén disponibles. |
-| 6 · `!comparar` | Futuro. | Comparar activos con métricas y periodos equivalentes. | La comparación identifica los activos y normaliza moneda, periodo y unidades cuando procede. Los casos con historiales insuficientes o métricas incompatibles explican la limitación y mantienen visibles las fuentes. |
+| 1. Contexto de la IA | Hecho (30/12/2026) | Que Qwen reciba completas las reglas y las evidencias importantes | `!act` e `!intact` reales sin recorte en Ollama |
+| 2. Base limpia | Hecho (30/12/2026) | Sin restos de Codex, código muerto ni documentos contradictorios | Un solo comando de pruebas y un documento por función |
+| 3. Conclusiones de la IA | **Siguiente** | Análisis útil, coherente y respaldado por la fuente que cita | Con un conjunto fijo de casos reales no hay afirmaciones sin respaldo ni contradicciones, y el análisis no queda vacío si hay evidencia |
+| 4. Fuente del NAV | Necesita una decisión de Iker | Revisar las condiciones de FT Markets y proteger la descarga como los RSS | Decisión documentada y límites de red aplicados |
+| 5. Datos de mercado y radar | Pendiente | Rentabilidad anual de las acciones en USD, sesiones ausentes de IWDA y noticias visibles aunque falle la IA | Casos corregidos, con pruebas y ejecución real |
+| 6. Predicciones | Pendiente | Comparar con «siempre sube» y replantear el horizonte mensual | Criterio decidido por Iker y evaluación fuera de muestra reproducible |
+| 7. Rediseño de Discord | Pendiente | Presentación nueva de `!act` e `!intact`, pensada para móvil, con variación diaria, IWDA y próximos acontecimientos | Diseño aprobado por Iker y comprobado en Discord |
+| 8. Pruebas finales y publicación | Pendiente | Discord, proveedores, integración continua, seguridad y rendimiento | Todo validado y fusión en `main` autorizada por Iker |
 
-### Comprobaciones de la prioridad 4
+## Después de V0.5
 
-1. **Fuentes.** Contrastar muestras con el emisor, la bolsa o el organismo correspondiente. Verificar que un dato retrasado, un retraso desconocido, un cierre y una fuente fallida se comunican correctamente. Reproducir fallos parciales de composición y calendarios con datos de prueba.
-2. **IA, presentación y rendimiento.** Fijar antes de medir la referencia, la métrica que se quiere mejorar y los resultados esperados para casos de evidencia suficiente e insuficiente. Comparar latencia, tokens y calidad con las mismas entradas y condiciones. Aceptar un ajuste de inferencia si mejora la métrica elegida y conserva las referencias válidas, las conclusiones justificadas y las abstenciones esperadas. Comprobar que los mensajes muestran primero el dato principal, identifican fuentes y avisos y respetan los límites de Discord.
-3. **Estabilidad.** Ejecutar `python check_project.py` con el aislamiento previsto en `AGENTS.md`. Añadir cobertura específica de despacho, permisos, concurrencia y fallos según los hallazgos. Registrar qué pruebas automatizadas y comprobaciones de integración se ejecutaron y su resultado. Las pruebas del bot que requieran Discord u Ollama deben realizarse en un entorno autorizado.
+Ideas sin compromiso; cada una necesita la aprobación de Iker antes de empezar.
 
-Las prioridades 5 y 6 quedan detrás de las mejoras y de su validación, salvo decisión expresa de Iker. Actualiza el estado de cada prioridad al completar sus criterios o cuando Iker cambie el orden.
-
-## Investigación futura · `!cartera`
-
-Pendiente de aprobación de Iker. Evaluar el registro manual, la importación de extractos y la actualización de cotizaciones para seguimiento de inversiones. La investigación de Trade Republic se limita a mecanismos compatibles con sus condiciones y debidamente autorizados. Para decidir si se desarrolla, documentar fuentes autorizadas, datos mínimos, límites y riesgos de privacidad. El proyecto excluye la ejecución de órdenes, el almacenamiento de credenciales bancarias y la automatización no autorizada de inicios de sesión privados.
+- `!analizar`: informe de una empresa o activo a partir de su identificador.
+- `!comparar`: comparación de activos con la misma moneda y periodo.
+- `!cartera`: seguimiento del capital invertido. Exige decidir antes qué datos se guardan y cómo se protegen. Sin órdenes ni credenciales bancarias.
+- Radar con más clases de activos.
+- Informes semanales y mensuales, e históricos comparados.
+- Relación entre acontecimientos, sectores y mercados.
+- Modelos predictivos más avanzados, siempre evaluados fuera de muestra.
+- Alertas personalizadas, Telegram y panel web.

@@ -1,0 +1,80 @@
+# Decisiones de WorldMarketAI y sus motivos
+
+Qué se decidió, por qué y qué se descartó. Las normas de trabajo están en [AGENTS.md](../AGENTS.md) y el estado actual en [estado.md](estado.md).
+
+## Producto
+
+- **Proyecto personal de Iker**, privado e informativo. No ejecuta operaciones ni guarda credenciales bancarias.
+- **IA local.** Qwen3 8B con Ollama evita costes por uso y mantiene los datos en casa. A cambio, el modelo es pequeño: Python calcula, valida y decide qué se muestra.
+- **Primero fiabilidad, después aspecto.** Si falta un dato, se dice. Fidelity es el activo central y no se sustituye por otro más fácil de consultar.
+
+## Instrumentos
+
+| Instrumento | Identificación | Uso |
+| --- | --- | --- |
+| Fidelity MSCI World Index Fund P EUR Acc | ISIN `IE00BYX5NX33`, acumulación, EUR | Fondo que se sigue. Tiene un valor liquidativo (NAV) por día, no una cotización continua |
+| iShares Core MSCI World UCITS ETF | `IWDA.AS`, ISIN `IE00B4L5Y983`, Euronext Ámsterdam, EUR | Referencia de mercado, histórico y composición |
+| Índice MSCI World | — | Referencia común de ambos. No se consulta: MSCI limita su uso y redistribución |
+
+La [ficha de Fidelity](https://www.fidelityinternational.com/FILPS/Documents/en/current/pro.en.xx.IE00BYX5NX33.pdf) y la [de iShares](https://www.ishares.com/uk/individual/en/products/251882/ISHARES-MSCI-WORLD-UCITS-ETF) confirman ambas identidades.
+
+## NAV de Fidelity
+
+El bot lee la página pública de [FT Markets](https://markets.ft.com/data/funds/tearsheet/historical?s=IE00BYX5NX33:EUR) y exige que aparezcan el ISIN y el nombre exacto de la clase. Sustituyó a Yahoo, que no aporta el ISIN del fondo.
+
+**Pendiente de Iker:** revisar si las condiciones de FT permiten esta consulta automática. El feed de noticias de FT ya se retiró por ese motivo.
+
+Reglas actuales:
+
+- Se rechaza un NAV con más de siete días naturales, margen que cubre fines de semana y festivos.
+- Un cambio diario del 20 % o más se bloquea y no se guarda. Es una alerta, no una prueba de error.
+- Si el proveedor falla, se muestra el último NAV guardado como antiguo y sin variaciones.
+
+| Alternativa | Por qué no se usa |
+| --- | --- |
+| Fidelity | Solo se encontró la ficha mensual, sin API pública de NAV diario |
+| Yahoo Finance (`0P0001CLDK.F`) | No permite comprobar el ISIN |
+| [Twelve Data](https://twelvedata.com/pricing) | El NAV exige un plan de pago (desde 99 USD al mes) y licencia para mostrarlo |
+| Borsa Italiana, Teleborsa, Banco Best, UNIQA/FactSet | Sin API ni permiso de uso automático verificados. Sirven para contrastar a mano |
+
+## IWDA y calendario
+
+- Los precios vienen de Yahoo mediante `yfinance`. El histórico se pide ajustado y excluye el día en curso.
+- Las sesiones se comprueban con `exchange_calendars` (XAMS). Una rentabilidad solo se calcula si no falta ninguna sesión de su periodo.
+- El 31/12/2015 fue festivo según [Euronext](https://www.euronext.com/en/trading/trading-hours-holidays), aunque la librería lo marca como sesión; está corregido en `calendar_data.py`.
+
+## Noticias
+
+- **Selección por reglas**, no por la IA: tema, relevancia, fecha, tipo de fuente y duplicados.
+- **Agrupación prudente:** misma categoría, títulos parecidos y menos de 48 horas. Solo compara el lote consultado y no demuestra que las fuentes sean independientes.
+- **Reacción del mercado:** se describe como coincidencia temporal, nunca como causa.
+- Los límites de red (HTTPS, 1 MB, 100 entradas, tiempo, redirecciones y direcciones públicas) protegen al equipo y no se relajan para recuperar una fuente.
+
+| Fuentes | Consideración |
+| --- | --- |
+| Reserva Federal, BCE, BLS, Bancos de Inglaterra, Japón y Canadá, RBA, BIS | Primarias dentro de su ámbito. Acreditan que se publicó algo, no todo lo que afirma |
+| CNBC, Investing.com, The Guardian | Secundarias. Uso personal; condiciones de redistribución sin verificar |
+| Damodaran, A Wealth of Common Sense, Icaria Capital, Attitude Small Caps | Opinión y análisis, no confirmación de hechos |
+| Financial Times (RSS) | Retirada: requiere licencia |
+| Associated Press, SEC EDGAR, API de BLS | Estudiadas y no integradas |
+
+## Inteligencia artificial
+
+- **Dos versiones de cada evidencia.** Python valida con la completa y Qwen lee una breve (`ai/prompt_evidence.py`). Enviar la completa ocupaba 16.190 tokens y Ollama recortaba en silencio, lo que eliminaba las instrucciones.
+- **Contexto de 8192 tokens en `!act` y 12288 en `!intact`.** Con la GPU de 8 GB, 8192 cabe entero en memoria gráfica; con 12288, un 13 % pasa a la CPU.
+- **`truncate: false`.** Si algo no cabe, la petición falla y se ve. Antes se descarta lo menos relevante y queda registrado.
+- **Respuesta con esquema JSON**, como máximo tres fuentes por apartado y solo fuentes que el modelo haya leído. Sin ese límite repetía identificadores hasta agotar la respuesta.
+- **Cifras y fechas** solo se aceptan si las inserta Python mediante marcadores.
+
+## Previsión cuantitativa
+
+`analysis/quant_forecast.py` evalúa IWDA a 5 y 20 sesiones: media expansiva de retornos no solapados, avance cronológico y comparación con «sin cambio». Publica solo con identidad y sesiones completas, al menos 100 evaluaciones y mejora estable. No se ha detectado uso de información futura.
+
+Límites conocidos:
+
+- **Referencia demasiado fácil.** A una semana acierta el 59,09 % de las veces, exactamente igual que decir siempre «sube».
+- **El mensual no puede cumplir la condición.** Con el histórico actual reúne 66 evaluaciones y no llegaría a 100 hasta alrededor de 2035.
+
+## Persistencia
+
+SQLite local en `data/`, fuera de Git. `!intact` conserva el primer radar completo del día en horario de Madrid; si faltan activos o fundamentales, no se guarda. Cada ordenador tiene sus propios datos.

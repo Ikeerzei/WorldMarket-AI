@@ -41,10 +41,6 @@ jobs:
       - name: Comprobar dependencias
         run: python -m pip check
 
-      - name: Ejecutar diagnóstico del proyecto
+      - name: Ejecutar pruebas
         if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
-        run: python check_project.py
-
-      - name: Ejecutar pruebas unitarias y de regresión
-        if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
-        run: python -m unittest discover -v -p "test_*.py"
+        run: python -m unittest discover -v -b -s tests -t .

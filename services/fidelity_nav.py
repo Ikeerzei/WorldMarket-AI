@@ -1,7 +1,7 @@
-
 """Gestion del NAV de Fidelity y recuperacion de la ultima observacion valida."""
 
 import logging
+import math
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -12,7 +12,7 @@ from database.storage import (
 )
 from services.market_data import (
     FIDELITY_ISIN,
-    obtener_fidelity as obtener_fidelity_yahoo,
+    obtener_fidelity as consultar_proveedor,
 )
 
 logger = logging.getLogger(__name__)
@@ -90,7 +90,7 @@ def _calcular_variaciones_periodo(historial, fecha_final, dias):
 
     variacion = (float(precio_final) / precio_base - 1) * 100
 
-    if not isinstance(variacion, (int, float)) or not __import__("math").isfinite(variacion):
+    if not math.isfinite(variacion):
         return None
 
     return {
@@ -188,7 +188,7 @@ def obtener_fidelity(corte=None):
         raise ValueError("El corte financiero debe incluir zona horaria")
 
     try:
-        dato = obtener_fidelity_yahoo(corte=instante_corte)
+        dato = consultar_proveedor(corte=instante_corte)
 
     except Exception as error:
         logger.warning(
@@ -211,7 +211,7 @@ def obtener_fidelity(corte=None):
             return {
                 "isin_esperado": FIDELITY_ISIN,
                 "instrumento": "Fidelity MSCI World Index Fund P EUR Acc",
-                "proveedor": "Yahoo Finance",
+                "proveedor": dato.get("proveedor"),
                 "fuente": dato.get("fuente"),
                 "divisa": "EUR",
                 "estado_dato": "anomalia_bloqueada",
@@ -232,7 +232,7 @@ def _obtener_cache(instante_corte, *, motivo=None):
 
     if not anterior:
         raise ValueError(
-            "Yahoo Finance no respondio y no hay un NAV valido en cache"
+            "El proveedor no entrego un NAV utilizable y no hay ninguno valido guardado"
         )
 
     fecha = datetime.fromisoformat(

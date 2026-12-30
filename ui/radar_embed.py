@@ -1,4 +1,3 @@
-
 import math
 
 from datetime import datetime, date, timedelta
@@ -27,25 +26,21 @@ GRIS = 0x949BA4
 # FORMATEAR FECHAS
 
 def formato_fecha(valor):
-
     if not valor:
         return "No disponible"
 
     try:
-
         return date.fromisoformat(
             str(valor)[:10]
         ).strftime("%d/%m/%Y")
 
     except (ValueError, TypeError):
-
         return "No disponible"
 
 
 # VALIDAR DATOS NUMÉRICOS
 
 def numero_valido(valor):
-
     return (
         isinstance(valor, (int, float))
         and not isinstance(valor, bool)
@@ -56,9 +51,7 @@ def numero_valido(valor):
 # FORMATEAR RENDIMIENTOS
 
 def rendimiento_texto(valor):
-
     if not numero_valido(valor):
-
         return "No disponible"
 
     return (
@@ -71,13 +64,10 @@ def rendimiento_texto(valor):
 # VALIDAR ENLACES DE LAS FUENTES
 
 def url_valida(url):
-
     if not isinstance(url, str):
-
         return False
 
     try:
-
         partes = urlsplit(url)
 
         return (
@@ -91,14 +81,12 @@ def url_valida(url):
         )
 
     except ValueError:
-
         return False
 
 
 # CREAR INFORME DEL RADAR DIARIO
 
 def crear_radar_embed(informe):
-
     radar = informe.get("oportunidades") or {}
 
     activo = radar.get("destacado")
@@ -120,9 +108,7 @@ def crear_radar_embed(informe):
     # PREPARAR EVIDENCIAS
 
     evidencias = {
-
         evidencia["id"]: evidencia
-
         for evidencia in informe.get(
             "evidencias", []
         )
@@ -131,78 +117,59 @@ def crear_radar_embed(informe):
     fuentes = {}
 
     def registrar_fuentes(identificadores):
-
         referencias = []
 
         for identificador in identificadores or []:
-
             evidencia = evidencias.get(
                 identificador
             )
 
             if not evidencia:
-
                 continue
 
             datos = evidencia.get("datos") or {}
 
             if not isinstance(datos, dict):
-
                 datos = {}
 
             posibles_urls = [
-
                 evidencia.get("enlace"),
-
                 datos.get("fuente"),
-
                 evidencia.get("fuente")
             ]
 
             url = next(
-
                 (
                     valor
                     for valor in posibles_urls
                     if url_valida(valor)
                 ),
-
                 None
             )
 
             if not url:
-
                 continue
 
             if url not in fuentes:
-
                 dominio = urlsplit(url).netloc
 
                 medio = evidencia.get("fuente")
 
                 if not medio or url_valida(medio):
-
                     medio = dominio.removeprefix(
                         "www."
                     )
 
                 titulo = (
-
                     evidencia.get("titulo")
-
                     or evidencia.get("nombre")
-
                     or evidencia.get("tipo")
-
                     or "Informacion financiera"
                 )
 
                 fuentes[url] = {
-
                     "numero": len(fuentes) + 1,
-
                     "medio": medio,
-
                     "titulo": titulo
                 }
 
@@ -211,7 +178,6 @@ def crear_radar_embed(informe):
             )
 
             if referencia not in referencias:
-
                 referencias.append(referencia)
 
         return " ".join(referencias)
@@ -219,13 +185,9 @@ def crear_radar_embed(informe):
     # CABECERA
 
     embed = discord.Embed(
-
         title="🎯 ACTIVO INTERESANTE DEL DÍA",
-
         description=fecha.strftime("%d/%m/%Y"),
-
         color=GRIS,
-
         timestamp=generacion
     )
 
@@ -244,16 +206,12 @@ def crear_radar_embed(informe):
     identificadores = entrada.get("fuentes") or []
 
     referencias_activas = [
-
         identificador
-
         for identificador in identificadores
-
         if identificador in {
             "RADAR",
             "FUNDAMENTALES_ACTIVO"
         }
-
         or identificador.startswith(
             "ACTIVO_NOTICIA_"
         )
@@ -268,25 +226,17 @@ def crear_radar_embed(informe):
     )
 
     valoracion_valida = (
-
         activo is not None
-
         and bool(fuentes_activo)
-
         and confianza in ("Alta", "Media")
-
         and valoracion in {
-
             "Entrada favorable",
-
             "Mejor esperar",
-
             "Entrada desfavorable"
         }
     )
 
     if not valoracion_valida:
-
         valoracion = "Evidencia insuficiente"
 
         confianza = "Insuficiente"
@@ -294,24 +244,16 @@ def crear_radar_embed(informe):
     # COLORES SEGÚN VALORACIÓN
 
     colores = {
-
         "Entrada favorable": VERDE,
-
         "Mejor esperar": AMARILLO,
-
         "Entrada desfavorable": ROJO,
-
         "Evidencia insuficiente": GRIS
     }
 
     emojis = {
-
         "Entrada favorable": "🟢",
-
         "Mejor esperar": "🟡",
-
         "Entrada desfavorable": "🔴",
-
         "Evidencia insuficiente": "⚪"
     }
 
@@ -320,37 +262,28 @@ def crear_radar_embed(informe):
     # COMPROBAR DISPONIBILIDAD DEL ANÁLISIS
 
     if not radar or (activo and not ia):
-
         embed.add_field(
-
             name="⚠️ Análisis incompleto",
-
             value=(
                 "No se ha podido completar el radar "
                 "financiero. No debe interpretarse "
                 "como ausencia de oportunidades."
             ),
-
             inline=False
         )
 
     elif not activo:
-
         embed.add_field(
-
             name="⚪ Sin activo destacado",
-
             value=(
                 "No se ha identificado una oportunidad "
                 "suficientemente respaldada entre los "
                 "activos analizados."
             ),
-
             inline=False
         )
 
     else:
-
         nombre = texto_seguro(
             activo.get("nombre"), 100
         )
@@ -360,11 +293,8 @@ def crear_radar_embed(informe):
         )
 
         embed.description = (
-
             f"**{nombre} ({simbolo})**\n"
-
             f"{emojis[valoracion]} {valoracion}\n"
-
             f"{fecha.strftime('%d/%m/%Y')}"
         )
         # ÚLTIMO PRECIO HISTÓRICO
@@ -374,7 +304,6 @@ def crear_radar_embed(informe):
         divisa = activo.get("divisa", "")
 
         if numero_valido(precio) and precio > 0:
-
             precio_texto = (
                 f"{precio:.2f}".replace(".", ",")
             )
@@ -404,25 +333,21 @@ def crear_radar_embed(informe):
         )
 
         periodos = [
-
             (
                 "Semanal (5 sesiones)",
                 "rendimiento_semana",
                 "fecha_inicio_semana"
             ),
-
             (
                 "Mensual (20 sesiones)",
                 "rendimiento_mes",
                 "fecha_inicio_mes"
             ),
-
             (
                 "Trimestral (60 sesiones)",
                 "rendimiento_trimestre",
                 "fecha_inicio_trimestre"
             ),
-
             (
                 "Anual (252 sesiones)",
                 "rendimiento_anual",
@@ -433,11 +358,9 @@ def crear_radar_embed(informe):
         lineas = []
 
         for etiqueta, clave, clave_fecha in periodos:
-
             rendimiento = activo.get(clave)
 
             if not numero_valido(rendimiento):
-
                 continue
 
             inicio = formato_fecha(
@@ -445,22 +368,15 @@ def crear_radar_embed(informe):
             )
 
             lineas.append(
-
                 f"**{etiqueta}:** "
-
                 f"{rendimiento_texto(rendimiento)}\n"
-
                 f"{inicio} - {final}"
             )
 
         if lineas:
-
             embed.add_field(
-
                 name="📈 Rendimiento histórico en EUR",
-
                 value="\n\n".join(lineas),
-
                 inline=False
             )
 
@@ -476,13 +392,9 @@ def crear_radar_embed(informe):
         )
 
         if numero_valido(volatilidad):
-
             nivel_emojis = {
-
                 "Baja": "🟢",
-
                 "Media": "🟡",
-
                 "Alta": "🔴"
             }
 
@@ -496,23 +408,16 @@ def crear_radar_embed(informe):
             )
 
             embed.add_field(
-
                 name="📊 Volatilidad y riesgo",
-
                 value=(
-
                     f"**{emoji} {nivel}**\n"
-
                     f"Volatilidad anualizada: "
                     f"{porcentaje} %\n\n"
-
                     "Mide cuánto ha fluctuado "
                     "históricamente su precio. "
-
                     "No representa una pérdida máxima "
                     "ni garantiza su comportamiento futuro."
                 ),
-
                 inline=False
             )
 
@@ -539,22 +444,18 @@ def crear_radar_embed(informe):
         # CRECIMIENTO Y RENTABILIDAD
 
         indicadores = [
-
             (
                 "Crecimiento de ingresos",
                 "crecimiento_ingresos_pct"
             ),
-
             (
                 "Crecimiento de beneficios",
                 "crecimiento_beneficios_pct"
             ),
-
             (
                 "Margen de beneficio",
                 "margen_beneficio_pct"
             ),
-
             (
                 "Margen operativo",
                 "margen_operativo_pct"
@@ -562,31 +463,23 @@ def crear_radar_embed(informe):
         ]
 
         for etiqueta, clave in indicadores:
-
             valor = metricas.get(clave)
 
             if numero_valido(valor):
-
                 lineas_fundamentales.append(
-
                     f"**{etiqueta}:** "
-
                     f"{formato_porcentaje(valor)}"
                 )
 
         # MOSTRAR RENTABILIDAD EMPRESARIAL
 
         if lineas_fundamentales:
-
             embed.add_field(
-
                 name="🏢 Crecimiento y rentabilidad",
-
                 value=(
                     "\n".join(lineas_fundamentales)
                     + f"\n{referencia_fundamental}"
                 ).strip(),
-
                 inline=False
             )
 
@@ -599,37 +492,28 @@ def crear_radar_embed(informe):
         per_estimado = metricas.get("per_estimado")
 
         if numero_valido(per_actual) and per_actual > 0:
-
             lineas_valoracion.append(
-
                 f"**PER actual:** {per_actual:.2f}x"
             )
 
         if numero_valido(per_estimado) and per_estimado > 0:
-
             lineas_valoracion.append(
-
                 f"**PER estimado:** {per_estimado:.2f}x"
             )
 
         if lineas_valoracion:
-
             lineas_valoracion.append(
-
                 "\nEl PER relaciona el precio de la "
                 "accion con sus beneficios. "
                 "El PER estimado utiliza previsiones."
             )
 
             embed.add_field(
-
                 name="📐 Valoración empresarial",
-
                 value=(
                     "\n".join(lineas_valoracion)
                     + f"\n{referencia_fundamental}"
                 ).strip(),
-
                 inline=False
             )
 
@@ -638,20 +522,15 @@ def crear_radar_embed(informe):
         lineas_financieras = []
 
         indicadores_financieros = [
-
             ("Deuda total", "deuda_total"),
-
             ("Efectivo disponible", "efectivo_total"),
-
             ("Flujo de caja libre", "flujo_caja_libre")
         ]
 
         for etiqueta, clave in indicadores_financieros:
-
             valor = metricas.get(clave)
 
             if numero_valido(valor):
-
                 cantidad = (
                     f"{valor / 1000000:,.1f}"
                     .translate(str.maketrans(",.", ".,"))
@@ -663,32 +542,24 @@ def crear_radar_embed(informe):
                 )
 
                 lineas_financieras.append(
-
                     f"**{etiqueta}:** "
-
                     f"{cantidad} M {divisa_texto}"
                 )
 
         if lineas_financieras:
-
             embed.add_field(
-
                 name="💰 Situación financiera",
-
                 value=(
                     "\n".join(lineas_financieras)
                     + f"\n{referencia_fundamental}"
                 ).strip(),
-
                 inline=False
             )
 
         # ACTUALIDAD DE LOS FUNDAMENTALES
 
         if metricas:
-
             trimestre = formato_fecha(
-
                 fundamentales.get(
                     "ultimo_trimestre_declarado"
                 )
@@ -699,56 +570,41 @@ def crear_radar_embed(informe):
             )
 
             informacion = [
-
                 f"**Último trimestre fiscal:** {trimestre}"
             ]
 
             if numero_valido(cobertura):
-
                 informacion.append(
-
                     f"**Cobertura de métricas:** "
                     f"{cobertura:.1f} %"
                 )
 
             informacion.append(
-
                 "Datos de proveedor secundario. "
                 "Pendientes de contraste oficial."
             )
 
             embed.add_field(
-
                 name="📋 Calidad de los datos financieros",
-
                 value="\n".join(informacion),
-
                 inline=False
             )
 
         # VALORACIÓN DE ENTRADA
 
         if valoracion_valida:
-
             motivo = texto_seguro(
-
                 entrada.get("motivo"),
-
                 400
             )
 
             embed.add_field(
-
                 name="💶 Valoración del momento de entrada",
-
                 value=(
-
                     f"**{emojis[valoracion]} "
                     f"{valoracion}**\n\n"
-
                     f"{motivo} {referencias}"
                 ),
-
                 inline=False
             )
 
@@ -757,17 +613,14 @@ def crear_radar_embed(informe):
             condiciones = []
 
             campos = [
-
                 (
                     "¿A qué esperamos?",
                     "que_esperar"
                 ),
-
                 (
                     "¿Cuándo revisar?",
                     "cuando_revisar"
                 ),
-
                 (
                     "¿Qué cambiaría la valoración?",
                     "condicion_cambio"
@@ -775,89 +628,59 @@ def crear_radar_embed(informe):
             ]
 
             for etiqueta, clave in campos:
-
                 contenido = entrada.get(clave)
 
                 if contenido:
-
                     condiciones.append(
-
                         f"**{etiqueta}**\n"
-
                         f"{texto_seguro(contenido, 200)}"
                     )
 
             if condiciones:
-
                 embed.add_field(
-
                     name="🔎 Seguimiento de la oportunidad",
-
                     value="\n\n".join(condiciones),
-
                     inline=False
                 )
 
             # RIESGO PRINCIPAL
 
             embed.add_field(
-
                 name="⚠️ Riesgo principal",
-
                 value=texto_seguro(
-
                     entrada.get("riesgo"),
-
                     250
                 ),
-
                 inline=False
             )
 
             # HORIZONTE Y CONFIANZA
 
             embed.add_field(
-
                 name="🗓️ Horizonte",
-
                 value=texto_seguro(
-
                     entrada.get("horizonte"),
-
                     100
                 ),
-
                 inline=True
             )
 
             embed.add_field(
-
                 name="🛡️ Confianza",
-
                 value=confianza,
-
                 inline=True
             )
 
         else:
-
             embed.add_field(
-
                 name="⚪ Valoración no concluyente",
-
                 value=(
-
                     "El activo ha sido seleccionado "
-
                     "por el radar cuantitativo, pero "
-
                     "no existen evidencias suficientes "
-
                     "para respaldar una valoración "
-
                     "de entrada."
                 ),
-
                 inline=False
             )
 
@@ -866,19 +689,16 @@ def crear_radar_embed(informe):
         noticias = []
 
         for evidencia in evidencias.values():
-
             identificador = evidencia["id"]
 
             if not identificador.startswith(
                 "ACTIVO_NOTICIA_"
             ):
-
                 continue
 
             if evidencia.get("uso_evidencia") != (
                 "Actualidad financiera"
             ):
-
                 continue
 
             referencia = registrar_fuentes(
@@ -886,20 +706,15 @@ def crear_radar_embed(informe):
             )
 
             if not referencia:
-
                 continue
 
             titulo = texto_seguro(
-
                 evidencia.get("titulo"),
-
                 130
             )
 
             resumen = texto_seguro(
-
                 evidencia.get("resumen"),
-
                 180
             )
 
@@ -908,26 +723,18 @@ def crear_radar_embed(informe):
             )
 
             noticias.append(
-
                 f"**{titulo}**\n"
-
                 f"{fecha_noticia}\n"
-
                 f"{resumen} {referencia}"
             )
 
             if len(noticias) >= 3:
-
                 break
 
         if noticias:
-
             embed.add_field(
-
                 name="📰 Noticias del activo",
-
                 value="\n\n".join(noticias),
-
                 inline=False
             )
 
@@ -936,7 +743,6 @@ def crear_radar_embed(informe):
     bloque = ""
 
     for url, datos in fuentes.items():
-
         medio = texto_seguro(
             datos["medio"], 45
         )
@@ -946,20 +752,14 @@ def crear_radar_embed(informe):
         )
 
         enlace = (
-
             f"**[{datos['numero']}] {medio}**\n"
-
             f"{titulo} · [Consultar fuente]({url})\n\n"
         )
 
         if bloque and len(bloque) + len(enlace) > 950:
-
             embed.add_field(
-
                 name="🔗 Fuentes consultadas",
-
                 value=bloque.strip(),
-
                 inline=False
             )
 
@@ -968,24 +768,17 @@ def crear_radar_embed(informe):
         bloque += enlace
 
     if bloque:
-
         embed.add_field(
-
             name="🔗 Fuentes consultadas",
-
             value=bloque.strip(),
-
             inline=False
         )
 
     # INFORMACIÓN DE ACTUALIZACIÓN
 
     estado_cache = (
-
         "Informe diario almacenado"
-
         if informe.get("desde_cache")
-
         else "Consulta generada"
     )
 
@@ -998,61 +791,39 @@ def crear_radar_embed(informe):
     )
 
     embed.add_field(
-
         name="🕒 Actualización",
-
         value=(
-
             f"**Análisis:** "
-
             f"{generacion.strftime('%d/%m/%Y %H:%M')}\n"
-
             f"**Próximo análisis diario:** "
-
             f"{siguiente.strftime('%d/%m/%Y')}, "
-
             "al solicitarlo.\n"
-
             f"**Activos analizados:** "
-
             f"{analizados}/{totales}\n"
-
             f"**Estado:** {estado_cache}"
         ),
-
         inline=False
     )
 
     # AVISOS
 
     if informe.get("errores"):
-
         embed.add_field(
-
             name="⚠️ Avisos",
-
             value=(
-
                 "Algunos servicios financieros "
-
                 "no han proporcionado datos. "
-
                 "El análisis puede estar incompleto."
             ),
-
             inline=False
         )
 
     # PIE DEL INFORME
 
     embed.set_footer(
-
         text=(
-
             "WorldMarket AI | Radar diario | "
-
             "Confianza no validada estadísticamente | "
-
             "Previsiones, no certezas"
         )
     )

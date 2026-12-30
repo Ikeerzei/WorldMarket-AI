@@ -20,3 +20,6 @@ __pycache__/
 
 # Datos locales del bot
 /data/
+
+# Ajustes personales de Claude Code
+.claude/settings.local.json

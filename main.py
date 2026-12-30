@@ -1,4 +1,3 @@
-
 import os
 import asyncio
 import logging
@@ -92,7 +91,6 @@ def es_propietario(ctx):
 
 @bot.event
 async def on_ready():
-
     logger.info("Bot conectado: %s", bot.user)
 
     await bot.change_presence(
@@ -111,14 +109,12 @@ async def ejecutar_consulta(
     diseno,
     mensaje_inicial
 ):
-
     # ACCESO EXCLUSIVO DEL PROPIETARIO
 
     if not es_propietario(ctx):
         return
 
     if bloqueo_analisis.locked():
-
         await ctx.send(
             "⏳ Ya hay un análisis en curso."
         )
@@ -126,15 +122,12 @@ async def ejecutar_consulta(
         return
 
     async with bloqueo_analisis:
-
         mensaje = await ctx.send(
             mensaje_inicial
         )
 
         try:
-
             async with ctx.typing():
-
                 informe = await asyncio.to_thread(
                     funcion
                 )
@@ -153,7 +146,6 @@ async def ejecutar_consulta(
             )
 
         except Exception:
-
             logger.exception(
                 "Error durante la consulta"
             )
@@ -178,7 +170,6 @@ async def ejecutar_consulta(
     extras={"titulo_ayuda": "Análisis del mercado", "icono_ayuda": "📊"}
 )
 async def actualizar(ctx):
-
     await ejecutar_consulta(
         ctx,
         generar_informe,
@@ -201,7 +192,6 @@ async def actualizar(ctx):
     extras={"titulo_ayuda": "Radar de inversiones", "icono_ayuda": "🎯"}
 )
 async def activo_interesante(ctx):
-
     await ejecutar_consulta(
         ctx,
         obtener_radar_diario,
@@ -234,9 +224,7 @@ async def mostrar_ayuda(ctx):
 # INICIAR WORLDMARKET AI
 
 if __name__ == "__main__":
-
     if not TOKEN or OWNER_ID <= 0:
-
         raise SystemExit(
             "Configura DISCORD_TOKEN y OWNER_ID "
             "en el archivo .env"
