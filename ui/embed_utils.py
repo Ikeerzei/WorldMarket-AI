@@ -10,6 +10,7 @@ MAX_CARACTERES = 5900
 MAX_CAMPOS = 25
 MAX_VALOR_CAMPO = 1024
 MAX_NOMBRE_CAMPO = 256
+MAX_TARJETAS = 10
 
 logger = logging.getLogger(__name__)
 
@@ -184,9 +185,11 @@ def crear_archivo_informe(embed):
 
 # ENVIAR EL INFORME COMPLETO
 
-async def enviar_informe(ctx, mensaje, embed):
+async def enviar_informe(ctx, mensaje, informe):
+    """Envía una tarjeta o varias. Si caben juntas, viajan en un único mensaje."""
+    tarjetas = informe if isinstance(informe, list) else [informe]
     try:
-        paginas = dividir_embed(embed)
+        paginas = [pagina for tarjeta in tarjetas for pagina in dividir_embed(tarjeta)]
 
     except ValueError as error:
         logger.warning(
@@ -202,10 +205,21 @@ async def enviar_informe(ctx, mensaje, embed):
             embed=None
         )
 
-        await ctx.send(
-            file=crear_archivo_informe(embed)
-        )
+        for tarjeta in tarjetas:
+            await ctx.send(
+                file=crear_archivo_informe(tarjeta)
+            )
 
+        return
+
+    # VARIAS TARJETAS EN UN SOLO MENSAJE
+
+    if (
+        1 < len(paginas) == len(tarjetas) <= MAX_TARJETAS
+        and sum(map(len, paginas)) <= MAX_CARACTERES
+    ):
+        await mensaje.edit(content=None, embeds=paginas)
+        logger.info("Informe enviado en un mensaje con %s tarjetas", len(paginas))
         return
 
     # EDITAR EL MENSAJE ORIGINAL

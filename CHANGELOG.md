@@ -2,6 +2,14 @@
 
 ## V0.5 · En desarrollo
 
+### 30/12/2026 · Nuevo `!act`
+
+- Informe rediseñado en tres tarjetas: datos del fondo y de la bolsa, lectura de la IA, y noticias con agenda y calidad de los datos. Añade la variación diaria, la referencia de mercado y las próximas citas.
+- Análisis de la IA rehecho: frases claras, cada una comprobada contra su fuente. Tarda unos 10 segundos en lugar de 40; la valoración de `!intact`, unos 6 en lugar de más de 60.
+- Selección de noticias corregida: descarta listas, pódcast, opinión y criptomonedas, y recupera asuntos de mercado, comercio y geopolítica que antes se ignoraban.
+- Sin IA, el informe conserva las noticias con una explicación general.
+- Añadidos `tools/evaluar_ia.py` y ocho casos fijos para medir la calidad del análisis.
+
 ### 30/12/2026 · Contexto de la IA y base limpia
 
 **Inteligencia artificial**

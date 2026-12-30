@@ -41,6 +41,7 @@ Reglas actuales:
 
 - Los precios vienen de Yahoo mediante `yfinance`. El histórico se pide ajustado y excluye el día en curso.
 - Las sesiones se comprueban con `exchange_calendars` (XAMS). Una rentabilidad solo se calcula si no falta ninguna sesión de su periodo.
+- `!act` admite hasta cuatro días de retraso del proveedor y lo avisa. Más allá, el dato no se muestra ni se da a la IA como «la última semana».
 - El 31/12/2015 fue festivo según [Euronext](https://www.euronext.com/en/trading/trading-hours-holidays), aunque la librería lo marca como sesión; está corregido en `calendar_data.py`.
 
 ## Noticias
@@ -60,11 +61,17 @@ Reglas actuales:
 
 ## Inteligencia artificial
 
-- **Dos versiones de cada evidencia.** Python valida con la completa y Qwen lee una breve (`ai/prompt_evidence.py`). Enviar la completa ocupaba 16.190 tokens y Ollama recortaba en silencio, lo que eliminaba las instrucciones.
-- **Contexto de 8192 tokens en `!act` y 12288 en `!intact`.** Con la GPU de 8 GB, 8192 cabe entero en memoria gráfica; con 12288, un 13 % pasa a la CPU.
-- **`truncate: false`.** Si algo no cabe, la petición falla y se ve. Antes se descarta lo menos relevante y queda registrado.
-- **Respuesta con esquema JSON**, como máximo tres fuentes por apartado y solo fuentes que el modelo haya leído. Sin ese límite repetía identificadores hasta agotar la respuesta.
-- **Cifras y fechas** solo se aceptan si las inserta Python mediante marcadores.
+- **Tres peticiones cortas en `!act`** en lugar de una larga: clasificar las noticias, redactar solo lo que se muestra y verificar cada frase. Antes una sola petición generaba apartados que nadie veía, tardaba unos 40 segundos y el modelo confundía las fuentes.
+- **Python elige la noticia de cada texto.** El modelo no puede atribuir una frase a otra noticia, como hizo con una supuesta «salida a bolsa de Nvidia».
+- **Sin cifras que copiar.** El modelo lee «sube de forma clara», no un porcentaje. Las cifras visibles las pone siempre Python.
+- **Contexto económico propio.** Cada tema lleva una frase escrita por nosotros (`MECANISMOS`). Guía al modelo y sustituye su explicación si se rechaza.
+- **Doble comprobación.** Primero reglas de Python: cifras, nombres, sentido de los tipos de interés, desmentidos, causas, consejos y papel favorable o adverso. Después, el propio modelo compara cada frase con su fuente. Reduce los errores; no garantiza que no quede ninguno.
+- **Sin previsión de dirección.** `!act` muestra qué ayuda y qué riesgo vigilar, no si la bolsa subirá: el modelo no ha demostrado saberlo.
+- **Contexto de 8192 tokens y `truncate: false`.** Cabe entero en la GPU de 8 GB. Si algo no cupiera, la petición falla y se ve; antes Ollama recortaba en silencio.
+
+## Presentación de `!act`
+
+Tres tarjetas en un mensaje, para distinguir de un vistazo lo observado, lo interpretado y la actualidad. Lo primero es el fondo y su valor. No se repiten conclusiones ni aparecen códigos internos, y cada noticia enlaza a su fuente desde el titular.
 
 ## Previsión cuantitativa
 

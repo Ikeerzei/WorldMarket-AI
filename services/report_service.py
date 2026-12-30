@@ -1,5 +1,4 @@
 import logging
-import math
 import re
 
 from time import perf_counter
@@ -48,7 +47,9 @@ from database.storage import (
     guardar_informe
 )
 
-from ai.ollama_client import analizar_con_ia
+from ai.market_analysis import analizar_mercado
+from ai.radar_analysis import valorar_activo
+from analysis.market_insights import hechos_en_palabras, proximos_eventos, publicaciones_aptas
 
 
 # CONFIGURACION GENERAL
@@ -142,6 +143,9 @@ def seleccionar_publicaciones(
     eventos_vistos = set()
 
     for noticia in eliminar_duplicados(ordenadas):
+        if noticia.get("formato_menor"):
+            continue
+
         evento_id = noticia.get("evento_id")
         if evento_id and evento_id in eventos_vistos:
             continue
@@ -207,6 +211,7 @@ def preparar_publicacion(
         "uso_evidencia": uso_publicacion(noticia),
         "relevancia": noticia.get("nivel_relevancia"),
         "categorias": noticia.get("categorias", []),
+        "categorias_titular": noticia.get("categorias_titular", []),
         "alcance": noticia.get("alcance"),
         "estado_verificacion": noticia.get(
             "estado_verificacion",
@@ -446,212 +451,6 @@ def preparar_noticias_activo(activo, noticias):
             start=1
         )
     ]
-
-
-# OPTIMIZAR LAS EVIDENCIAS ENVIADAS A LA IA
-
-def compactar_evidencias_ia(
-    evidencias,
-    incluir_oportunidades=False
-):
-    # LIMITES DE NOTICIAS GENERALES
-
-    limites = {
-        "Actualidad financiera": (
-            4 if incluir_oportunidades else 6
-        ),
-        "Contexto estrategico": (
-            1 if incluir_oportunidades else 2
-        )
-    }
-
-    utilizados = dict.fromkeys(limites, 0)
-
-    # CAMPOS RELEVANTES DE LAS NOTICIAS
-
-    campos_noticia = (
-        "id",
-        "tipo",
-        "titulo",
-        "resumen",
-        "fecha",
-        "fuente",
-        "enlace",
-        "categoria_fuente",
-        "uso_evidencia",
-        "relevancia",
-        "categorias",
-        "alcance",
-        "cobertura",
-        "veracidad",
-        "confirmacion_independiente",
-        "estado_verificacion",
-        "estado_afirmacion",
-        "negacion_comunicada",
-        "afirmacion_original",
-        "atribucion",
-        "estado_informativo",
-        "diversidad_fuentes",
-        "publicaciones_relacionadas",
-        "evento_id",
-        "evento_repeticion_lote",
-        "mecanismo_economico_posible",
-        "reaccion_mercado_observada",
-        "fecha_evento",
-        "fecha_evento_verificada",
-        "activo"
-    )
-
-    # CAMPOS FINANCIEROS DE CADA EMPRESA
-
-    campos_empresa = (
-        "nombre",
-        "ticker",
-        "sector",
-        "peso",
-        "variacion_eur",
-        "contribucion_pp"
-    )
-
-    # DATOS GENERALES DEL ANALISIS EMPRESARIAL
-
-    campos_impacto = (
-        "id",
-        "tipo",
-        "posiciones_analizadas",
-        "posiciones_sin_datos",
-        "cobertura_renta_variable",
-        "contribucion_parcial_pp",
-        "periodo",
-        "fecha_composicion",
-        "antiguedad_composicion_dias",
-        "aviso_composicion",
-        "limitacion",
-        "fuente",
-        "impacto_sectores"
-    )
-
-    # CAMPOS DEL CALENDARIO ECONOMICO
-
-    campos_evento = (
-        "id",
-        "tipo",
-        "nombre",
-        "fecha",
-        "hora_confirmada",
-        "categoria",
-        "impacto_potencial",
-        "organismo",
-        "enlace"
-    )
-
-    # ELIMINAR CAMPOS VACIOS SIN PERDER CEROS NI BOOLEANOS
-
-    def seleccionar(datos, campos):
-        return {
-            k: datos[k]
-            for k in campos
-            if k in datos
-            and datos[k] is not None
-            and datos[k] != ""
-        }
-
-    # REDUCIR DECIMALES INNECESARIOS
-
-    def resumir_empresa(empresa):
-        resultado = seleccionar(
-            empresa,
-            campos_empresa
-        )
-
-        for campo in (
-            "peso",
-            "variacion_eur",
-            "contribucion_pp"
-        ):
-            valor = resultado.get(campo)
-
-            if (
-                isinstance(valor, (int, float))
-                and not isinstance(valor, bool)
-                and math.isfinite(valor)
-            ):
-                resultado[campo] = round(valor, 4)
-
-        return resultado
-
-    # CONSTRUIR LA COPIA COMPACTA
-
-    seleccionadas = []
-
-    for evidencia in evidencias:
-        identificador = evidencia["id"]
-
-        # LIMITAR NOTICIAS GENERALES
-
-        if identificador.startswith("NOTICIA_"):
-            uso = evidencia.get("uso_evidencia")
-
-            if (
-                uso not in limites
-                or utilizados[uso] >= limites[uso]
-            ):
-                continue
-
-            utilizados[uso] += 1
-
-        # COMPACTAR PUBLICACIONES
-
-        if identificador.startswith((
-            "NOTICIA_",
-            "ACTIVO_NOTICIA_"
-        )):
-            compacta = seleccionar(
-                evidencia,
-                campos_noticia
-            )
-
-        # COMPACTAR ANALISIS EMPRESARIAL
-
-        elif identificador == "EMPRESAS":
-            compacta = seleccionar(
-                evidencia,
-                campos_impacto
-            )
-
-            for campo in (
-                "mayores_subidas",
-                "mayores_bajadas"
-            ):
-                compacta[campo] = [
-                    resumir_empresa(empresa)
-                    for empresa in evidencia.get(
-                        campo, []
-                    )
-                ]
-
-        # COMPACTAR CALENDARIO ECONOMICO
-
-        elif identificador.startswith("EVENTO_"):
-            compacta = seleccionar(
-                evidencia,
-                campos_evento
-            )
-
-            compacta["limitacion"] = (
-                "Evento previsto; resultado no verificado. "
-                "Si es hoy y no hay hora confirmada, "
-                "podria haber ocurrido."
-            )
-
-        # CONSERVAR DATOS FINANCIEROS Y ESTADISTICOS
-
-        else:
-            compacta = evidencia.copy()
-
-        seleccionadas.append(compacta)
-
-    return seleccionadas
 
 
 # GENERAR EL INFORME COMPLETO
@@ -946,22 +745,16 @@ def generar_informe(incluir_oportunidades=False):
                 )
             })
 
-    # GENERAR CONCLUSIONES CON LA IA
+    # INTERPRETAR CON LA IA
 
-    resultado_ia = None
+    if incluir_oportunidades:
+        interpretar = (lambda: valorar_activo(evidencias)) if oportunidades and oportunidades["destacado"] else None
+    else:
+        hechos = hechos_en_palabras({"tendencias": tendencias}, proximos_eventos(evidencias, corte))
+        publicaciones = publicaciones_aptas(evidencias, corte)
+        interpretar = (lambda: analizar_mercado(publicaciones, hechos)) if publicaciones or hechos else None
 
-    if evidencias:
-        resultado_ia = ejecutar_servicio(
-            "Inteligencia artificial",
-            lambda: analizar_con_ia(
-                compactar_evidencias_ia(
-                    evidencias,
-                    incluir_oportunidades
-                ),
-                incluir_oportunidades=incluir_oportunidades,
-            ),
-            errores
-        )
+    resultado_ia = ejecutar_servicio("Inteligencia artificial", interpretar, errores) if interpretar else None
 
     # CONSTRUIR INFORME
 

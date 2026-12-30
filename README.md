@@ -12,7 +12,7 @@ Solo responden a la cuenta propietaria del bot. Da igual escribirlos en mayúscu
 
 | Comando | Qué hace |
 | --- | --- |
-| `!act` | Informe del fondo Fidelity MSCI World P EUR Acc: último valor liquidativo, evolución, análisis, noticias, conclusión y fuentes |
+| `!act` | Informe del fondo Fidelity MSCI World P EUR Acc: último valor, evolución, situación de la bolsa mundial, lectura de la IA, noticias importantes y próximas citas |
 | `!intact` | Radar diario: selecciona un activo por su comportamiento y sus cuentas, y muestra rentabilidad, volatilidad, valoración y riesgos. Conserva el primer resultado completo del día |
 | `!ayuda` / `!help` | Lista de comandos. Funciona incluso durante un análisis |
 
@@ -21,9 +21,9 @@ El fondo Fidelity (`IE00BYX5NX33`) es el activo que se sigue. El ETF `IWDA` se u
 ## 🧠 Cómo funciona
 
 1. Python consulta los proveedores y valida identidad, fechas, moneda y cifras.
-2. Selecciona y contrasta las noticias, y calcula rentabilidades y estadísticas.
-3. Qwen3 8B, ejecutado en local con Ollama, interpreta esas evidencias.
-4. Python comprueba las cifras y referencias de la respuesta, y el informe llega a Discord.
+2. Selecciona las noticias importantes y calcula rentabilidades y estadísticas.
+3. Qwen3 8B, ejecutado en local con Ollama, explica las noticias y resume la situación.
+4. Cada frase se comprueba contra su fuente; lo que no está respaldado no se muestra.
 
 Si un proveedor o la IA fallan, el informe continúa e indica qué falta.
 
@@ -75,6 +75,7 @@ Se detiene con `Ctrl + C`. Para liberar la memoria del modelo: `ollama stop qwen
 | Falta `DISCORD_TOKEN` u `OWNER_ID` | Completa ambos en `.env`. `OWNER_ID` es un número |
 | El bot no responde | Message Content Intent, permisos del canal y que escribas desde la cuenta propietaria |
 | «IA no disponible» | `ollama list` debe mostrar `qwen3:8b`. Si Ollama está cerrado, ábrelo |
+| La IA tarda mucho | Otros programas ocupan la memoria gráfica: cierra juegos, fondos animados o navegadores pesados |
 | Faltan noticias o datos | Algún proveedor no ha respondido; el registro de la terminal indica cuál |
 
 ## 🧪 Comprobaciones
@@ -90,6 +91,8 @@ Las pruebas usan datos simulados y no necesitan credenciales. Para ejecutar un c
 .\.venv\Scripts\python.exe tools\validar_real.py act
 .\.venv\Scripts\python.exe tools\validar_real.py intact
 ```
+
+Para medir la calidad del análisis de la IA con casos fijos: `.\.venv\Scripts\python.exe tools\evaluar_ia.py`.
 
 GitHub Actions repite las pruebas en cada push a `v0.5-dev` y `main`. El resultado aparece en la pestaña **Actions** del repositorio.
 

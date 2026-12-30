@@ -213,7 +213,7 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
             for destino in (
                 "main.generar_informe",
                 "main.obtener_radar_diario",
-                "ai.ollama_client.analizar_con_ia",
+                "ai.ollama_client._solicitar_respuesta",
                 "requests.sessions.Session.request",
                 "sqlite3.connect",
             ):
@@ -221,7 +221,7 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
                 self.addCleanup(vigilado.assert_not_called)
 
             for nombre, servicio, diseno in (
-                ("act", "generar_informe", "crear_embed"),
+                ("act", "generar_informe", "crear_informe_mercado"),
                 ("intact", "obtener_radar_diario", "crear_radar_embed"),
             ):
                 iniciado = asyncio.Event()
@@ -373,7 +373,7 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
                 abrir_md.assert_not_awaited()
                 consulta.assert_not_called()
 
-                diseno = "crear_embed" if nombre == "act" else "crear_radar_embed"
+                diseno = "crear_informe_mercado" if nombre == "act" else "crear_radar_embed"
                 with (
                     patch.object(commands.Context, "typing"),
                     patch.object(self.main, diseno) as crear_embed,

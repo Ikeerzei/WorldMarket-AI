@@ -16,7 +16,8 @@ TEMATICAS = {
             "federal reserve", "fed", "ecb", "bce",
             "interest rates", "interest rate",
             "rate cut", "rate cuts",
-            "rate hike", "rate hikes",
+            "rate hike", "rate hikes", "rate outlook",
+            "fomc", "federal open market committee",
             "central bank", "monetary policy",
             "bank of england", "bank of japan",
             "bank of canada", "reserve bank of australia",
@@ -63,7 +64,8 @@ TEMATICAS = {
     "Energia": {
         "peso": 3,
         "palabras": [
-            "crude oil", "brent", "natural gas", "opec",
+            "crude oil", "brent", "natural gas", "opec", "oil",
+            "strait of hormuz", "hormuz", "ormuz",
             "energy supply", "electricity prices", "oil prices",
             "petroleo", "gas natural", "suministro energetico",
             "precios de la electricidad", "precios del crudo"
@@ -82,7 +84,9 @@ TEMATICAS = {
             "bolsas mundiales",
             "renta variable",
             "mercados internacionales",
-            "european stocks", "us stocks"
+            "european stocks", "us stocks", "asian stocks",
+            "stock markets", "wall street", "bond market",
+            "bear market", "bull market", "bolsas"
         ]
     },
     "Grandes empresas": {
@@ -127,8 +131,11 @@ TEMATICAS = {
             "guerra comercial",
             "sanciones economicas",
             "trade restrictions",
-            "trade tensions",
-            "tensiones comerciales",
+            "trade tensions", "trade truce", "trade deal",
+            "export controls", "chip curbs", "export curbs",
+            "strike on", "strikes on", "ceasefire", "invasion",
+            "blockade", "hormuz",
+            "tensiones comerciales", "alto el fuego",
             "supply chain", "cadena de suministro"
         ]
     },
@@ -141,7 +148,7 @@ TEMATICAS = {
             "dolar", "tipo de cambio",
             "precio del petroleo",
             "precios de la energia",
-            "treasury yields",
+            "treasury yields", "yields",
             "eur usd", "eur/usd"
         ]
     },
@@ -191,8 +198,55 @@ TEMATICAS_MACRO = {
     "Economia global",
     "Mercados financieros",
     "Estabilidad financiera",
-    "Empleo"
+    "Empleo",
+    "Geopolitica"
 }
+
+# MOVIMIENTOS DE MERCADO CONTADOS SIN UNA EXPRESIÓN FIJA («Markets shrug off…»)
+
+MOVIMIENTO_MERCADO = re.compile(
+    r"(?<!prediction )\b(?:markets|stocks|shares|futures) (?:shrug|slide|slump|sink|fall|fell|drop|tumble|plunge|"
+    r"rise|rose|jump|surge|soar|rally|climb|gain|steady|wobble|brace)\w*\b"
+)
+
+# FORMATOS QUE NO INFORMAN DE UN HECHO NUEVO
+# Resúmenes del año, listas, pódcast, columnas de opinión, promociones y preguntas retóricas.
+
+FORMATO_MENOR = re.compile(
+    r"\b(?:podcast|quiz|newsletter|in pictures|video|animal spirits|talk your book)\b"
+    r"|\b(?:\d+|three|four|five|six|seven|eight|nine|ten) (?:\w+ ){0,2}"
+    r"(?:charts?|things|predictions|takeaways|ways|reasons|lessons|stocks to)\b"
+    r"|\byear in (?:review|charts|pictures|numbers)\b|\b(?:best|worst|recommendations) of 20\d\d\b"
+    r"|\s[-–—]\s*plus,|\bcramer\b"
+    r"|^(?:was|is|are|why|how|should|could|can|what|who|which|where)\b.*\?"
+    r"|^(?:why|how)\b",
+    re.IGNORECASE,
+)
+# Avisa de algo que aún no ha ocurrido: si existe la noticia del hecho, debe ir por delante.
+PREVIA = re.compile(
+    r"\b(?:looks? for clues|awaits?|braces? for|ahead of|what to expect|week ahead|to watch|eyes)\b", re.IGNORECASE
+)
+PENALIZACION_PREVIA = 10
+COLUMNA_FIRMADA = re.compile(r"\|\s*(?!.*\b(?:News|Business|Markets?|Economy|Money|World|Report|Live)\b)[A-Z][\w'’-]+(?: [A-Z][\w'’-]+){1,2}\s*$")
+TEMA_AJENO = re.compile(r"\b(?:bitcoin|crypto\w*|ethereum|criptomonedas?)\b", re.IGNORECASE)
+
+
+def es_formato_menor(titulo):
+    titulo = str(titulo or "")
+    if FORMATO_MENOR.search(titulo) or COLUMNA_FIRMADA.search(titulo):
+        return True
+    ajeno = TEMA_AJENO.search(titulo)
+    if not ajeno:
+        return False
+    # «Fed cuts rates; bitcoin and stocks surge» trata de la Fed, no de criptomonedas.
+    antes = normalizar_texto(titulo[:ajeno.start()])
+    return not any(patron.search(antes) for tema in TEMATICAS_MACRO for _, patron in PATRONES[tema])
+
+
+def categoria_principal(noticia):
+    """Tema con más peso; el titular manda sobre el resumen."""
+    categorias = noticia.get("categorias_titular") or noticia.get("categorias") or []
+    return max(categorias, key=lambda nombre: TEMATICAS.get(nombre, {}).get("peso", 0), default=None)
 
 
 # NORMALIZAR TEXTOS
@@ -388,7 +442,7 @@ def analizar_noticia(
 
     coincidencias = {}
 
-    relevancia = 0
+    pesos = []
 
     # DETECTAR TEMÁTICAS RELEVANTES
 
@@ -403,6 +457,9 @@ def analizar_noticia(
 
             elif patron.search(resumen):
                 palabras_resumen.append(palabra)
+
+        if categoria == "Mercados financieros" and MOVIMIENTO_MERCADO.search(titulo):
+            palabras_titulo.append("movimiento de mercado")
 
         if not palabras_titulo and not palabras_resumen:
             continue
@@ -421,13 +478,17 @@ def analizar_noticia(
         if palabras_titulo:
             categorias_titular.append(categoria)
 
-            relevancia += peso
+            pesos.append(peso)
 
         else:
-            relevancia += max(
-                1,
-                (peso + 1) // 2
-            )
+            pesos.append(max(1, (peso + 1) // 2))
+
+    # UN ARTÍCULO QUE TOCA MUCHOS TEMAS NO ES MÁS IMPORTANTE: CADA TEMA EXTRA CUENTA LA MITAD
+
+    relevancia = round(sum(
+        peso / 2 ** posicion
+        for posicion, peso in enumerate(sorted(pesos, reverse=True))
+    ))
 
     # IDENTIFICAR EL ALCANCE DE LA NOTICIA
 
@@ -518,10 +579,13 @@ def analizar_noticia(
         + prioridad_fuente
     )
 
+    if PREVIA.search(str(noticia.get("titulo") or "")):
+        puntuacion = max(1, puntuacion - PENALIZACION_PREVIA)
+
     if horas is None or relevancia == 0:
         puntuacion = 0
 
-    if relevancia >= 12:
+    if relevancia >= 8:
         nivel = "Alta"
 
     elif relevancia >= 4:
@@ -544,6 +608,7 @@ def analizar_noticia(
         "veracidad": "Pendiente de contrastar",
         # NUEVOS CAMPOS
         "categorias_titular": categorias_titular,
+        "formato_menor": es_formato_menor(noticia.get("titulo")),
         "coincidencias": coincidencias,
         "prioridad_fuente": prioridad_fuente,
         "alcance": alcance,

@@ -1,21 +1,18 @@
-import math
-
 from datetime import datetime, date, timedelta
-from zoneinfo import ZoneInfo
 from urllib.parse import urlsplit
 
 import discord
 
-from ui.report_embed import (
+from ui.formato import (
+    ZONA_HORARIA,
+    emoji_variacion,
     formato_porcentaje,
+    numero_valido,
     texto_seguro,
-    emoji_variacion
 )
 
 
 # CONFIGURACIÓN GENERAL
-
-ZONA_HORARIA = ZoneInfo("Europe/Madrid")
 
 VERDE = 0x23A55A
 ROJO = 0xED4245
@@ -36,16 +33,6 @@ def formato_fecha(valor):
 
     except (ValueError, TypeError):
         return "No disponible"
-
-
-# VALIDAR DATOS NUMÉRICOS
-
-def numero_valido(valor):
-    return (
-        isinstance(valor, (int, float))
-        and not isinstance(valor, bool)
-        and math.isfinite(valor)
-    )
 
 
 # FORMATEAR RENDIMIENTOS

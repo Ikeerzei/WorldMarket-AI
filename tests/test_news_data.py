@@ -85,15 +85,15 @@ class RSSAsyncTransportTests(IsolatedAsyncioTestCase):
             async def __aenter__(self):
                 task = asyncio.current_task()
                 if task and task.get_name() == "rss:Encolada":
-                    await asyncio.sleep(0.15)
+                    await asyncio.sleep(0.5)
                 await self._semaphore.acquire()
                 return self
 
             async def __aexit__(self, *_):
                 self._semaphore.release()
 
-        news_data.MAX_TIEMPO_FEED = 0.1
-        news_data.MAX_TIEMPO_RECOLECCION = 2
+        news_data.MAX_TIEMPO_FEED = 0.4
+        news_data.MAX_TIEMPO_RECOLECCION = 5
         try:
             with (
                 patch.dict(news_data.FUENTES, self.feeds(feeds), clear=True),

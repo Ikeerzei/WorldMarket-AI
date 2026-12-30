@@ -225,7 +225,7 @@ def obtener_eventos_fed(
                 nombre = "Reunion de estrategia de la Fed"
 
             else:
-                nombre = "Fin de reunion de la Fed (FOMC)"
+                nombre = "Decisión de tipos de la Reserva Federal"
 
             eventos.append(
                 crear_evento(

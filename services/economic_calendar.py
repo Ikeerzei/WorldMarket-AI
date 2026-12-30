@@ -63,22 +63,22 @@ FUENTES_ECONOMICAS = {
 EVENTOS_RELEVANTES = {
     "BLS": {
         "consumer price index": {
-            "nombre": "Inflacion IPC de Estados Unidos",
+            "nombre": "Inflación de Estados Unidos (IPC)",
             "impacto": "Alto",
             "categoria": "Inflacion"
         },
         "employment situation": {
-            "nombre": "Informe de empleo de Estados Unidos",
+            "nombre": "Empleo de Estados Unidos",
             "impacto": "Alto",
             "categoria": "Empleo"
         },
         "producer price index": {
-            "nombre": "Precios de produccion de Estados Unidos",
+            "nombre": "Precios de producción de Estados Unidos",
             "impacto": "Medio",
             "categoria": "Inflacion"
         },
         "job openings and labor turnover": {
-            "nombre": "Vacantes de empleo JOLTS",
+            "nombre": "Vacantes de empleo en Estados Unidos (JOLTS)",
             "impacto": "Medio",
             "categoria": "Empleo"
         }
@@ -90,7 +90,7 @@ EVENTOS_RELEVANTES = {
             "categoria": "Crecimiento economico"
         },
         "personal income and outlays": {
-            "nombre": "Consumo e inflacion PCE de USA",
+            "nombre": "Consumo e inflación de Estados Unidos (PCE)",
             "impacto": "Alto",
             "categoria": "Inflacion y consumo"
         }

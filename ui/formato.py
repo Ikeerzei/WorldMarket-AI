@@ -1,0 +1,96 @@
+"""Formato común de los mensajes de Discord."""
+
+import math
+import re
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import discord
+
+
+ZONA_HORARIA = ZoneInfo("Europe/Madrid")
+DIAS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
+MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+
+
+def numero_valido(valor):
+    return isinstance(valor, (int, float)) and not isinstance(valor, bool) and math.isfinite(valor)
+
+
+def formato_porcentaje(valor):
+    if not numero_valido(valor):
+        return "No disponible"
+    return f"{valor:+.2f}".replace("-", "−").replace(".", ",") + " %"
+
+
+def formato_precio(valor):
+    """Entre dos y cuatro decimales, según los que publique el proveedor."""
+    if not numero_valido(valor):
+        return "No disponible"
+    entero, decimales = f"{valor:.4f}".split(".")
+    return f"{entero},{decimales.rstrip('0').ljust(2, '0')} €"
+
+
+def emoji_variacion(variacion):
+    if not numero_valido(variacion):
+        return "⚪"
+    return "📈" if variacion > 0 else "📉" if variacion < 0 else "➖"
+
+
+def marca_variacion(variacion):
+    """Color según lo que se ve en pantalla: un 0,00 % no es ni subida ni bajada."""
+    if not numero_valido(variacion) or round(variacion, 2) == 0:
+        return "⚪"
+    return "🟢" if variacion > 0 else "🔴"
+
+
+def fecha_visible(valor):
+    """Fecha en formato español, con hora de Madrid si el dato la incluye."""
+    if not isinstance(valor, str):
+        return None
+    try:
+        fecha = datetime.fromisoformat(valor)
+    except ValueError:
+        return None
+    if fecha.tzinfo is None:
+        return fecha.strftime("%d/%m/%Y") if len(valor) == 10 else None
+    return fecha.astimezone(ZONA_HORARIA).strftime("%d/%m/%Y · %H:%M")
+
+
+def fecha_agenda(momento, con_hora):
+    texto = f"{DIAS[momento.weekday()]} {momento.day} {MESES[momento.month - 1]}"
+    return f"{texto}, {momento:%H:%M}" if con_hora else texto
+
+
+def escapar_texto(texto):
+    return discord.utils.escape_markdown(discord.utils.escape_mentions(texto), ignore_links=False)
+
+
+def texto_seguro(texto, limite=300):
+    """Quita enlaces y menciones, escapa el formato y acorta por frases completas."""
+    texto = " ".join(re.sub(r"https?://\S+", "", str(texto or "")).split())
+    # Informes antiguos guardados pueden traer identificadores internos.
+    texto = re.sub(r"\b(?:ACTIVO_)?NOTICIA_\d+\b", "la noticia citada", texto)
+    texto = re.sub(r"\bEVENTO_\d+\b", "la próxima cita económica", texto)
+    texto = re.sub(r"\s+([,.;:!?])", r"\1", texto)
+    if not texto:
+        return "No disponible."
+    if len(escapar_texto(texto)) <= limite:
+        return escapar_texto(texto)
+
+    resumen = ""
+    for frase in re.split(r"(?<=[.!?])\s+", texto):
+        candidato = f"{resumen} {frase}".strip()
+        if len(escapar_texto(candidato)) > limite:
+            break
+        resumen = candidato
+    if resumen:
+        return escapar_texto(resumen)
+
+    palabras = texto.split()
+    while palabras:
+        candidato = escapar_texto(" ".join(palabras) + "…")
+        if len(candidato) <= limite:
+            return candidato
+        palabras.pop()
+    return "…"

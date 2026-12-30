@@ -20,6 +20,12 @@ description: Comprueba WorldMarketAI tras un cambio de código. Ejecuta la suite
 
    No usa Discord, `.env` ni la base de datos de Iker.
 
+   Si el cambio afecta a `ai/` o a la selección de noticias, mide también la calidad con los casos fijos (alrededor de un minuto). Todos deben salir correctos, y hay que leer los textos: las reglas no detectan todos los errores:
+
+   ```bash
+   .venv/Scripts/python.exe tools/evaluar_ia.py
+   ```
+
 3. Lee el informe como lo haría Iker: ¿se contradice, inventa, repite o queda vacío? Que termine sin errores no significa que esté bien.
 
 4. Informa por separado de pruebas automáticas, validación real y lo que no se ha comprobado. Si el resultado cambia la situación de un área, actualiza `docs/estado.md`. En un equipo sin Python u Ollama, di qué falta y no lo des por validado.

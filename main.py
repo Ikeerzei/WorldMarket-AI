@@ -13,7 +13,7 @@ from services.report_service import generar_informe
 from database.daily_radar import obtener_radar_diario
 
 from ui.help_embed import crear_paginas_ayuda
-from ui.report_embed import crear_embed
+from ui.report_embed import crear_informe_mercado
 from ui.radar_embed import crear_radar_embed
 
 
@@ -132,12 +132,12 @@ async def ejecutar_consulta(
                     funcion
                 )
 
-            embed = diseno(informe)
+            presentacion = diseno(informe)
 
             await enviar_informe(
                 ctx,
                 mensaje,
-                embed
+                presentacion
             )
 
             logger.info(
@@ -173,7 +173,7 @@ async def actualizar(ctx):
     await ejecutar_consulta(
         ctx,
         generar_informe,
-        crear_embed,
+        crear_informe_mercado,
         (
             "🌍 **Analizando el MSCI World...**\n"
             "Consultando mercados y fuentes financieras."

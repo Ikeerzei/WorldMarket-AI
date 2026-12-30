@@ -4,6 +4,7 @@ Uso: python tools/validar_real.py act|intact
 """
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -13,7 +14,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 
 FILTRO_REGISTRO = (
-    "CONTEXTO IA", "EVIDENCIAS |", "OLLAMA |", "CLAVES |", "Error", "rechazad", "descartada", "No se pudo", "no almacenado",
+    "OLLAMA |", "IA descartada", "Error", "No se pudo", "no almacenado",
 )
 
 
@@ -48,16 +49,16 @@ def preparar_entorno(carpeta):
 def generar(comando):
     if comando == "act":
         from services.report_service import generar_informe
-        from ui.report_embed import crear_embed
+        from ui.report_embed import crear_informe_mercado
 
         informe = generar_informe()
-        return informe, crear_embed(informe)
+        return informe, crear_informe_mercado(informe)
 
     from database.daily_radar import obtener_radar_diario
     from ui.radar_embed import crear_radar_embed
 
     informe = obtener_radar_diario()
-    return informe, crear_radar_embed(informe)
+    return informe, [crear_radar_embed(informe)]
 
 
 def main():
@@ -68,7 +69,7 @@ def main():
     carpeta = Path(tempfile.mkdtemp(prefix=f"worldmarket_{comando}_"))
     registro = preparar_entorno(carpeta)
     try:
-        informe, embed = generar(comando)
+        informe, tarjetas = generar(comando)
     finally:
         logging.shutdown()
         print("== REGISTRO")
@@ -82,10 +83,16 @@ def main():
     if fallidas:
         print("== FUENTES SIN RESPUESTA", "; ".join(fallidas))
 
-    print("== INFORME", embed.title)
-    print(embed.description or "")
-    for campo in embed.fields:
-        print(f"\n[{campo.name}]\n{campo.value}")
+    for tarjeta in tarjetas:
+        print(f"\n== {tarjeta.title}\n{tarjeta.description or ''}")
+        for campo in tarjeta.fields:
+            print(f"\n[{campo.name}]\n{campo.value}")
+        if tarjeta.footer.text:
+            print(f"\n({tarjeta.footer.text})")
+    (carpeta / "tarjetas.json").write_text(
+        json.dumps([tarjeta.to_dict() for tarjeta in tarjetas], ensure_ascii=False), encoding="utf-8"
+    )
+    print(f"\nTarjetas para Discord: {carpeta / 'tarjetas.json'}")
     return 1 if informe.get("errores") else 0
 
 
