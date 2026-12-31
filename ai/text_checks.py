@@ -92,8 +92,26 @@ PALABRA_CORTADA = re.compile(
     r"\b(?!(?:chips|clubs|tests|robots|boicots|r[eé]cords|d[eé]ficits|super[aá]vits|stocks|bonds|start-?ups)\b)"
     r"[a-záéíóúñü]{2,}[bcdfghjklmnpqrstvwxz]{2}\b"
 )
+# Un titular sobre una bolsa concreta no puede contarse como si fuera de todas.
+BOLSA_MUNDIAL = re.compile(r"\b(?:bolsas?|mercados?|acciones) (?:mundial|global)(?:es)?\b", re.IGNORECASE)
+AMBITO_MUNDIAL = re.compile(r"\b(?:world\w*|global\w*|mundial\w*)\b", re.IGNORECASE)
 OTRO_ALFABETO = re.compile(r"[\u0400-\u04ff\u0600-\u06ff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]")
 CIFRA = re.compile(r"\d+(?:[.,]\d+)*")
+# «Sube un 10 %» parece de hoy si la fuente habla de todo el año. Un nivel («al 3 %», «inflación
+# del 3 %») no es una variación, y «a year earlier» compara resultados: no se confunden con la sesión.
+VARIACION = re.compile(
+    r"(?:(?<!\bal )(?<!\bdel )(?<!\ben el )(?<![\d.,])|\b(?:subida|alza|avance|aumento|repunte|ganancia|"
+    r"revalorizacion|caida|bajada|descenso|retroceso|perdida)s? del )(\d+(?:[.,]\d+)*)\s?(?:%|por ciento)"
+)
+_COMPARADO = r"(?![\w-]| (?:ago|earlier|before)\b)"
+PERIODOS = {  # Cómo lo dice la fuente y cómo debe decirlo el texto, ya sin acentos.
+    "dia": (r"\b(?:today|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day|hoy|ayer|lunes|martes|miercoles|jueves|viernes)\b", None),
+    "semana": (rf"(?<![\w-])week{_COMPARADO}|\bweekly\b|\bsemana(?:l)?\b", r"\bsemana(?:l|les)?\b"),
+    "mes": (rf"(?<![\w-])month{_COMPARADO}|\bmonthly\b|\bmes\b|\bmensual\b",
+            r"\b(?:mes|mensual(?:es)?|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b"),
+    "trimestre": (rf"(?<![\w-])quarter{_COMPARADO}|\bquarterly\b|\btrimestr(?:e|al)\b", r"\btrimestr(?:e|al|ales)\b"),
+    "año": (rf"(?<![\w-])year{_COMPARADO}|\byear-to-date\b|\b20\d\d\b|\bano\b|\banual\b", r"\b(?:ano|anual(?:es)?|20\d\d)\b"),
+}
 
 # Nombres que cambian el sentido de una frase. Si aparecen, la fuente también debe mencionarlos.
 # Se comparan sin acentos. Las minúsculas admiten cualquier caja; «Iran» y «Meta» exigen
@@ -139,6 +157,26 @@ def _cifras(texto):
             entero, _, decimales = cifra.replace(",", ".").partition(".")
             cifras.add(f"{entero}.{decimales}".rstrip("0").rstrip(".") if decimales else entero)
     return cifras
+
+
+def _periodo_omitido(texto, fuente):
+    """Periodo al que la fuente refiere una variación y que el texto no menciona, o None."""
+    escrito = _sin_acentos(texto).casefold()
+    frases = [frase for linea in _sin_acentos(fuente).casefold().splitlines() for frase in re.split(r"(?<=[.!?])\s+", linea)]
+    for variacion in VARIACION.finditer(escrito):
+        for frase in frases:
+            for cifra in CIFRA.finditer(frase):
+                if _cifras(cifra.group()) != _cifras(variacion.group(1)):
+                    continue
+                # Una frase puede hablar de hoy y del año: a cada cifra le corresponde el periodo más cercano.
+                cercanos = [
+                    (max(mencion.start() - cifra.end(), cifra.start() - mencion.end()), periodo)
+                    for periodo, (en_fuente, _) in PERIODOS.items() for mencion in re.finditer(en_fuente, frase)
+                ]
+                periodo = min(cercanos)[1] if cercanos else "dia"
+                if periodo != "dia" and not re.search(PERIODOS[periodo][1], escrito):
+                    return periodo
+    return None
 
 
 def separar_frases(texto):
@@ -198,6 +236,9 @@ def motivo_de_rechazo(texto, fuente, *, noticia=None, tipo="titular", papel=None
         return "presenta como riesgo algo favorable"
     if not _cifras(texto) <= _cifras(fuente):
         return "incluye una cifra que no está en la fuente"
+    periodo = _periodo_omitido(texto, fuente)
+    if periodo:
+        return f"da una variación sin decir que es de: {periodo}"
     escrito, original = _sin_acentos(texto), _sin_acentos(fuente)
     # Al explicar una noticia se puede hablar de ambos casos: «si suben… y si bajan…». Lo que se
     # presenta como ayuda o riesgo de hoy, en cambio, debe ir en el mismo sentido que la noticia.
@@ -210,4 +251,6 @@ def motivo_de_rechazo(texto, fuente, *, noticia=None, tipo="titular", papel=None
         encontrada = entidad.search(escrito) or entidad.search(escrito.casefold())
         if encontrada and not (entidad.search(original) or entidad.search(original.casefold())):
             return f"menciona «{encontrada.group()}», que no está en la fuente"
+    if tipo == "titular" and BOLSA_MUNDIAL.search(texto) and not AMBITO_MUNDIAL.search(fuente):
+        return "atribuye a la bolsa mundial lo que es de otra"
     return None

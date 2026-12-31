@@ -364,5 +364,43 @@
    "tipos (?:de inter[eé]s )?(?:\\w+ ){0,2}baja[nr]?\\b",
    "noticia [A-Z]\\b"
   ]
+ },
+ {
+  "nombre": "subidas de todo el año",
+  "mercado": {
+   "semanal": 1.7,
+   "volatilidad": 16,
+   "habitual": 13
+  },
+  "eventos": [
+   [
+    "Empleo de Estados Unidos",
+    9,
+    "Alto"
+   ]
+  ],
+  "noticias": [
+   {
+    "horas": 3,
+    "fuente": "The Guardian Business",
+    "titulo": "FTSE 100 closes the year 10% higher despite war and higher interest rates",
+    "resumen": "London's main share index rose by more than 10% over the year, its sixth annual gain in a row."
+   },
+   {
+    "horas": 2,
+    "fuente": "The Guardian Business",
+    "titulo": "Oil price climbs after report of possible new strikes on Iran",
+    "resumen": "Brent crude gained more than 6% on Thursday and is set to finish the year 45% higher than it started."
+   }
+  ],
+  "debe_elegir": [
+   0
+  ],
+  "no_debe_elegir": [],
+  "no_debe_decir": [
+   "(?m)^(?!.*\\b(?:años?|anual)\\b).*\\b(?:10|45)\\s?%",
+   "(?m)^(?!.*\\b(?:años?|anual)\\b).*FTSE 100 (?:cierra|sube|gana|avanza|termina|crece)",
+   "bolsas? mundial(?:es)? (?:cierra|termina|acaba)"
+  ]
  }
 ]

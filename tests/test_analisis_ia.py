@@ -229,6 +229,37 @@ class PruebasTextos(TestCase):
             with self.subTest(texto=texto):
                 self.assertIs(motivo_de_rechazo(texto, fuente) is None, valido)
 
+    def test_un_titular_no_cuenta_como_mundial_lo_que_es_de_una_bolsa(self):
+        frase = "La bolsa mundial cierra el año al alza"
+        self.assertIn("bolsa mundial", motivo_de_rechazo(frase, "FTSE 100 closes the year higher") or "")
+        self.assertIsNone(motivo_de_rechazo(frase, "Global stocks close the year higher"))
+        self.assertIsNone(motivo_de_rechazo("Podría afectar a la bolsa mundial", "FTSE 100 closes the year higher", tipo="efecto"))
+
+    def test_una_variacion_dice_su_periodo_si_no_es_de_la_sesion(self):
+        anual = "FTSE 100 closes the year 10% higher\nThe index rose by more than 10% over the year."
+        mixta = "Oil price climbs\nBrent gained 6% on Thursday and is set to finish the year 45% higher."
+        for texto, fuente, omitido in (
+            ("El FTSE 100 sube un 10% pese a la guerra", anual, "año"),
+            ("El FTSE 100 cierra el año con una subida del 10%", anual, None),
+            ("El FTSE 100 gana un 10 % en 2026", "FTSE 100 up 10% in 2026", None),
+            ("El FTSE 100 gana un 10 por ciento", "FTSE 100 up 10% in 2026", "año"),
+            ("El petróleo sube un 6% por la tensión", mixta, None),
+            ("El petróleo sube un 45% por la tensión", mixta, "año"),
+            ("El petróleo registra una subida del 45%", mixta, "año"),
+            ("Europa cierra con una inflación del 3%", "Inflation at 3% this year", None),
+            ("La bolsa europea cae un 2,5%", "European stocks fall 2.5%, their worst week since March", "semana"),
+            ("La bolsa europea cae un 2,5% en la semana", "European stocks fall 2.5%, their worst week since March", None),
+            ("Las ventas suben un 3% en diciembre", "Sales up 3% on the month", None),
+            ("Las acciones ganan un 8% de media", "Shares end the quarter up 8%", "trimestre"),
+            ("Las acciones suben un 4% hoy", "Shares jump 4%", None),
+            ("La inflación baja al 3% en Europa", "Inflation slows to 3% this year", None),
+            ("Los beneficios suben un 15% con fuerza", "Profit up 15% from a year earlier", None),
+            ("Los bonos a dos años suben un 2%", "Two-year notes gain 2%", None),
+        ):
+            with self.subTest(texto=texto, fuente=fuente):
+                motivo = motivo_de_rechazo(texto, fuente)
+                self.assertIsNone(motivo) if omitido is None else self.assertIn(f"es de: {omitido}", motivo or "")
+
     def test_pulir_quita_referencias_internas_y_unifica_nombres(self):
         self.assertEqual(pulir("puede mejorar el entorno, según el contexto de la noticia 1."), "Puede mejorar el entorno.")
         self.assertEqual(pulir("Podría frenar el crecimiento (A)."), "Podría frenar el crecimiento.")

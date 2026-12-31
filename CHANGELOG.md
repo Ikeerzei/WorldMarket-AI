@@ -13,6 +13,7 @@
 - Corregida la rentabilidad anual de las acciones en USD, que salía siempre vacía.
 - Corregida la evolución semanal y mensual del fondo: podía comparar precios de proveedores distintos.
 - `tools/evaluar_ia.py` mide también `!intact`, con cuatro casos fijos.
+- Corregidos los titulares que daban una subida de todo el año como si fuera del día («FTSE 100 sube un 10 %») o presentaban un índice concreto como la bolsa mundial. Si la IA lo repite, se muestra el titular original.
 
 ### 30/12/2026 · Nuevo `!act`
 

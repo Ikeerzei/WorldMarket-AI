@@ -66,7 +66,7 @@ Reglas actuales:
 - **Python elige la noticia de cada texto.** El modelo no puede atribuir una frase a otra noticia, como hizo con una supuesta «salida a bolsa de Nvidia».
 - **Sin cifras que copiar.** El modelo lee «sube de forma clara», no un porcentaje. Las cifras visibles las pone siempre Python.
 - **Contexto económico propio.** Cada tema lleva una frase escrita por nosotros (`MECANISMOS`). Guía al modelo y sustituye su explicación si se rechaza.
-- **Doble comprobación.** Primero reglas de Python: cifras, nombres, sentido de los tipos de interés, desmentidos, causas, consejos y papel favorable o adverso. Después, el propio modelo compara cada frase con su fuente. Reduce los errores; no garantiza que no quede ninguno.
+- **Doble comprobación.** Primero reglas de Python: cifras y su periodo, nombres, sentido de los tipos de interés, desmentidos, causas, consejos y papel favorable o adverso. Después, el propio modelo compara cada frase con su fuente. Reduce los errores; no garantiza que no quede ninguno.
 - **Sin previsión de dirección.** `!act` muestra qué ayuda y qué riesgo vigilar, no si la bolsa subirá: el modelo no ha demostrado saberlo.
 - **Contexto de 8192 tokens y `truncate: false`.** Cabe entero en la GPU de 8 GB. Si algo no cupiera, la petición falla y se ve; antes Ollama recortaba en silencio.
 
