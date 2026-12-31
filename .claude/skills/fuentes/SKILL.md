@@ -1,0 +1,16 @@
+---
+name: fuentes
+description: Guía para añadir o modificar proveedores de datos de WorldMarketAI, sus descargas, lectura, caché, último dato guardado y cálculos con precios. Úsala antes de cambiar ese código.
+user-invocable: false
+---
+
+Completa `AGENTS.md` y `docs/decisiones.md`; no los sustituye.
+
+1. Sigue el dato completo antes de cambiarlo: proveedor, descarga, lectura, validación, guardado, cálculo y tarjeta. Reutiliza lo que ya exista.
+2. Toda descarga lleva tiempo máximo, límite de tamaño, redirecciones controladas y estado HTTP comprobado. El modelo es `services/news_data.py`.
+3. Una respuesta correcta no demuestra que el dato sea válido o actual. Distingue caída, límite de peticiones, respuesta vacía, parcial o con formato cambiado.
+4. Reintenta solo fallos temporales, con espera y un máximo de intentos.
+5. La caché y el último dato guardado conservan fuente, fecha del dato y fecha de consulta. Recuperarlos no los hace actuales.
+6. Cada variación define fecha inicial, fecha final y divisa. Un cambio de divisa usa el mismo plazo e indica su fuente.
+7. No registres claves, cabeceras sensibles ni datos personales.
+8. Prueba caída, respuesta vacía, formato cambiado, dato antiguo, divisa distinta y recuperación del último dato guardado.
