@@ -12,9 +12,11 @@ Solo responden a la cuenta propietaria del bot. Da igual escribirlos en mayúscu
 
 | Comando | Qué hace |
 | --- | --- |
-| `!act` | Informe del fondo Fidelity MSCI World P EUR Acc: último valor, evolución, situación de la bolsa mundial, lectura de la IA, noticias importantes y próximas citas |
-| `!intact` | Radar diario: selecciona un activo por su comportamiento y sus cuentas, y muestra rentabilidad, volatilidad, valoración y riesgos. Conserva el primer resultado completo del día |
+| `!act` | Informe del fondo Fidelity MSCI World P EUR Acc: último valor, evolución, estado de las bolsas, situación de la bolsa mundial, lectura de la IA, noticias importantes y próximas citas |
+| `!intact` | Radar diario: selecciona un activo por su comportamiento y sus cuentas, explica por qué destaca, qué tiene a favor y en contra, y resume la empresa en cifras. Conserva el primer resultado completo del día |
 | `!ayuda` / `!help` | Lista de comandos. Funciona incluso durante un análisis |
+
+Los informes y el perfil del bot muestran si las bolsas de Nueva York y Ámsterdam están abiertas (**OPEN**) o cerradas (**CLOSED**), y hasta cuándo. Mientras el bot está encendido, el último mensaje de cada comando se actualiza solo.
 
 El fondo Fidelity (`IE00BYX5NX33`) es el activo que se sigue. El ETF `IWDA` se usa solo como referencia de mercado y nunca se presenta como el precio del fondo.
 
@@ -64,19 +66,24 @@ En el [portal de desarrolladores de Discord](https://discord.com/developers/appl
 
 ## ▶️ Uso
 
+Haz doble clic en `WorldMarketAI.cmd` y pulsa **Encender**. La ventana indica si el bot está conectado y permite apagarlo; puedes cerrarla sin que el bot se apague. Con «Crear icono en el escritorio» se abre como cualquier otro programa.
+
+También funciona desde la terminal, y se detiene con `Ctrl + C`:
+
 ```powershell
 .\.venv\Scripts\python.exe main.py
 ```
 
-Se detiene con `Ctrl + C`. Para liberar la memoria del modelo: `ollama stop qwen3:8b`.
+El bot solo responde con el ordenador encendido. Para liberar la memoria del modelo: `ollama stop qwen3:8b`.
 
 | Problema | Qué revisar |
 | --- | --- |
+| La ventana dice que el bot no funciona | El motivo aparece debajo; «Ver registro» muestra el detalle |
 | Falta `DISCORD_TOKEN` u `OWNER_ID` | Completa ambos en `.env`. `OWNER_ID` es un número |
 | El bot no responde | Message Content Intent, permisos del canal y que escribas desde la cuenta propietaria |
 | «IA no disponible» | `ollama list` debe mostrar `qwen3:8b`. Si Ollama está cerrado, ábrelo |
 | La IA tarda mucho | Otros programas ocupan la memoria gráfica: cierra juegos, fondos animados o navegadores pesados |
-| Faltan noticias o datos | Algún proveedor no ha respondido; el registro de la terminal indica cuál |
+| Faltan noticias o datos | Algún proveedor no ha respondido; el registro indica cuál |
 
 ## 🧪 Comprobaciones
 
@@ -92,7 +99,7 @@ Las pruebas usan datos simulados y no necesitan credenciales. Para ejecutar un c
 .\.venv\Scripts\python.exe tools\validar_real.py intact
 ```
 
-Para medir la calidad del análisis de la IA con casos fijos: `.\.venv\Scripts\python.exe tools\evaluar_ia.py`.
+Para medir la calidad del análisis de la IA con casos fijos: `.\.venv\Scripts\python.exe tools\evaluar_ia.py act` (o `intact`).
 
 GitHub Actions repite las pruebas en cada push a `v0.5-dev` y `main`. El resultado aparece en la pestaña **Actions** del repositorio.
 
@@ -100,6 +107,7 @@ GitHub Actions repite las pruebas en cada push a `v0.5-dev` y `main`. El resulta
 
 ```text
 main.py       Bot y comandos
+app/          Ventana para encender y apagar el bot
 services/     Proveedores, calendarios y generación del informe
 analysis/     Noticias, tendencias, oportunidades y previsión
 ai/           Preparación de evidencias, Qwen y validación de su respuesta

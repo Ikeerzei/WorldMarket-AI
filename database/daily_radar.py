@@ -12,6 +12,8 @@ from services.report_service import generar_informe
 
 ZONA_HORARIA = ZoneInfo("Europe/Madrid")
 
+SIN_IA = "Analisis de IA no disponible"
+
 logger = logging.getLogger(__name__)
 
 
@@ -150,7 +152,7 @@ def comprobar_informe_diario(informe, fecha):
     ia = informe.get("analisis_ia")
 
     if not isinstance(ia, dict):
-        return "Analisis de IA no disponible"
+        return SIN_IA
 
     entrada = ia.get("entrada_activo")
 
@@ -159,18 +161,8 @@ def comprobar_informe_diario(informe, fecha):
 
     valoracion = entrada.get("valoracion")
 
-    confianza = entrada.get("confianza")
-
     if not isinstance(valoracion, str) or not valoracion.strip():
         return "Valoracion de entrada incorrecta"
-
-    if confianza not in {
-        "Alta",
-        "Media",
-        "Baja",
-        "Insuficiente"
-    }:
-        return "Nivel de confianza incorrecto"
 
     # VALIDAR REFERENCIAS
 
@@ -200,10 +192,7 @@ def comprobar_informe_diario(informe, fecha):
 
     # COMPROBAR VALORACIONES CONCLUYENTES
 
-    if (
-        confianza in ("Alta", "Media")
-        and valoracion != "Evidencia insuficiente"
-    ):
+    if valoracion != "Evidencia insuficiente":
         fuentes_activo = [
             referencia
             for referencia in referencias
@@ -348,6 +337,7 @@ def obtener_radar_diario():
         "fundamentales": informe.get("fundamentales"),
         "analisis_ia": informe.get("analisis_ia"),
         "evidencias": informe.get("evidencias", []),
+        "estado_fuentes": informe.get("estado_fuentes", []),
         "errores": informe.get("errores", [])
     }
 
@@ -363,6 +353,11 @@ def obtener_radar_diario():
             "Radar diario no almacenado: %s",
             error
         )
+
+        # SIN IA, LOS DATOS SIGUEN SIENDO VÁLIDOS: SE MUESTRAN, PERO NO SE GUARDAN
+
+        if error == SIN_IA:
+            return informe_diario
 
         raise RuntimeError(error)
 

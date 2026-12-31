@@ -55,10 +55,10 @@ def generar(comando):
         return informe, crear_informe_mercado(informe)
 
     from database.daily_radar import obtener_radar_diario
-    from ui.radar_embed import crear_radar_embed
+    from ui.radar_embed import crear_informe_radar
 
     informe = obtener_radar_diario()
-    return informe, [crear_radar_embed(informe)]
+    return informe, crear_informe_radar(informe)
 
 
 def main():
@@ -70,6 +70,10 @@ def main():
     registro = preparar_entorno(carpeta)
     try:
         informe, tarjetas = generar(comando)
+        from services.calendar_data import consultar_bolsas
+        from ui.mercado_en_vivo import describir_bolsas, poner_bolsas
+
+        poner_bolsas(tarjetas[0], describir_bolsas(consultar_bolsas()))
     finally:
         logging.shutdown()
         print("== REGISTRO")

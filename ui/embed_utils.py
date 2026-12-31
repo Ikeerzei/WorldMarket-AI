@@ -185,9 +185,8 @@ def crear_archivo_informe(embed):
 
 # ENVIAR EL INFORME COMPLETO
 
-async def enviar_informe(ctx, mensaje, informe):
-    """Envía una tarjeta o varias. Si caben juntas, viajan en un único mensaje."""
-    tarjetas = informe if isinstance(informe, list) else [informe]
+async def enviar_informe(ctx, mensaje, tarjetas):
+    """Envía las tarjetas, juntas si caben. Devuelve las que quedan en `mensaje`."""
     try:
         paginas = [pagina for tarjeta in tarjetas for pagina in dividir_embed(tarjeta)]
 
@@ -210,17 +209,17 @@ async def enviar_informe(ctx, mensaje, informe):
                 file=crear_archivo_informe(tarjeta)
             )
 
-        return
+        return []
 
     # VARIAS TARJETAS EN UN SOLO MENSAJE
 
     if (
-        1 < len(paginas) == len(tarjetas) <= MAX_TARJETAS
+        len(paginas) == len(tarjetas) <= MAX_TARJETAS
         and sum(map(len, paginas)) <= MAX_CARACTERES
     ):
         await mensaje.edit(content=None, embeds=paginas)
         logger.info("Informe enviado en un mensaje con %s tarjetas", len(paginas))
-        return
+        return paginas
 
     # EDITAR EL MENSAJE ORIGINAL
 
@@ -240,3 +239,4 @@ async def enviar_informe(ctx, mensaje, informe):
         "Informe enviado en %s mensaje(s)",
         len(paginas)
     )
+    return paginas[:1]

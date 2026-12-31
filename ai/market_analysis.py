@@ -84,7 +84,7 @@ incompleta. En los demás casos responde
 """
 
 
-def _presentar(noticia, limite):
+def presentar(noticia, limite):
     aviso = {
         "negacion_comunicada": "\nAviso: la fuente comunica un desmentido.",
         "disputado_o_contradictorio": "\nAviso: el titular y el texto se contradicen.",
@@ -95,7 +95,7 @@ def _presentar(noticia, limite):
 
 
 def _con_contexto(noticia):
-    return f"{_presentar(noticia, MAX_RESUMEN_REDACTAR)}\nContexto: {mecanismo(noticia)}"
+    return f"{presentar(noticia, MAX_RESUMEN_REDACTAR)}\nContexto: {mecanismo(noticia)}"
 
 
 def _con_letras(noticias):
@@ -111,7 +111,7 @@ def clasificar_noticias(noticias):
     respuesta = consultar_modelo(
         "Clasificar",
         CLASIFICAR,
-        "\n\n".join(f"[{letra}] {_presentar(noticia, MAX_RESUMEN_CLASIFICAR)}" for letra, noticia in letras.items()),
+        "\n\n".join(f"[{letra}] {presentar(noticia, MAX_RESUMEN_CLASIFICAR)}" for letra, noticia in letras.items()),
         objeto({letra: opcion("Alta", "Media", "Baja", "Opinión") for letra in letras}),
         respuesta_maxima=300,
     )
@@ -159,7 +159,7 @@ def _comprobar(borrador, noticias, hechos):
     """Separa los textos aceptados de los descartados, cada uno contra su propia fuente."""
     # Titulares y resumen cuentan hechos: se comparan con lo recibido, sin el contexto que
     # añadimos nosotros, que habla a la vez de subidas y bajadas.
-    originales = {letra: _presentar(noticia, MAX_RESUMEN_REDACTAR) for letra, noticia in noticias.items()}
+    originales = {letra: presentar(noticia, MAX_RESUMEN_REDACTAR) for letra, noticia in noticias.items()}
     fuentes = {letra: _con_contexto(noticia) for letra, noticia in noticias.items()}
     recibido = "\n".join([*hechos.values(), *originales.values()])
     propuestas = {}

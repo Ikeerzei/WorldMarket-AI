@@ -2,6 +2,18 @@
 
 ## V0.5 · En desarrollo
 
+### 31/12/2026 · Bolsas en vivo, aplicación y nuevo `!intact`
+
+- **OPEN o CLOSED** para las bolsas de Nueva York y Ámsterdam en `!act`, `!intact` y el perfil del bot, con festivos, fines de semana y cierres anticipados. El último mensaje de cada comando se actualiza solo, también tras reiniciar el bot.
+- **Aplicación para encender y apagar el bot** (`WorldMarketAI.cmd`), con su estado, el motivo si algo falla y un icono opcional en el escritorio. Ya no se pueden abrir dos bots a la vez.
+- **`!intact` rehecho** con el estilo de `!act`: por qué destaca el activo, qué tiene a favor y en contra, y la empresa en cifras explicadas. La IA da ahora una lectura útil en unos 3 segundos; antes casi siempre respondía «evidencia insuficiente».
+- Corregido un fallo que dejaba `!intact` sin funcionar los días en que JPMorgan pasaba el primer filtro.
+- Las noticias de la empresa son solo las que la nombran en el titular: las de visados ya no aparecen como noticias de Visa.
+- Si la IA no está disponible, `!intact` muestra los datos en lugar de un error, y no guarda ese radar.
+- Corregida la rentabilidad anual de las acciones en USD, que salía siempre vacía.
+- Corregida la evolución semanal y mensual del fondo: podía comparar precios de proveedores distintos.
+- `tools/evaluar_ia.py` mide también `!intact`, con cuatro casos fijos.
+
 ### 30/12/2026 · Nuevo `!act`
 
 - Informe rediseñado en tres tarjetas: datos del fondo y de la bolsa, lectura de la IA, y noticias con agenda y calidad de los datos. Añade la variación diaria, la referencia de mercado y las próximas citas.

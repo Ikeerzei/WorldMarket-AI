@@ -1,6 +1,6 @@
-"""Mide la calidad del análisis de `!act` con un juego fijo de casos. Requiere Ollama.
+"""Mide la calidad de la IA en `!act` e `!intact` con dos juegos fijos de casos. Requiere Ollama.
 
-Uso: python tools/evaluar_ia.py [texto del nombre del caso]
+Uso: python tools/evaluar_ia.py act|intact [texto del nombre del caso]
 """
 
 import json
@@ -77,16 +77,47 @@ def evaluar(caso):
     return analisis, elegidas, sum(map(bool, textos)), len(textos), problemas, segundos
 
 
-def main():
-    os.environ["PYTHON_DOTENV_DISABLED"] = "1"
-    os.environ.setdefault("OLLAMA_MODEL", "qwen3:8b")
-    sys.path.insert(0, str(RAIZ))
-    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
-    logging.disable(logging.CRITICAL)
+def evaluar_radar(caso):
+    """Un texto cuenta como aceptado si lo ha escrito la IA; los de Python son la reserva."""
+    from ai.radar_analysis import FAVORABLE_SIN_CONTRASTAR, valorar_activo
+    from analysis.radar_insights import puntos_del_activo
 
-    filtro = sys.argv[1].casefold() if len(sys.argv) > 1 else ""
-    casos = json.loads((RAIZ / "tests" / "casos_ia.json").read_text(encoding="utf-8"))
-    casos = [caso for caso in casos if filtro in caso["nombre"].casefold()]
+    noticias = [
+        {
+            "id": f"ACTIVO_NOTICIA_{posicion}", "fuente": "CNBC", "fecha": CORTE.isoformat(),
+            "enlace": "https://example.com/noticia", "uso_evidencia": "Actualidad financiera", **noticia,
+        }
+        for posicion, noticia in enumerate(caso.get("noticias", []), start=1)
+    ]
+    inicio = perf_counter()
+    entrada = valorar_activo(
+        {"nombre": "Empresa de prueba", **caso["activo"]}, {"metricas": caso["metricas"]}, [{"id": "RADAR"}, *noticias],
+    )["entrada_activo"]
+    segundos = perf_counter() - inicio
+
+    reserva = {punto for puntos in puntos_del_activo(caso["activo"], caso["metricas"]) for punto in puntos} | {FAVORABLE_SIN_CONTRASTAR}
+    textos = [entrada[clave] for clave in ("motivo", "a_favor", "riesgo")]
+    textos += [entrada["titulares"].get(noticia["id"]) for noticia in noticias]
+    escrito = "\n".join(texto for texto in textos if texto)
+    problemas = [f"dice «{p}»" for p in caso["no_debe_decir"] if re.search(p, escrito, re.IGNORECASE)]
+    if entrada["valoracion"] not in caso["valoraciones"]:
+        problemas.append(f"valora «{entrada['valoracion']}»")
+    aceptados = sum(bool(texto) and texto not in reserva for texto in textos)
+    return entrada, aceptados, len(textos), problemas, segundos
+
+
+def medir_radar(casos):
+    con_texto = apartados = fallidos = 0
+    for caso in casos:
+        entrada, llenos, total, problemas, segundos = evaluar_radar(caso)
+        con_texto, apartados, fallidos = con_texto + llenos, apartados + total, fallidos + bool(problemas)
+        print(f"\n== {caso['nombre']} | {entrada['valoracion']} | {llenos}/{total} textos | {segundos:.0f} s | {problemas or 'correcto'}")
+        for clave in ("motivo", "a_favor", "riesgo", "titulares"):
+            print(f"  {clave}: {entrada[clave]}")
+    return con_texto, apartados, fallidos
+
+
+def medir_mercado(casos):
     con_texto = apartados = fallidos = 0
     for caso in casos:
         analisis, elegidas, llenos, total, problemas, segundos = evaluar(caso)
@@ -99,6 +130,24 @@ def main():
             print(f"  {apartado}: {(analisis[apartado] or {}).get('texto')}")
         for descarte in analisis["descartes"]:
             print(f"  (descartado: {descarte['apartado']} | {descarte['motivo']} | {descarte['texto']})")
+    return con_texto, apartados, fallidos
+
+
+def main():
+    os.environ["PYTHON_DOTENV_DISABLED"] = "1"
+    os.environ.setdefault("OLLAMA_MODEL", "qwen3:8b")
+    sys.path.insert(0, str(RAIZ))
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
+    logging.disable(logging.CRITICAL)
+
+    juegos = {"act": ("casos_ia.json", medir_mercado), "intact": ("casos_radar.json", medir_radar)}
+    if len(sys.argv) < 2 or sys.argv[1] not in juegos:
+        raise SystemExit("Uso: python tools/evaluar_ia.py act|intact [texto del nombre del caso]")
+    archivo, medir = juegos[sys.argv[1]]
+    filtro = sys.argv[2].casefold() if len(sys.argv) > 2 else ""
+    casos = json.loads((RAIZ / "tests" / archivo).read_text(encoding="utf-8"))
+    casos = [caso for caso in casos if filtro in caso["nombre"].casefold()]
+    con_texto, apartados, fallidos = medir(casos)
     print(f"\nTOTAL: {len(casos) - fallidos}/{len(casos)} casos correctos | {con_texto}/{apartados} textos aceptados")
     return 1 if fallidos else 0
 

@@ -57,6 +57,13 @@ MERCADOS = {
 }
 
 
+# BOLSAS CUYO ESTADO SE MUESTRA EN DISCORD
+# Nueva York concentra la mayor parte del índice mundial; en Ámsterdam cotiza IWDA. Se nombran
+# por su ciudad porque otras bolsas europeas tienen festivos distintos.
+
+BOLSAS_VISIBLES = {"XNYS": "Nueva York", "XAMS": "Ámsterdam"}
+
+
 # CARGAR CALENDARIO BURSÁTIL
 
 @lru_cache(maxsize=10)
@@ -167,6 +174,21 @@ def obtener_calendario_mercado(
             "en tiempo real."
         )
     }
+
+
+# ESTADO DE LAS BOLSAS VISIBLES
+
+def consultar_bolsas(ahora=None):
+    """Si cada bolsa está abierta según su horario oficial, y hasta cuándo seguirá así."""
+    ahora = ahora or datetime.now(timezone.utc)
+    bolsas = []
+    for codigo, nombre in BOLSAS_VISIBLES.items():
+        estado = obtener_calendario_mercado(codigo, ahora)
+        cambio = estado["proximo_cierre" if estado["abierto"] else "proxima_apertura"]
+        bolsas.append({
+            "nombre": nombre, "abierta": estado["abierto"], "hasta": datetime.fromisoformat(cambio),
+        })
+    return bolsas
 
 
 # CALENDARIO DEL ETF MSCI WORLD

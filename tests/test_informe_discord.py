@@ -8,8 +8,10 @@ from unittest.mock import AsyncMock
 import discord
 
 from ui.embed_utils import MAX_CARACTERES, enviar_informe
-from ui.formato import fecha_agenda, formato_porcentaje, formato_precio, marca_variacion, texto_seguro
-from ui.report_embed import AMARILLO, GRIS, ROJO, VERDE, crear_informe_mercado
+from ui.formato import (
+    AMARILLO, GRIS, ROJO, VERDE, fecha_agenda, formato_millones, formato_porcentaje, formato_precio, marca_variacion, texto_seguro,
+)
+from ui.report_embed import crear_informe_mercado
 
 
 def fondo(**cambios):
@@ -169,7 +171,9 @@ class PruebasTarjetas(TestCase):
         self.assertNotIn("📈 Evolución del fondo", campos(crear_informe_mercado(informe(fidelity=fidelity))[0]))
         antiguo = fondo(estado_dato="cache_antigua", antiguedad_dias=9)
         tarjeta = crear_informe_mercado(informe(fidelity=antiguo))[0]
-        self.assertIn("Dato guardado hace 9 días", tarjeta.description)
+        self.assertIn("Este valor es de hace 9 días:", tarjeta.description)
+        ayer = fondo(estado_dato="cache_antigua", antiguedad_dias=1)
+        self.assertIn("Este valor es de hace 1 día:", crear_informe_mercado(informe(fidelity=ayer))[0].description)
         self.assertNotIn("📈 Evolución del fondo", campos(tarjeta))
 
     def test_sin_ia_muestra_noticias_originales_con_una_explicacion_general(self):
@@ -240,6 +244,8 @@ class PruebasFormato(TestCase):
     def test_precios_porcentajes_y_fechas(self):
         self.assertEqual([formato_precio(v) for v in (14.77, 14.7, 14.7712, 122, None)],
                          ["14,77 €", "14,70 €", "14,7712 €", "122,00 €", "No disponible"])
+        self.assertEqual([formato_precio(443.11, d) for d in ("USD", "CHF")], ["443,11 $", "443,11 CHF"])
+        self.assertEqual(formato_millones(20983375872.0, "USD"), "20.983 millones de dólares")
         self.assertEqual([formato_porcentaje(v) for v in (1.444, -2.66, True)], ["+1,44 %", "−2,66 %", "No disponible"])
         self.assertEqual([marca_variacion(v) for v in (1, -1, 0.004, None)], ["🟢", "🔴", "⚪", "⚪"])
         momento = datetime(2027, 1, 13, 14, 30)
@@ -266,7 +272,12 @@ class PruebasEnvio(IsolatedAsyncioTestCase):
         self.assertEqual(editar.await_args.kwargs["embed"].title, "0")
         self.assertEqual([llamada.kwargs["embed"].title for llamada in enviar.await_args_list], ["1", "2"])
 
-    async def test_el_radar_sigue_enviando_una_tarjeta(self):
-        enviar, editar = await self.enviar(discord.Embed(title="Radar", description="Texto"))
-        self.assertEqual(editar.await_args.kwargs["embed"].title, "Radar")
-        enviar.assert_not_awaited()
+    async def test_devuelve_las_tarjetas_que_quedan_en_el_mensaje_para_poder_actualizarlas(self):
+        mensaje = SimpleNamespace(edit=AsyncMock())
+        for descripciones, esperadas in ((["a"], ["0"]), (["a", "b"], ["0", "1"]), (["a" * 3000] * 3, ["0"])):
+            tarjetas = [discord.Embed(title=str(n), description=texto) for n, texto in enumerate(descripciones)]
+            with self.subTest(tarjetas=len(tarjetas)):
+                enviadas = await enviar_informe(SimpleNamespace(send=AsyncMock()), mensaje, tarjetas)
+                self.assertEqual([tarjeta.title for tarjeta in enviadas], esperadas)
+        imposible = discord.Embed(title="x").add_field(name="n", value="a" * 1100)
+        self.assertEqual(await enviar_informe(SimpleNamespace(send=AsyncMock()), mensaje, [imposible]), [])

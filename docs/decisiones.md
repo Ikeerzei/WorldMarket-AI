@@ -42,6 +42,7 @@ Reglas actuales:
 - Los precios vienen de Yahoo mediante `yfinance`. El histórico se pide ajustado y excluye el día en curso.
 - Las sesiones se comprueban con `exchange_calendars` (XAMS). Una rentabilidad solo se calcula si no falta ninguna sesión de su periodo.
 - `!act` admite hasta cuatro días de retraso del proveedor y lo avisa. Más allá, el dato no se muestra ni se da a la IA como «la última semana».
+- **OPEN o CLOSED** se calcula con el horario oficial de Nueva York (la mayor parte del índice) y Ámsterdam (donde cotiza IWDA). Se nombran por su ciudad: otras bolsas europeas tienen festivos distintos, como Fráncfort el 31 de diciembre. El fondo Fidelity no abre ni cierra: tiene un valor al día. Cada línea dice hasta cuándo vale, para que un mensaje siga siendo cierto aunque el bot esté apagado y no pueda actualizarlo.
 - El 31/12/2015 fue festivo según [Euronext](https://www.euronext.com/en/trading/trading-hours-holidays), aunque la librería lo marca como sesión; está corregido en `calendar_data.py`.
 
 ## Noticias
@@ -69,9 +70,21 @@ Reglas actuales:
 - **Sin previsión de dirección.** `!act` muestra qué ayuda y qué riesgo vigilar, no si la bolsa subirá: el modelo no ha demostrado saberlo.
 - **Contexto de 8192 tokens y `truncate: false`.** Cabe entero en la GPU de 8 GB. Si algo no cupiera, la petición falla y se ve; antes Ollama recortaba en silencio.
 
-## Presentación de `!act`
+- **`!intact` parte de puntos decididos por Python.** Antes el modelo recibía las cifras de la empresa, rellenaba nueve apartados y casi siempre respondía «evidencia insuficiente». Ahora Python pone en palabras lo que hay a favor y en contra, el modelo lo redacta en tres frases. Si se rechaza la de «a favor» o la del riesgo, se muestra el punto original; sin un motivo fiable, no se publica la valoración. Se retiraron el horizonte y la confianza: eran opiniones del modelo sin respaldo.
+- **Los límites de esos puntos** (por ejemplo, un PER de 25 o más es «alto») son orientativos y están en `analysis/radar_insights.py`. No son reglas de compra ni de venta.
 
-Tres tarjetas en un mensaje, para distinguir de un vistazo lo observado, lo interpretado y la actualidad. Lo primero es el fondo y su valor. No se repiten conclusiones ni aparecen códigos internos, y cada noticia enlaza a su fuente desde el titular.
+- **Una empresa sin cifras suficientes se descarta y se nombra**, sin invalidar el radar. Yahoo no publica el flujo de caja de los bancos: antes, si JPMorgan pasaba el primer filtro, `!intact` fallaba todo el día. Un fallo de consulta sí lo invalida, porque se arregla repitiendo.
+- **Una noticia es de la empresa solo si la nombra en el titular**, con reglas para no confundir Visa con los visados o Amazon con la selva.
+
+## Aplicación de encendido
+
+- **Tkinter**, incluido en Python: sin dependencias nuevas ni instalador. Un icono junto al reloj exigiría una librería externa.
+- **La ventana y el bot son procesos distintos**, así que cerrar la ventana no apaga el bot. Se comunican con archivos en `data/`: un bloqueo que impide tener dos bots, el estado y la orden de apagado. Se descartó un puerto local porque cualquier programa del equipo podría usarlo.
+- **Apagado en dos tiempos:** el bot se cierra por sí mismo y, si un análisis lo retiene más de 12 segundos, se fuerza.
+
+## Presentación de `!act` e `!intact`
+
+Tres tarjetas en un mensaje, para distinguir de un vistazo lo observado, lo interpretado y la actualidad. Lo primero es el fondo, o el activo del radar, y su valor. No se repiten conclusiones ni aparecen códigos internos, y cada noticia enlaza a su fuente desde el titular.
 
 ## Previsión cuantitativa
 
@@ -84,4 +97,4 @@ Límites conocidos:
 
 ## Persistencia
 
-SQLite local en `data/`, fuera de Git. `!intact` conserva el primer radar completo del día en horario de Madrid; si faltan activos o fundamentales, no se guarda. Cada ordenador tiene sus propios datos.
+SQLite local en `data/`, fuera de Git. `!intact` conserva el primer radar completo del día en horario de Madrid; si faltan activos, fundamentales o la IA, no se guarda. Cada ordenador tiene sus propios datos.

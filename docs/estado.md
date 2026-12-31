@@ -1,6 +1,6 @@
 # Estado real de WorldMarketAI
 
-Única fuente sobre qué funciona y con qué garantías. Actualizado el **30/12/2026**, rama `v0.5-dev`. Lo pendiente se planifica en la [hoja de ruta](roadmap.md).
+Única fuente sobre qué funciona y con qué garantías. Actualizado el **31/12/2026**, rama `v0.5-dev`. Lo pendiente se planifica en la [hoja de ruta](roadmap.md).
 
 - **Simulado:** pasa las pruebas automáticas con datos ficticios o servidores locales.
 - **Real:** ejecutado con el proveedor o el modelo verdadero mediante `tools/validar_real.py`.
@@ -8,17 +8,19 @@
 
 | Área | Simulado | Real | Discord | Situación |
 | --- | :-: | :-: | :-: | --- |
-| Comandos y permisos | Sí | — | No | Iker comprobó versiones anteriores; falta repetirlo con la actual |
-| NAV de Fidelity | Sí | Sí | No | 14,77 € a 29/12/2026, con ISIN y clase comprobados. Faltan revisar las condiciones de uso de FT Markets y la hora de valoración |
+| Comandos y permisos | Sí | — | Parcial | Iker ha usado `!act` con la versión del 30/12; falta repetirlo con la actual |
+| NAV de Fidelity | Sí | Sí | Sí | 14,77 € a 29/12/2026, con ISIN y clase comprobados. Las variaciones solo comparan precios del mismo proveedor. Faltan revisar las condiciones de uso de FT Markets y la hora de valoración |
 | IWDA | Sí | Parcial | No | Yahoo no aporta el ISIN y le faltan sesiones: 31/12/2010, 06/03/2026 y 18/12/2026. Por eso no hay rentabilidad mensual ni anual comparable |
 | Composición y empresas | Sí | Sí | No | 1.212 posiciones; se cotizan 12 empresas, un 27,6 % del ETF |
 | Noticias | Sí | Parcial | No | Elige hasta tres, importantes y de temas distintos. Responden 19 de 25 fuentes. Fallan las tres de BLS y la RBA (403), y Damodaran y Attitude Small Caps (más de 1 MB) |
 | Calendario económico | Sí | Sí | No | El calendario de BLS devuelve 403 y se usa su página oficial |
-| Análisis de la IA en `!act` | Sí | Sí | No | Cada texto se comprueba contra su fuente. Supera los 8 casos fijos en unos 10 segundos por análisis, o varias veces más si otros programas ocupan la memoria gráfica. Es un modelo pequeño: aún puede escribir una explicación floja o poco precisa |
+| Análisis de la IA en `!act` | Sí | Sí | Sí | Cada texto se comprueba contra su fuente. Supera los 8 casos fijos en unos 10 segundos por análisis, o varias veces más si otros programas ocupan la memoria gráfica. Es un modelo pequeño: aún puede escribir una explicación floja o poco precisa |
 | Previsión cuantitativa | Sí | Se abstiene | No | Falta la identidad completa de IWDA. El horizonte mensual reúne 66 de las 100 evaluaciones exigidas |
-| Radar `!intact` | Sí | Parcial | No | Analiza 13 de 13 activos, pero la rentabilidad anual de las acciones en USD sale siempre vacía y una entrada favorable siempre se rebaja a «evidencia insuficiente» |
+| Radar `!intact` | Sí | Sí | No | Analiza 13 de 13 activos, con rentabilidad anual también en USD. La IA redacta sobre puntos decididos por Python y supera sus 4 casos fijos en unos 3 segundos. Una entrada favorable nunca se publica: falta comparar el precio con el de empresas parecidas. JPMorgan no se puede evaluar: Yahoo no publica su flujo de caja |
 | Persistencia | Sí | Sí | — | Probada con bases de datos temporales, no con la de Iker |
-| Presentación de `!act` | Sí | Sí | No | Tres tarjetas: datos, lectura de la IA y actualidad. Falta verla en Discord, en móvil y ordenador |
-| Presentación de `!intact` | Sí | Sí | No | Conserva el diseño anterior, más largo y técnico |
+| Presentación de `!act` | Sí | Sí | Escritorio | Aprobada por Iker en ordenador el 31/12/2026. Falta verla en el móvil |
+| Presentación de `!intact` | Sí | Sí | No | Tres tarjetas con el estilo de `!act`: activo, lectura de la IA y empresa en cifras |
+| Bolsas OPEN o CLOSED | Sí | Sí | No | Horario oficial de Nueva York y Ámsterdam, con festivos y cierres anticipados. No detecta suspensiones extraordinarias. Actualiza mensajes y perfil con hasta 15 segundos de retraso |
+| Aplicación de encendido | Sí | Parcial | No | Probada con procesos reales y la conexión a Discord simulada. Falta usarla con la cuenta de Iker |
 
-**Pruebas automáticas:** 148, todas superadas en Windows con Python 3.13. La integración continua las repite en cada push; su último resultado no se ha consultado.
+**Pruebas automáticas:** todas superadas en Windows con Python 3.13 el 31/12/2026. La integración continua las repite en cada push; su último resultado no se ha consultado.

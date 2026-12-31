@@ -748,7 +748,8 @@ def generar_informe(incluir_oportunidades=False):
     # INTERPRETAR CON LA IA
 
     if incluir_oportunidades:
-        interpretar = (lambda: valorar_activo(evidencias)) if oportunidades and oportunidades["destacado"] else None
+        destacado = (oportunidades or {}).get("destacado")
+        interpretar = (lambda: valorar_activo(destacado, fundamentales, evidencias)) if destacado else None
     else:
         hechos = hechos_en_palabras({"tendencias": tendencias}, proximos_eventos(evidencias, corte))
         publicaciones = publicaciones_aptas(evidencias, corte)

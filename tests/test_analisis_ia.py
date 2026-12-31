@@ -6,7 +6,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from ai import market_analysis, radar_analysis
-from ai.prompt_evidence import evidencia_para_modelo, resumen_para_modelo
+from ai.prompt_evidence import resumen_para_modelo
 from ai.text_checks import motivo_de_rechazo, pulir, quitar_ordenes, separar_frases
 
 
@@ -254,55 +254,82 @@ class PruebasTextos(TestCase):
 
 
 class PruebasRadar(TestCase):
-    EVIDENCIAS = [
-        {"id": "FONDO", "datos": {"ultimo_valor": 14.7}},
-        {"id": "RADAR", "datos": {"nombre": "Visa", "rendimiento_mes": 6.9222, "rendimiento_anual": None, "fuente": "https://example.com/v"}},
-        {"id": "FUNDAMENTALES_ACTIVO", "datos": {"metricas": {"per_actual": 35.96, "deuda_total": 22954999808.4}}},
-        *({"id": f"EVENTO_{i}", "nombre": "Inflación", "fecha": "2027-01-13T14:30:00+01:00"} for i in range(1, 6)),
-    ]
+    ACTIVO = {"nombre": "Visa", "rendimiento_relativo": 29, "rendimiento_trimestre": 32, "volatilidad": 23}
+    METRICAS = {"crecimiento_ingresos_pct": 13.2, "crecimiento_beneficios_pct": 21.9, "per_actual": 36}
+    EVIDENCIAS = [{"id": "FONDO"}, {"id": "RADAR"}, {"id": "FUNDAMENTALES_ACTIVO"}]
 
-    def valorar(self, **cambios):
-        entrada = {
-            "valoracion": "Mejor esperar", "horizonte": "Largo plazo (mas de 1 ano)", "confianza": "Alta",
-            "motivo": "La empresa crece, pero su precio ya es exigente.", "riesgo": "Un menor consumo reduciría sus ingresos.",
-            "fuentes": ["RADAR", "FUNDAMENTALES_ACTIVO"], "que_esperar": "Los próximos resultados.",
-            "cuando_revisar": "Tras el dato de inflación.", "condicion_cambio": "Una valoración más baja.", **cambios,
+    def valorar(self, metricas=METRICAS, activo=ACTIVO, evidencias=EVIDENCIAS, verificar=None, **cambios):
+        borrador = {
+            "valoracion": "Mejor esperar", "motivo": "La empresa crece, pero su precio ya es alto.",
+            "a_favor": "Sus ventas crecen y eso ayuda a largo plazo.", "riesgo": "Podría perder parte de su subida.", **cambios,
         }
-        modelo = ModeloSimulado(Valorar=entrada)
-        with patch.object(radar_analysis, "consultar_modelo", side_effect=modelo):
-            return radar_analysis.valorar_activo(self.EVIDENCIAS)["entrada_activo"], modelo
+        modelo = ModeloSimulado(Valorar=borrador, Verificar=verificar)
+        with patch.object(radar_analysis, "consultar_modelo", side_effect=modelo), \
+                patch.object(market_analysis, "consultar_modelo", side_effect=modelo):
+            return radar_analysis.valorar_activo(activo, {"metricas": metricas}, evidencias)["entrada_activo"], modelo
 
-    def test_solo_recibe_lo_que_afecta_al_activo(self):
+    def test_lee_puntos_en_palabras_y_conserva_lo_respaldado(self):
         entrada, modelo = self.valorar()
-        leido = json.loads(modelo.mensajes["Valorar activo"])
-        self.assertEqual([e["id"] for e in leido], ["RADAR", "FUNDAMENTALES_ACTIVO", "EVENTO_1", "EVENTO_2", "EVENTO_3"])
-        self.assertEqual(leido[0]["datos"], {"nombre": "Visa", "rendimiento_mes": 6.92})
-        self.assertEqual(modelo.formatos["Valorar activo"]["properties"]["fuentes"]["items"]["enum"], ["RADAR", "FUNDAMENTALES_ACTIVO"])
-        self.assertEqual((entrada["valoracion"], entrada["confianza"]), ("Mejor esperar", "Media"))
+        leido = modelo.mensajes["Valorar activo"]
+        self.assertIn("A favor: Sus ventas y sus beneficios crecen", leido)
+        self.assertIn("En contra: Su precio es alto", leido)
+        self.assertNotRegex(leido, r"\d")
+        self.assertEqual(entrada["valoracion"], "Mejor esperar")
+        self.assertEqual(entrada["a_favor"], "Sus ventas crecen y eso ayuda a largo plazo.")
+        self.assertEqual(entrada["fuentes"], ["RADAR", "FUNDAMENTALES_ACTIVO"])
 
-    def test_se_abstiene_si_no_puede_sostener_la_valoracion(self):
+    def test_cada_texto_se_contrasta_con_su_lado(self):
+        _, modelo = self.valorar()
+        casos = {parte.split("]")[0].strip("["): parte for parte in modelo.mensajes["Verificar"].split("\n\n")}
+        self.assertEqual(set(casos), {"motivo", "a_favor", "riesgo"})
+        self.assertNotIn("precio es alto", casos["a_favor"])
+        self.assertNotIn("Sus ventas y sus beneficios crecen", casos["riesgo"])
+
+    def test_un_texto_rechazado_se_sustituye_por_el_de_python(self):
         for cambios in (
-            {"fuentes": []}, {"valoracion": "Entrada favorable"}, {"valoracion": "Evidencia insuficiente"},
-            {"motivo": "Subirá un 31 % el próximo año."}, {"riesgo": "Conviene comprar ahora."},
+            {"a_favor": "Conviene comprar ahora mismo.", "riesgo": "Caerá un 31 % este año."},
+            {"verificar": lambda formato: dict.fromkeys(formato["properties"], "no_respaldada")},
         ):
             with self.subTest(cambios=cambios):
                 entrada, _ = self.valorar(**cambios)
-                self.assertEqual(entrada["valoracion"], "Evidencia insuficiente")
-                self.assertEqual(entrada["confianza"], "Insuficiente")
-                self.assertEqual(entrada["fuentes"], [])
+                self.assertEqual(entrada["a_favor"], "Sus ventas y sus beneficios crecen respecto a hace un año.")
+                self.assertTrue(entrada["riesgo"].startswith("Su precio es alto"))
 
-    def test_los_textos_secundarios_tambien_se_comprueban(self):
-        entrada, _ = self.valorar(que_esperar="Que llegue hasta 310 USD.", condicion_cambio="Conviene comprar ahora mismo.")
-        self.assertEqual((entrada["que_esperar"], entrada["condicion_cambio"]), ("No determinado", "No determinado"))
-        self.assertEqual(entrada["valoracion"], "Mejor esperar")
+    def test_sin_una_explicacion_fiable_no_hay_valoracion(self):
+        for motivo in ("Conviene vender ahora mismo.", ""):
+            with self.subTest(motivo=motivo):
+                entrada, _ = self.valorar(valoracion="Entrada desfavorable", motivo=motivo)
+                self.assertEqual((entrada["valoracion"], entrada["motivo"]), ("Evidencia insuficiente", None))
 
-    def test_exige_un_activo_destacado(self):
+    def test_la_ia_puede_nombrar_a_la_empresa_analizada_y_a_ninguna_otra(self):
+        frase = "{} vende más que hace un año y eso ayuda a largo plazo."
+        for nombrada, valida in (("Nvidia", True), ("Tesla", False)):
+            with self.subTest(nombrada=nombrada):
+                entrada, _ = self.valorar(activo={**self.ACTIVO, "nombre": "Nvidia"}, a_favor=frase.format(nombrada))
+                self.assertIs(entrada["a_favor"] == frase.format(nombrada), valida)
+
+    def test_no_publica_una_entrada_favorable_ni_una_prudente_sin_motivos(self):
+        entrada, _ = self.valorar(valoracion="Entrada favorable")
+        self.assertEqual(entrada["valoracion"], "Evidencia insuficiente")
+        self.assertIn("todavía no puede comprobar si el precio es razonable", entrada["motivo"])
+        sin_frenos = {"rendimiento_relativo": 3, "nombre": "Visa"}
+        entrada, _ = self.valorar(metricas={"crecimiento_ingresos_pct": 5}, activo=sin_frenos)
+        self.assertEqual((entrada["valoracion"], entrada["motivo"], entrada["riesgo"]), (
+            "Evidencia insuficiente", None, None))
+
+    def test_traduce_los_titulares_y_respeta_los_desmentidos(self):
+        propia = {
+            **noticia(titulo="Visa denies plan to raise fees"), "id": "ACTIVO_NOTICIA_1", "negacion_comunicada": True,
+            "uso_evidencia": "Actualidad financiera", "enlace": "https://example.com/1", "fecha": "2026-12-29T10:00:00+00:00",
+        }
+        for titular, valido in (("Visa niega que vaya a subir sus comisiones", True), ("Visa subirá sus comisiones", False)):
+            with self.subTest(titular=titular):
+                entrada, _ = self.valorar(evidencias=[*self.EVIDENCIAS, propia], titulares={"A": titular})
+                self.assertEqual(entrada["titulares"], {"ACTIVO_NOTICIA_1": titular} if valido else {})
+
+    def test_exige_datos_del_activo(self):
         with self.assertRaises(ValueError):
-            radar_analysis.valorar_activo(self.EVIDENCIAS[:1])
-
-    def test_la_version_breve_conserva_ceros_y_falsos(self):
-        datos = {"rendimiento_mes": 0.0, "senal_positiva": False, "vacio": [], "infinito": float("inf")}
-        self.assertEqual(evidencia_para_modelo({"id": "RADAR", "datos": datos})["datos"], {"rendimiento_mes": 0.0, "senal_positiva": False})
+            self.valorar(metricas={}, activo={"nombre": "Visa"})
 
 
 class PruebasCasos(TestCase):
@@ -314,3 +341,6 @@ class PruebasCasos(TestCase):
                 posiciones = set(range(len(caso["noticias"])))
                 self.assertLessEqual(set(caso["debe_elegir"]) | set(caso["no_debe_elegir"]), posiciones)
                 self.assertLessEqual({"mercado", "eventos", "no_debe_decir"}, set(caso))
+        for caso in json.loads((Path(__file__).parent / "casos_radar.json").read_text(encoding="utf-8")):
+            with self.subTest(caso=caso["nombre"]):
+                self.assertLessEqual({"activo", "metricas", "valoraciones", "no_debe_decir"}, set(caso))

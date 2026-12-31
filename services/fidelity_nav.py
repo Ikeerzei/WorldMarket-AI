@@ -116,10 +116,15 @@ def _incorporar_variaciones(datos):
             datos["fecha_referencia"]
         ).date()
 
-        historial = obtener_historial_fidelity_nav(
-            FIDELITY_ISIN,
-            fecha_desde=(fecha_final - timedelta(days=40)).isoformat(),
-        )
+        # Cada proveedor redondea a su manera: solo son comparables los precios del mismo.
+        historial = [
+            observacion
+            for observacion in obtener_historial_fidelity_nav(
+                FIDELITY_ISIN,
+                fecha_desde=(fecha_final - timedelta(days=40)).isoformat(),
+            )
+            if observacion.get("proveedor") == datos.get("proveedor")
+        ]
 
     except Exception as error:
         logger.warning(

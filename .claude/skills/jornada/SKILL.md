@@ -1,6 +1,6 @@
 ---
 name: jornada
-description: Abre o cierra una sesión de trabajo de WorldMarketAI manteniendo sincronizados los dos ordenadores mediante GitHub. Úsalo con "inicio" al empezar, o con "fin" cuando Iker pida guardar, subir o terminar la jornada.
+description: Abre o cierra una sesión de trabajo de WorldMarketAI y la mantiene sincronizada con GitHub. Úsalo con "inicio" al empezar, o con "fin" cuando Iker pida guardar, subir o terminar la jornada.
 argument-hint: "inicio | fin"
 ---
 
@@ -8,7 +8,7 @@ argument-hint: "inicio | fin"
 
 1. `git fetch origin` y `git status --short --branch`. La rama debe ser `v0.5-dev`.
 2. Sin cambios locales y por detrás de GitHub: `git pull --ff-only origin v0.5-dev`. Si hay cambios locales o las ramas han divergido, no toques nada y explica la situación.
-3. Comprueba qué hay en este equipo: `.venv`, Ollama y `qwen3:8b`. El PC del instituto puede no tener Python.
+3. Comprueba qué hay en este equipo: `.venv`, Ollama y `qwen3:8b`.
 4. Resume en pocas líneas el último commit y el siguiente paso de `docs/roadmap.md`.
 
 ## fin

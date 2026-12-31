@@ -290,11 +290,12 @@ def buscar_oportunidades():
             "Referencia del mercado desactualizada"
         )
 
+    # El mismo plazo que los precios: con menos, las acciones en USD se quedan sin rentabilidad anual.
     try:
         cambios = obtener_cierres(
             "EURUSD=X",
             "USD",
-            periodo="6mo"
+            periodo="2y"
         )
 
     except Exception:
@@ -431,6 +432,7 @@ def buscar_oportunidades_con_fundamentales():
 
     evaluados = []
     pendientes = []
+    sin_datos = []
 
     for activo in radar["candidatos"]:
         # EVALUACIÓN FUNDAMENTAL EXCLUSIVA DE EMPRESAS
@@ -444,15 +446,10 @@ def buscar_oportunidades_con_fundamentales():
 
             evaluacion = evaluar_fundamentales(datos)
 
+            # Yahoo no publica todas las cifras de algunas empresas, como el flujo de caja de los bancos.
+            # Repetir la consulta no lo arregla: se descartan y se dice, sin invalidar el radar.
             if evaluacion is None:
-                pendientes.append({
-                    "simbolo": activo["simbolo"],
-                    "motivo": (
-                        "Datos insuficientes o tipo "
-                        "de activo no admitido"
-                    )
-                })
-
+                sin_datos.append(activo["nombre"])
                 continue
 
             evaluados.append({
@@ -519,6 +516,8 @@ def buscar_oportunidades_con_fundamentales():
     radar["candidatos_evaluados"] = evaluados
 
     radar["evaluaciones_pendientes"] = pendientes
+
+    radar["empresas_sin_datos"] = sin_datos
 
     radar["total_evaluados"] = len(evaluados)
 

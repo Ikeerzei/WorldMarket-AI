@@ -23,7 +23,8 @@ description: Comprueba WorldMarketAI tras un cambio de código. Ejecuta la suite
    Si el cambio afecta a `ai/` o a la selección de noticias, mide también la calidad con los casos fijos (alrededor de un minuto). Todos deben salir correctos, y hay que leer los textos: las reglas no detectan todos los errores:
 
    ```bash
-   .venv/Scripts/python.exe tools/evaluar_ia.py
+   .venv/Scripts/python.exe tools/evaluar_ia.py act
+   .venv/Scripts/python.exe tools/evaluar_ia.py intact
    ```
 
 3. Lee el informe como lo haría Iker: ¿se contradice, inventa, repite o queda vacío? Que termine sin errores no significa que esté bien.

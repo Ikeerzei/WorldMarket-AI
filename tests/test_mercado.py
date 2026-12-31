@@ -443,7 +443,7 @@ class PruebasFidelityCache(TestCase):
         self.assertEqual(recuperado["proveedor"], "FT Markets")
         tarjeta = crear_informe_mercado({"fidelity": recuperado})[0]
         self.assertIn("123,45 €", tarjeta.description)
-        self.assertIn("Dato guardado hace 3 días", tarjeta.description)
+        self.assertIn("Este valor es de hace 3 días", tarjeta.description)
         self.assertEqual(len(tarjeta.fields), 0)
 
     def test_nav_corregido_del_mismo_dia_actualiza_la_cache(self):
@@ -673,6 +673,27 @@ class PruebasFidelityCache(TestCase):
         self.assertIsNone(resultado["variacion_semanal"])
         self.assertIsNone(resultado["variacion_mensual"])
 
+    def test_solo_compara_precios_del_mismo_proveedor(self):
+        def nav(fecha, valor, proveedor, consulta):
+            return {
+                "isin_esperado": market_data.FIDELITY_ISIN, "identificador_contrastado": True, "estado_dato": "actual",
+                "fecha_referencia": fecha, "fecha_consulta": f"{consulta}T10:00:00+01:00", "proveedor": proveedor,
+                "ultimo_valor": valor, "divisa": "EUR",
+            }
+
+        with tempfile.TemporaryDirectory() as temporal:
+            ruta = Path(temporal)
+            with patch.object(storage, "CARPETA_DATOS", ruta), patch.object(storage, "RUTA_DB", ruta / "prueba.db"):
+                storage.guardar_fidelity_nav(nav("2026-12-01", 14.483, "Otro proveedor", "2026-12-02"))
+                actual = {
+                    **nav("2026-12-29", 14.77, "FT Markets", "2026-12-30"),
+                    "historial_nav": [nav("2026-12-01", 14.48, "FT Markets", "2026-12-30")],
+                }
+                with patch.object(fidelity_nav, "consultar_proveedor", return_value=actual):
+                    resultado = fidelity_nav.obtener_fidelity(corte=instante("2026-12-30T12:00:00Z"))
+
+        self.assertAlmostEqual(resultado["variacion_mensual"], (14.77 / 14.48 - 1) * 100)
+
 
 class PruebasInformeMercado(TestCase):
     @classmethod
@@ -754,12 +775,16 @@ class PruebasInformeMercado(TestCase):
             calcular_calendario = contextos.enter_context(patch.object(
                 self.informes, "obtener_calendario_msci", side_effect=simular_calendario
             ))
-            for nombre in ("analizar_mercado", "valorar_activo"):
-                contextos.enter_context(patch.object(self.informes, nombre, side_effect=simular_ollama))
+            contextos.enter_context(patch.object(self.informes, "analizar_mercado", side_effect=simular_ollama))
+            contextos.enter_context(patch.object(
+                self.informes, "valorar_activo",
+                side_effect=lambda destacado, fundamentales, evidencias: simular_ollama(evidencias, (destacado, fundamentales)),
+            ))
             guardar = contextos.enter_context(patch.object(self.informes, "guardar_informe", return_value=1))
             oportunidades = contextos.enter_context(patch.object(
                 self.informes, "buscar_oportunidades_con_fundamentales", return_value={
                     "destacado": activo, "activos_analizados": 13, "activos_totales": 13,
+                    "fundamentales_destacado": {"metricas": {"per_actual": 30}},
                 }
             ))
             informe = self.informes.generar_informe(incluir_oportunidades=incluir_oportunidades)
@@ -802,3 +827,4 @@ class PruebasInformeMercado(TestCase):
         informe, leido = self.generar(incluir_oportunidades=True, activo={"nombre": "Visa", "simbolo": "V"})
         self.assertIsNotNone(informe["analisis_ia"])
         self.assertIn("RADAR", [evidencia["id"] for evidencia in leido[0][0]])
+        self.assertEqual(leido[0][1], ({"nombre": "Visa", "simbolo": "V"}, {"metricas": {"per_actual": 30}}))

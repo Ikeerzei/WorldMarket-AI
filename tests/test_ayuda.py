@@ -222,7 +222,7 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
 
             for nombre, servicio, diseno in (
                 ("act", "generar_informe", "crear_informe_mercado"),
-                ("intact", "obtener_radar_diario", "crear_radar_embed"),
+                ("intact", "obtener_radar_diario", "crear_informe_radar"),
             ):
                 iniciado = asyncio.Event()
                 finalizar = asyncio.Event()
@@ -237,12 +237,14 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
                     patch.object(asyncio, "to_thread", side_effect=simular_analisis) as trabajo,
                     patch.object(commands.Context, "typing"),
                     patch.object(self.main, diseno),
+                    patch.object(self.main, "mercado", AsyncMock()),
                     patch.object(self.main, "enviar_informe") as enviar_informe,
                 ):
                     analisis = asyncio.create_task(self.invocar(f"!{nombre}", servidor=True))
                     try:
                         await asyncio.wait_for(iniciado.wait(), timeout=1)
                         self.assertTrue(self.main.bloqueo_analisis.locked())
+                        self.assertIsNotNone(self.main.mensaje_en_curso)
                         for ayuda in ("!ayuda", "!help"):
                             envio, abrir_md = await asyncio.wait_for(self.invocar(ayuda, servidor=True), timeout=1)
                             envio.assert_awaited_once()
@@ -373,13 +375,38 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
                 abrir_md.assert_not_awaited()
                 consulta.assert_not_called()
 
-                diseno = "crear_informe_mercado" if nombre == "act" else "crear_radar_embed"
+                diseno = "crear_informe_mercado" if nombre == "act" else "crear_informe_radar"
                 with (
                     patch.object(commands.Context, "typing"),
                     patch.object(self.main, diseno) as crear_embed,
+                    patch.object(self.main, "mercado", AsyncMock()) as mercado,
                     patch.object(self.main, "enviar_informe", new_callable=AsyncMock) as enviar,
                 ):
                     await self.invocar(f"!{nombre}")
+                    self.assertIsNone(self.main.mensaje_en_curso)
+                mercado.anadir.assert_awaited_once_with(crear_embed.return_value)
+                self.assertEqual(mercado.seguir.await_args.args[0], nombre)
+                self.assertIs(mercado.seguir.await_args.args[2], enviar.return_value)
+                self.assertIsNone(self.main.mensaje_en_curso)
                 consulta.assert_called_once_with()
                 crear_embed.assert_called_once_with(consulta.return_value)
                 enviar.assert_awaited_once()
+
+    async def test_el_mensaje_solo_se_puede_cancelar_mientras_se_analiza(self):
+        en_curso = []
+
+        async def enviar(*_):
+            en_curso.append(self.main.mensaje_en_curso)
+            return []  # Un informe que no cabe se manda como archivo: no hay tarjetas que actualizar.
+
+        with (
+            patch.object(self.main, "generar_informe", side_effect=lambda: en_curso.append(self.main.mensaje_en_curso)),
+            patch.object(self.main, "crear_informe_mercado"),
+            patch.object(commands.Context, "typing"),
+            patch.object(self.main, "mercado", AsyncMock()) as mercado,
+            patch.object(self.main, "enviar_informe", side_effect=enviar),
+        ):
+            await self.invocar("!act")
+        self.assertIsNotNone(en_curso[0])
+        self.assertIsNone(en_curso[1])
+        mercado.seguir.assert_not_awaited()

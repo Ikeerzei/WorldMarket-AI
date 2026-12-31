@@ -25,20 +25,22 @@ Si un documento contradice al código, manda el código: comprueba y corrige el 
 
 | Ruta | Responsabilidad |
 | --- | --- |
-| `main.py` | Bot, comandos `!act`, `!intact` y `!ayuda` (alias `!help`), acceso exclusivo del propietario y bloqueo de análisis simultáneos |
+| `main.py` | Bot, comandos `!act`, `!intact` y `!ayuda` (alias `!help`), acceso exclusivo del propietario, bloqueo de análisis simultáneos y tareas continuas |
+| `app/`, `WorldMarketAI.cmd` | Ventana para encender y apagar el bot. `proceso.py` es el protocolo entre la ventana y `main.py`; `ventana.py`, solo el dibujo |
 | `services/report_service.py` | Orquesta el informe: consultas, análisis, evidencias, IA y guardado |
 | `services/market_data.py`, `fidelity_nav.py` | NAV de Fidelity (página pública de FT Markets, con ISIN y clase comprobados), IWDA (Yahoo) y último NAV guardado |
 | `services/` (resto) | Composición (iShares), cotizaciones y fundamentales (Yahoo), RSS y calendarios |
 | `analysis/` | Reglas deterministas: noticias, eventos, tendencias, oportunidades, valoración y previsión cuantitativa |
 | `analysis/market_insights.py` | Elige las noticias y citas de `!act` y describe la bolsa en palabras |
+| `analysis/radar_insights.py` | Puntos a favor y en contra del activo de `!intact`, en palabras |
 | `ai/market_analysis.py` | Análisis de `!act`: clasificar, redactar y verificar |
-| `ai/radar_analysis.py` | Valoración del activo de `!intact` |
+| `ai/radar_analysis.py` | Análisis de `!intact`: redactar y verificar |
 | `ai/text_checks.py` | Reglas que debe superar cualquier texto de la IA antes de mostrarse |
-| `ai/ollama_client.py`, `prompt_evidence.py` | Comunicación con Ollama y versión breve de las evidencias |
-| `database/` | SQLite: noticias, precios, NAV, informes y primer radar válido del día (`Europe/Madrid`) |
-| `ui/` | Tarjetas, formato común, paginación y límites de Discord |
+| `ai/ollama_client.py`, `prompt_evidence.py` | Comunicación con Ollama y versión breve de las noticias |
+| `database/` | SQLite: noticias, precios, NAV, informes, primer radar válido del día (`Europe/Madrid`) y últimos mensajes que se actualizan en vivo |
+| `ui/` | Tarjetas, formato común, paginación y límites de Discord. `mercado_en_vivo.py` mantiene OPEN o CLOSED al día |
 | `tools/validar_real.py` | Ejecuta `!act` o `!intact` reales sin Discord ni datos de Iker |
-| `tools/evaluar_ia.py` | Mide el análisis de `!act` con los casos fijos de `tests/casos_ia.json` |
+| `tools/evaluar_ia.py` | Mide la IA de `!act` o `!intact` con los casos fijos de `tests/casos_ia.json` y `tests/casos_radar.json` |
 | `tests/` | Pruebas `unittest`, incluido el diagnóstico general |
 
 `!act`: `main.py` → `report_service.py` → proveedores → `analysis/` → evidencias → `ai/` → `ui/report_embed.py`. `!intact` devuelve el radar guardado hoy o lo genera con el mismo servicio.
@@ -81,4 +83,4 @@ La primera orden ejecuta toda la suite; la segunda, un solo módulo. En Bash usa
 - No cambies la configuración de Windows, Git, Discord u Ollama, ni toques copias del proyecto fuera de esta carpeta.
 - Trabaja en `v0.5-dev`. No toques `main`, no uses `--force`, no hagas resets destructivos ni borres ramas.
 - Commit, push, merge y publicación requieren autorización de Iker.
-- El proyecto se usa desde dos ordenadores: sincroniza con `git pull --ff-only` antes de empezar. El del instituto puede no tener Python ni Ollama.
+- El proyecto se usa solo desde el ordenador de casa. Comprueba con `git fetch` que está al día con GitHub antes de empezar.
