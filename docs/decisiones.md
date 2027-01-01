@@ -100,6 +100,12 @@ Revisadas el 01/01/2027, pensando en un bot privado, de un solo usuario y sin á
 - **La ventana y el bot son procesos distintos**, así que cerrar la ventana no apaga el bot. Se comunican con archivos en `data/`: un bloqueo que impide tener dos bots, el estado y la orden de apagado. Se descartó un puerto local porque cualquier programa del equipo podría usarlo.
 - **Apagado en dos tiempos:** el bot se cierra por sí mismo y, si un análisis lo retiene más de 12 segundos, se fuerza.
 
+### Claude en directo
+
+- **Lee los registros locales de Claude Code** (`~/.claude/projects`), que se escriben de todas formas. Se descartaron los «hooks», que se ejecutan en cada acción y exigen cambiar la configuración, y que Claude informe por sí mismo, que gastaría tokens.
+- **El formato de esos registros no está documentado.** Una actualización puede cambiarlo; entonces la vista quedaría vacía, sin afectar al bot.
+- **Solo muestra el tipo de acción, el archivo y la descripción** de cada orden. Nunca la orden ni su contenido, que podrían incluir datos privados.
+
 ## Presentación de `!act` e `!intact`
 
 Tres tarjetas en un mensaje, para distinguir de un vistazo lo observado, lo interpretado y la actualidad. Lo primero es el fondo, o el activo del radar, y su valor. No se repiten conclusiones ni aparecen códigos internos, y cada noticia enlaza a su fuente desde el titular.

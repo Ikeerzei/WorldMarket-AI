@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.proceso import RAIZ, Control, leer_estado, ruta_registro
+from app.vista_claude import VistaClaude
 
 
 ICONO = Path(__file__).with_name("icono.ico")
@@ -90,9 +91,13 @@ class Ventana:
             raiz, text="Puedes cerrar esta ventana: el bot sigue como esté.", bg=FONDO, fg=SUAVE, font=(FUENTE, 9),
         ).pack(pady=(14, 4))
         enlaces = tk.Frame(raiz, bg=FONDO)
-        enlaces.pack(pady=(0, 16))
+        enlaces.pack(pady=(0, 4))
         self.registro = self.enlace(enlaces, "Ver registro", self.ver_registro)
         self.acceso = self.enlace(enlaces, "Crear icono en el escritorio", self.poner_icono)
+        directo = tk.Frame(raiz, bg=FONDO)
+        directo.pack(pady=(0, 16))
+        self.enlace(directo, "Ver a Claude en directo", self.ver_claude)
+        self.vista = None
         self.refrescar()
 
     def enlace(self, padre, texto, accion):
@@ -136,6 +141,13 @@ class Ventana:
         self.registro.config(text="Ver registro" if ruta.exists() else "Aún no hay registro")
         if ruta.exists():
             os.startfile(ruta)
+
+    def ver_claude(self):
+        """Una sola vista: si ya está abierta, se trae al frente."""
+        if self.vista is None or not self.vista.abierta():
+            self.vista = VistaClaude(self.raiz)
+        self.vista.ventana.deiconify()
+        self.vista.ventana.lift()
 
     def poner_icono(self):
         self.acceso.config(text="Icono creado" if crear_acceso_directo() else "No se ha podido crear el icono")

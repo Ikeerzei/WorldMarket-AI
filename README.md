@@ -72,6 +72,8 @@ En el [portal de desarrolladores de Discord](https://discord.com/developers/appl
 
 Haz doble clic en `WorldMarketAI.cmd` y pulsa **Encender**. La ventana indica si el bot está conectado y permite apagarlo; puedes cerrarla sin que el bot se apague. Con «Crear icono en el escritorio» se abre como cualquier otro programa.
 
+**Ver a Claude en directo** abre una vista animada de lo que hace Claude Code en este proyecto: qué está haciendo, qué agentes trabajan y por qué paso va. Solo lee los registros que Claude Code guarda en este ordenador: no envía nada ni gasta tokens.
+
 También funciona desde la terminal, y se detiene con `Ctrl + C`:
 
 ```powershell
@@ -112,7 +114,7 @@ GitHub Actions repite las pruebas en cada push a `v0.5-dev` y `main`. El resulta
 
 ```text
 main.py       Bot y comandos
-app/          Ventana para encender y apagar el bot
+app/          Ventana para encender y apagar el bot, y vista de Claude en directo
 services/     Proveedores, calendarios y generación del informe
 analysis/     Noticias, tendencias, oportunidades y movimiento normal de la bolsa
 ai/           Preparación de evidencias, Qwen y validación de su respuesta

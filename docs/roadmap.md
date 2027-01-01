@@ -31,5 +31,5 @@ Ideas sin compromiso; cada una necesita la aprobación de Iker antes de empezar.
 - Informes semanales y mensuales, e históricos comparados.
 - Relación entre acontecimientos, sectores y mercados.
 - Modelos predictivos más avanzados, siempre evaluados fuera de muestra.
-- **Aplicación de encendido con diseño propio** de Iker y una vista gráfica, en directo, de lo que hace el bot: cada proveedor, cálculo y petición a la IA. Hoy no hay agentes ni orquestador dentro del bot; antes hay que decidir qué se quiere representar.
+- **Aplicación de encendido con el diseño que elija Iker.** La vista «Claude en directo» ya existe (01/01/2027); podría añadirse otra igual para los pasos del bot: proveedores, cálculos y peticiones a la IA.
 - Alertas personalizadas, Telegram y panel web.

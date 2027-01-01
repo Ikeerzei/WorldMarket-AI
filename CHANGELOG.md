@@ -1,5 +1,9 @@
 # Historial de cambios
 
+## Después de V0.5 · En desarrollo
+
+- **Claude en directo**: la aplicación puede abrir una vista animada con lo que hace Claude Code en el proyecto, sus agentes, las últimas acciones y el paso actual. Lee los registros locales, sin gastar tokens.
+
 ## V0.5 · 01/01/2027
 
 ### 01/01/2027 · Seguridad y textos de la IA

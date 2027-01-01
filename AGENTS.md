@@ -27,6 +27,7 @@ Si un documento contradice al código, manda el código: comprueba y corrige el 
 | --- | --- |
 | `main.py` | Bot, comandos `!act`, `!intact` y `!ayuda` (alias `!help`), acceso exclusivo del propietario, bloqueo de análisis simultáneos y tareas continuas |
 | `app/`, `WorldMarketAI.cmd` | Ventana para encender y apagar el bot. `proceso.py` es el protocolo entre la ventana y `main.py`; `ventana.py`, solo el dibujo |
+| `app/actividad.py`, `app/vista_claude.py` | «Claude en directo»: lectura de los registros locales de Claude Code y su dibujo animado. No forma parte del bot |
 | `services/report_service.py` | Orquesta el informe: consultas, análisis, evidencias, IA y guardado |
 | `services/market_data.py`, `fidelity_nav.py` | NAV de Fidelity (API de EODHD, con ISIN, clase y divisa comprobados), IWDA (Yahoo) y último NAV guardado |
 | `services/descarga_segura.py` | Descarga con límites de red: RSS, NAV, calendarios y composición |

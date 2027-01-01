@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 
 RAIZ = Path(__file__).resolve().parent.parent
-CARPETAS = ("ai", "analysis", "database", "services", "tests", "tools", "ui")
+CARPETAS = ("ai", "analysis", "app", "database", "services", "tests", "tools", "ui")
 ZONA_HORARIA = ZoneInfo("Europe/Madrid")
 
 
