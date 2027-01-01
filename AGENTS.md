@@ -30,6 +30,7 @@ Si un documento contradice al código, manda el código: comprueba y corrige el 
 | `app/proceso.py` | Encendido, apagado, estado e historial del bot. Lo comparten la aplicación y `main.py` |
 | `app/web/` | Diseño: `mercado.js` (fondo), `claude.js` (flujo de Claude Actions) y `app.js` (pestañas). Sin internet ni librerías |
 | `app/actividad.py` | Datos de «Claude Actions», leídos de los registros locales de Claude Code. No forma parte del bot |
+| `app/orquestador.py` | Encargo que recibe Claude con cada mensaje: tarea, herramientas y pautas. Lo llama `.claude/hooks/orquestador.py` |
 | `services/report_service.py` | Orquesta el informe: consultas, análisis, evidencias, IA y guardado |
 | `services/fidelity_nav.py` | Valor del fondo, con ISIN, clase y divisa comprobados |
 | `services/eodhd.py`, `ishares.py`, `cambio_euro.py` | Proveedores: precios y fondo, documento de IWDA y cambio del BCE |

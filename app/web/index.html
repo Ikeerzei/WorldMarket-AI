@@ -26,8 +26,7 @@
     <g id="i-Otros"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></g>
     <g id="i-tu"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c.7-4 3.5-6 7.5-6s6.8 2 7.5 6"/></g>
     <g id="i-respuesta"><path d="M4 5.5h16v10.5H11L6.5 20v-4H4z"/><path d="m8.5 10.8 2.3 2.2 4.7-4.5"/></g>
-    <g id="i-modelo"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M10 3.5v3M14 3.5v3M10 17.5v3M14 17.5v3M3.5 10h3M3.5 14h3M17.5 10h3M17.5 14h3"/></g>
-    <g id="i-contexto"><ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v6c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12v6c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-6"/></g>
+    <g id="i-orquestador"><rect x="4.5" y="8" width="15" height="11" rx="3"/><path d="M12 8V4.5M2.5 12v3.5M21.5 12v3.5M9.5 16h5"/><circle cx="12" cy="3.6" r="1"/><circle cx="9" cy="12.5" r=".9"/><circle cx="15" cy="12.5" r=".9"/></g>
     <g id="i-encender"><path d="M12 3.5v8M7 6.5a7.5 7.5 0 1 0 10 0"/></g>
   </defs>
 </svg>
@@ -97,6 +96,7 @@
         <canvas id="ritmo" role="img" aria-label="Acciones de Claude en los últimos 30 minutos"></canvas>
       </div>
       <dl class="cristal cifras">
+        <div><dt>Según encargo</dt><dd id="c-encargo">—</dd></div>
         <div><dt>Acciones</dt><dd id="c-acciones">0</dd></div>
         <div><dt>Con fallo</dt><dd id="c-errores">0</dd></div>
         <div><dt>Tokens escritos</dt><dd id="c-tokens">0</dd></div>
@@ -113,10 +113,10 @@
       </div>
       <div class="cristal detalle">
         <header>
-          <h3>Detalle<span class="suave">del último encendido desde la aplicación</span></h3>
+          <h3>Detalle<span class="suave">del último encendido</span></h3>
           <input id="buscar" type="search" placeholder="Buscar" aria-label="Buscar en el detalle">
           <div class="selector" id="niveles" role="group" aria-label="Mensajes que se muestran">
-            <button data-nivel="" aria-pressed="true">Todo</button><button data-nivel="WARNING" aria-pressed="false">Avisos</button><button data-nivel="ERROR" aria-pressed="false">Errores</button>
+            <button data-nivel="" aria-pressed="true">Principal</button><button data-nivel="WARNING" aria-pressed="false">Avisos</button><button data-nivel="ERROR" aria-pressed="false">Errores</button><button data-nivel="tecnico" aria-pressed="false" title="Todos los mensajes, tal como los escribe el bot">Técnico</button>
           </div>
         </header>
         <ol id="lineas" tabindex="0"></ol>

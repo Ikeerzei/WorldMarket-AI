@@ -377,10 +377,39 @@ class PruebasPuente(ConCarpeta):
         proceso.ruta_registro().write_text(
             "suelta\n2027-01-01 10:00:00,123 | ERROR | Fallo\nTraceback\n  línea\n2027-01-01 10:00:01,000 | INFO | A | B\n", encoding="utf-8",
         )
-        self.assertEqual(self.puente().registro()["detalle"], [
-            {"hora": "", "nivel": "ERROR", "texto": "suelta"}, {"hora": "10:00:00", "nivel": "ERROR", "texto": "Fallo\nTraceback\n  línea"},
-            {"hora": "10:00:01", "nivel": "INFO", "texto": "A | B"},
+        detalle = self.puente().registro()["detalle"]
+        self.assertEqual([(linea["hora"], linea["nivel"], linea["texto"]) for linea in detalle], [
+            ("", "ERROR", "suelta"), ("10:00:00", "ERROR", "Fallo\nTraceback\n  línea"), ("10:00:01", "INFO", "A | B"),
         ])
+
+    def test_la_caida_del_bot_se_ve_aunque_no_pase_por_el_registro(self):
+        inicio = "2027-01-01 10:00:00,123 | "
+        for anterior in ("INFO | logging in using static token", "WARNING | davey is not installed, voice will NOT be supported"):
+            proceso.ruta_registro().write_text(f"{inicio}{anterior}\nTraceback\n  línea\nLoginFailure: token\n", encoding="utf-8")
+            normal, caida = self.puente().registro()["detalle"]
+            self.assertTrue(normal["tecnico"])
+            self.assertEqual((caida["nivel"], caida["tecnico"], caida["claro"]), ("ERROR", False, "Traceback\n  línea\nLoginFailure: token"))
+        web = (ventana.PAGINA.parent / "app.js").read_text(encoding="utf-8")
+        self.assertIn('"": m => !m.tecnico, tecnico: () => true', web)
+        self.assertIn("tecnico ? m.texto : m.claro", web)
+
+    def test_el_registro_se_entiende_y_no_esconde_ningun_problema(self):
+        for nivel, texto, claro, tecnico in (
+            ("INFO", "Bot conectado: Bot#1", "Conectado a Discord como Bot#1", False),
+            ("INFO", "Consulta completada: act", "Respuesta a !act enviada", False),
+            ("INFO", "Fidelity completado en 1.45 segundos", None, True),
+            ("WARNING", "PyNaCl is not installed, voice will NOT be supported", None, True),
+            ("WARNING", "BLS ICS no disponible: HTTP 403. Consultando calendario oficial HTML.", None, True),
+            ("WARNING", "Calendario BLS incompleto: TimeoutError", None, False),
+            ("WARNING", "otro aviso: PyNaCl is not installed, voice will NOT be supported", None, False),
+            ("ERROR", "Error en Fidelity\nTraceback", None, False),
+            ("ERROR", "Attempting a reconnect in 2.50s\nTraceback", "Se ha perdido la conexión con Discord. El bot lo reintenta solo\nTraceback", False),
+            ("CRITICAL", "algo desconocido", None, False),
+        ):
+            with self.subTest(texto=texto):
+                dato = puente.aclarar({"hora": "", "nivel": nivel, "texto": texto})
+                self.assertEqual((dato["claro"], dato["tecnico"], dato["texto"]), (claro or texto, tecnico, texto))
+                self.assertEqual(dato["nivel"], "INFO" if nivel == "WARNING" and tecnico else nivel)
 
     def test_claude_solo_anima_lo_que_ocurre_con_la_ventana_abierta(self):
         accion = SimpleNamespace(agente="principal", categoria="Leer", error=False)
@@ -574,7 +603,7 @@ class PruebasPagina(TestCase):
         existentes = set(re.findall(r'id="([^"]+)"', self.web["index.html"]))
         self.assertGreater(len(existentes), 30)
         self.assertLessEqual(set(re.findall(r'\$\("([^"]+)"\)', self.codigo)), existentes)
-        for icono in (*CATEGORIAS, "tu", "claude", "respuesta", "modelo", "contexto"):
+        for icono in (*CATEGORIAS, "tu", "orquestador", "claude", "respuesta"):
             self.assertIn(f"i-{icono}", existentes)
 
     def test_usa_los_mismos_nombres_que_python(self):
@@ -589,6 +618,14 @@ class PruebasPagina(TestCase):
         self.assertIn(f"<h2>{fidelity_nav.NOMBRE}</h2>", self.web["index.html"])
         for dato in ("valor", "fecha", "fuente", "diaria", "aviso"):
             self.assertRegex(self.web["app.js"], rf"\bfondo\??\.{dato}\b")
+
+    def test_las_marcas_de_estado_no_heredan_el_estilo_de_otra_pestana(self):
+        # «Respuesta» se deformaba porque su marca se llamaba igual que la lista del Registro.
+        cajas = set(re.findall(r'class="([^"]+)"', self.web["index.html"]))
+        cajas = {clase for clases in cajas for clase in clases.split()}
+        marcas = set(re.findall(r'classList\.toggle\("(\w+)"', self.web["claude.js"]))
+        self.assertIn("entregada", marcas)
+        self.assertEqual(marcas & cajas, set())
 
     def test_no_carga_nada_de_internet_ni_interpreta_textos_como_codigo(self):
         politica = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', self.web["index.html"])[1]

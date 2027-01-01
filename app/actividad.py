@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from app import orquestador
 from app.proceso import RAIZ
 
 
@@ -25,7 +26,7 @@ MAX_TEXTO, MAX_PASOS = 200, 40  # Lo que cabe en la ventana.
 # Una orden puede tardar diez minutos. Sin novedades durante más tiempo, Claude ya no está trabajando.
 SIN_NOVEDADES = timedelta(minutes=12)
 
-CATEGORIAS = ("Leer", "Buscar", "Escribir", "Comandos", "Internet", "Pantalla", "Agentes", "Otros")
+CATEGORIAS = orquestador.HERRAMIENTAS
 HERRAMIENTAS = {
     "Read": "Leer", "Grep": "Buscar", "Glob": "Buscar", "ToolSearch": "Buscar",
     "Edit": "Escribir", "Write": "Escribir", "NotebookEdit": "Escribir",
@@ -208,6 +209,9 @@ class Actividad:
     acciones_turno: int = 0
     ultima: datetime | None = None
     espera_respuesta: bool = False
+    hechas: list = field(default_factory=list)  # Momento y categoría de cada acción de Claude.
+    encargo: dict | None = None
+    huella_encargo: tuple = ()
 
     def actualizar(self, ahora=None):
         """Lee lo nuevo y devuelve las novedades, en orden."""
@@ -215,6 +219,7 @@ class Actividad:
         self._elegir_sesion()
         if self.sesion is None:
             return []
+        self._leer_encargo()
         novedades = []
         self._leer(PRINCIPAL, self.sesion, novedades)
         self._leer_agentes(novedades)
@@ -253,11 +258,34 @@ class Actividad:
         self.sesion = elegida
         for coleccion in (
             self.lectores, self.en_curso, self.recientes, self.agentes, self.usos, self.plan, self.errores,
-            self.minutos, self.minutos_error, self.generados,
+            self.minutos, self.minutos_error, self.generados, self.hechas,
         ):
             coleccion.clear()
         self.modelo, self.contexto, self.acciones_turno = "", 0, 0
         self.ultima, self.turno, self.espera_respuesta = None, None, False
+
+    def _leer_encargo(self):
+        """Lo que el orquestador pidió a Claude en esta conversación. Solo se lee si ha cambiado."""
+        try:
+            datos = orquestador.ruta().stat()
+        except OSError:
+            self.encargo, self.huella_encargo = None, ()
+            return
+        huella = (self.sesion, datos.st_mtime_ns, datos.st_size)
+        if huella != self.huella_encargo:
+            self.encargo, self.huella_encargo = orquestador.ultimo(self.sesion.stem), huella
+
+    def _resumir_encargo(self):
+        """El encargo y cuánto se ha ajustado Claude a él desde que lo recibió."""
+        if self.encargo is None:
+            return None
+        desde = datetime.fromisoformat(self.encargo["momento"])
+        usos = Counter(categoria for momento, categoria in self.hechas if momento >= desde)
+        dentro = sum(usos[nombre] for nombre in self.encargo["usa"])
+        return {
+            **{clave: self.encargo[clave] for clave in ("momento", "tareas", "guia", "usa", "sigue")},
+            "usos": dict(usos), "dentro": dentro, "fuera": sum(usos.values()) - dentro,
+        }
 
     def _leer(self, agente, ruta, novedades):
         lector = self.lectores.setdefault(ruta, Lector(ruta))
@@ -351,6 +379,8 @@ class Actividad:
         self.minutos[_minuto(momento)] += 1
         if agente in self.agentes:
             self.agentes[agente].acciones += 1
+        else:
+            self.hechas.append((momento, accion.categoria))
         novedades.append(Novedad("inicio", accion))
 
     def _terminar(self, bloque, momento, novedades):
@@ -410,6 +440,7 @@ class Actividad:
                 for clave, agente in self.agentes.items() if agente.activo
             ],
             "agentes_total": len(self.agentes),
+            "encargo": self._resumir_encargo(),
             "plan": [{"texto": texto, "estado": estado} for texto, estado in self.plan],
             "categorias": [{"nombre": c, "usos": self.usos[c], "errores": self.errores[c]} for c in CATEGORIAS],
             "minutos": [[self.minutos[m], self.minutos_error[m]] for m in range(minuto - MINUTOS + 1, minuto + 1)],

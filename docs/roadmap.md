@@ -9,7 +9,8 @@ Objetivo: el diseño de la aplicación. El bot no cambia.
 | 1. Aplicación nueva con pestañas, fondo de mercado, Claude Actions y registro | Hecho (01/01/2027) |
 | 2. Ventana completa (mover, estirar, maximizar, `F11`), revisión de errores y protección | Hecho (01/01/2027) |
 | 3. Valor del fondo y estado de las bolsas en Inicio | Hecho (01/01/2027) |
-| 4. Ajustes del diseño hasta que Iker lo apruebe | Pendiente |
+| 4. Orquestador real en Claude Actions y Registro claro | Hecho (01/01/2027) |
+| 5. Ajustes del diseño hasta que Iker lo apruebe | Pendiente |
 
 ## V0.5 · Publicada el 01/01/2027
 

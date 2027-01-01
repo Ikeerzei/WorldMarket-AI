@@ -10,5 +10,19 @@
       "Read(./.env)",
       "Read(./data/**)"
     ]
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "timeout": 10,
+            "command": "\"$CLAUDE_PROJECT_DIR/.venv/Scripts/python.exe\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/orquestador.py\" || exit 1"
+          }
+        ]
+      }
+    ]
   }
 }

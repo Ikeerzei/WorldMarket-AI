@@ -4,8 +4,9 @@
 
 - **Aplicación nueva**, con pestañas a la izquierda, fondo de mercado en negro y azul, y nítida hasta 4K.
 - **El fondo y las bolsas, en Inicio:** último valor guardado del fondo con su fecha, su fuente y el cambio del último día, y si Nueva York y Ámsterdam están abiertas y hasta cuándo. No gasta consultas.
-- **Claude Actions** sustituye a «Claude en directo»: un flujo de nodos con las acciones, los agentes, la lista de tareas, el ritmo por minuto y el contexto en uso. Se puede filtrar por herramienta.
-- **Registro dentro de la aplicación:** historial de encendidos y apagados, con su duración y su motivo, y mensajes del bot con buscador y filtros.
+- **Claude Actions** sustituye a «Claude en directo»: un flujo con las acciones, los agentes, la lista de tareas, el ritmo por minuto y el contexto en uso. Se puede filtrar por herramienta.
+- **Orquestador:** un programa propio lee cada mensaje de Iker antes que Claude, decide de qué tarea se trata y le da un encargo corto con las herramientas que necesita. Claude Actions muestra cuáles ha asignado, cuáles quedan en reserva y si Claude se sale del encargo.
+- **Registro dentro de la aplicación:** historial de encendidos y apagados, con su duración y su motivo, y mensajes del bot con buscador y filtros. La vista principal los cuenta en español claro; los originales están en «Técnico».
 - Retirados los enlaces «Ver registro» y «Crear icono en el escritorio». Un icono ya creado sigue funcionando.
 - **Ventana completa:** se mueve, se estira por los bordes, se maximiza y se pone a pantalla completa con `F11`, sin un botón aparte.
 - **Aplicación protegida:** solo puede mostrar su propia página, sin internet, y solo puede pedir doce acciones concretas a Python. Si una protección falla, se cierra en lugar de abrirse sin ella.

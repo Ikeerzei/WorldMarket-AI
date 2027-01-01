@@ -1,4 +1,4 @@
-/* Claude Actions: el trabajo de Claude Code como un flujo de nodos. Solo dibuja lo que le da Python. */
+/* Claude Actions: el orquestador reparte cada mensaje y Claude lo hace. Solo dibuja lo que le da Python. */
 "use strict";
 
 const Flujo = (() => {
@@ -7,11 +7,11 @@ const Flujo = (() => {
     "trabajando": "Trabajando", "pensando": "Pensando", "esperando": "Esperando a un agente", "reposo": "En reposo",
     "sin registros": "Sin actividad en este proyecto",
   };
-  const AZUL = [61, 155, 255], VERDE = [22, 199, 132], ROJO = [234, 57, 67], AGENTE = [154, 134, 255];
+  const AZUL = [61, 155, 255], VERDE = [22, 199, 132], ROJO = [234, 57, 67], AGENTE = [154, 134, 255], HIELO = [170, 222, 255], AMBAR = [245, 176, 65];
   const MAX_AGENTES = 3, MAX_PULSOS = 40, DURACION = 0.95;
   const $ = id => document.getElementById(id);
   const zona = $("flujo"), cables = $("cables"), ritmo = $("ritmo"), lista = $("acciones");
-  const nodos = {}, filas = new Map(), pulsos = [], destellos = {};
+  const nodos = {}, filas = new Map(), pulsos = [], destellos = {}, grupos = {};
   let datos = null, filtro = null, recibido = 0;
 
   // NODOS
@@ -33,11 +33,10 @@ const Flujo = (() => {
     creado.titulo = document.createElement("b"); creado.texto = document.createElement("small");
     creado.titulo.textContent = titulo;
     cuerpo.append(creado.titulo, creado.texto); creado.nodo.append(creado.svg, cuerpo);
-    creado.meta = y;
     return creado;
   }
-  function util(id, x, y, nombre, boton) {
-    const creado = crear(id, "util", x, y, id, boton ? "button" : "div"), disco = document.createElement("div"), texto = document.createElement("span");
+  function util(id, x, y, nombre) {
+    const creado = crear(id, "util", x, y, id, "button"), disco = document.createElement("div"), texto = document.createElement("span");
     disco.className = "disco"; disco.append(creado.svg);
     creado.cuenta = document.createElement("em");
     texto.append(nombre, creado.cuenta); creado.nodo.append(disco, texto);
@@ -46,16 +45,24 @@ const Flujo = (() => {
   }
   const poner = (elemento, texto) => { if (elemento.textContent !== texto) elemento.textContent = texto; };
 
-  const FILA = { sola: 0.27, conAgentes: 0.4 };  // Altura de la fila principal: baja para dejar sitio a los agentes.
-  caja("tu", "extremo", 0.125, FILA.sola, "tu", "Tu mensaje");
-  const reloj = document.createElement("time");
-  caja("claude", "", 0.5, FILA.sola, "claude", "Claude").nodo.append(reloj);
-  nodos.claude.nodo.id = "n-claude";
-  caja("respuesta", "extremo", 0.875, FILA.sola, "respuesta", "Respuesta");
-  util("modelo", 0.063, 0.73, "Modelo"); util("contexto", 0.16, 0.84, "Contexto");
-  nodos.modelo.nodo.classList.add("usado"); nodos.contexto.nodo.classList.add("usado");
+  // Arriba, quién manda: tu mensaje llega al orquestador. En medio, quién trabaja. Abajo, con qué.
+  const COLUMNA = [0.14, 0.475, 0.845], FILA = { manda: 0.15, trabaja: 0.465, util: 0.81 };
+  caja("tu", "extremo", COLUMNA[0], FILA.manda, "tu", "Tu mensaje");
+  caja("orquestador", "mando reparte", COLUMNA[1], FILA.manda, "orquestador", "Orquestador");
+  caja("claude", "mando", COLUMNA[1], FILA.trabaja, "claude", "Claude");
+  caja("respuesta", "extremo", COLUMNA[2], FILA.trabaja, "respuesta", "Respuesta");
+  const reloj = document.createElement("time"), gasto = document.createElement("small"), cuando = document.createElement("small");
+  gasto.className = cuando.className = "dato";
+  nodos.claude.texto.after(gasto); nodos.claude.nodo.append(reloj); nodos.orquestador.texto.after(cuando);
+  const notas = document.createElement("div"), pautas = document.createElement("ul"), rotulo = document.createElement("b");
+  notas.className = "notas"; rotulo.textContent = "Lo que le pide a Claude"; notas.append(rotulo, pautas); zona.append(notas);
+  for (const [id, titulo] of [["asignadas", "Asignadas a esta tarea"], ["reserva", "En reserva: solo si hacen falta"]]) {
+    const grupo = grupos[id] = document.createElement("div");
+    grupo.className = `grupo ${id}`; grupo.append(document.createElement("span")); grupo.firstChild.textContent = titulo;
+    zona.prepend(grupo);  // Detrás de los cables.
+  }
   CATEGORIAS.forEach((nombre, i) => {
-    const creado = util(nombre, 0.265 + i * 0.096, i % 2 ? 0.84 : 0.73, nombre, true);
+    const creado = util(nombre, 0.08 + i * 0.12, FILA.util, nombre);
     creado.nodo.setAttribute("aria-pressed", "false");
     creado.nodo.title = `Ver solo «${nombre}» en la lista`;
     creado.nodo.addEventListener("click", () => filtrar(filtro === nombre ? null : nombre));
@@ -71,18 +78,13 @@ const Flujo = (() => {
     return { derecha: [cx + mx, cy], izquierda: [cx - mx, cy], arriba: [cx + ajuste, cy - my], abajo: [cx + ajuste, cy + my] }[lado];
   }
   function curva(de, a) {
-    const horizontal = de === "tu" || a === "respuesta";
-    if (horizontal) {
-      const [p, q] = [puerto(de, "derecha"), puerto(a, "izquierda")], tercio = (q[0] - p[0]) * 0.5;
-      return [p, [p[0] + tercio, p[1]], [q[0] - tercio, q[1]], q];
+    const lados = nodos[a].agente ? ["izquierda", "derecha"] : de === "tu" || a === "respuesta" ? ["derecha", "izquierda"] : ["abajo", "arriba"];
+    const [p, q] = [puerto(de, lados[0]), puerto(a, lados[1])];
+    if (lados[0] !== "abajo") {
+      const medio = (q[0] - p[0]) * 0.5;
+      return [p, [p[0] + medio, p[1]], [q[0] - medio, q[1]], q];
     }
-    if (nodos[a].agente) {
-      const [p, q] = [puerto(de, "arriba"), puerto(a, "abajo")], alto = (p[1] - q[1]) * 0.6;
-      return [p, [p[0], p[1] - alto], [q[0], q[1] + alto], q];
-    }
-    const rem = Math.min(nodos.claude.nodo.offsetWidth, zona.clientWidth * 0.42) / 23;
-    const salida = de === "claude" ? (a === "modelo" ? -6 : a === "contexto" ? -2.5 : 3.5) * rem : 0;
-    const [p, q] = [puerto(de, "abajo", salida), puerto(a, "arriba")], alto = Math.max(rem * 3, (q[1] - p[1]) * 0.62);
+    const alto = (q[1] - p[1]) * 0.6;
     return [p, [p[0], p[1] + alto], [q[0], q[1] - alto], q];
   }
   const punto = ([a, b, c, d], t) => {
@@ -113,10 +115,10 @@ const Flujo = (() => {
 
   function dibujar(ahora, dt) {
     if (document.body.dataset.vista !== "claude" || !datos) return;
-    for (const nodo of Object.values(nodos)) {
-      if (nodo.meta === undefined || Math.abs(nodo.meta - nodo.y) < 0.0005) continue;
-      nodo.y += (nodo.meta - nodo.y) * Math.min(1, dt * 5);
-      nodo.nodo.style.top = `${nodo.y * 100}%`;
+    for (const nodo of Object.values(nodos)) {  // Las herramientas se cambian de grupo con cada encargo.
+      if (nodo.meta === undefined || Math.abs(nodo.meta - nodo.x) < 0.0005) continue;
+      nodo.x += (nodo.meta - nodo.x) * Math.min(1, dt * 5);
+      nodo.nodo.style.left = `${nodo.x * 100}%`;
     }
     const ctx = Mercado.ajustar(cables), ancho = zona.clientWidth, alto = zona.clientHeight;
     ctx.fillStyle = "rgba(120,185,255,0.11)";  // La trama de puntos de un editor de flujos.
@@ -124,13 +126,14 @@ const Flujo = (() => {
     for (let x = trama / 2; x < ancho; x += trama) for (let y = trama / 2; y < alto; y += trama) ctx.fillRect(x, y, 1.4, 1.4);
 
     const trabajando = !["reposo", "sin registros"].includes(datos.estado);
-    cable(ctx, "tu", "claude", AZUL, trabajando, true, ahora);
+    cable(ctx, "tu", "orquestador", HIELO, trabajando, true, ahora);
+    cable(ctx, "orquestador", "claude", HIELO, trabajando && !!datos.encargo, true, ahora);
     cable(ctx, "claude", "respuesta", VERDE, datos.estado === "reposo", true, ahora);
-    cable(ctx, "claude", "modelo", AZUL, datos.estado === "pensando", false, ahora);
-    cable(ctx, "claude", "contexto", AZUL, datos.estado === "pensando", false, ahora);
     const propias = new Set(datos.en_curso.filter(a => a.agente === "principal").map(a => a.categoria));
     if (datos.agentes.length) propias.add("Agentes");
-    for (const nombre of CATEGORIAS) cable(ctx, "claude", nombre, AZUL, propias.has(nombre), false, ahora);
+    for (const nombre of CATEGORIAS) {  // Lo que está en reserva no tiene cable, salvo que se use.
+      if (asignada(nombre) || propias.has(nombre)) cable(ctx, "claude", nombre, asignada(nombre) ? AZUL : AMBAR, propias.has(nombre), false, ahora);
+    }
     for (const { id } of datos.agentes) if (nodos[id]) cable(ctx, "claude", id, AGENTE, true, true, ahora);
     for (const accion of datos.en_curso) if (nodos[accion.agente]?.agente) cable(ctx, accion.agente, accion.categoria, AGENTE, true, false, ahora);
 
@@ -217,14 +220,47 @@ const Flujo = (() => {
     } else if (visibles.length) lista.querySelector(".vacio")?.remove();
   }
 
+  const asignada = nombre => !datos.encargo || datos.encargo.usa.includes(nombre);
+
+  // Cada herramienta, a su grupo: las de la tarea, grandes y con cable; las demás, apartadas.
+  function repartir() {
+    const dentro = CATEGORIAS.filter(asignada), fuera = CATEGORIAS.filter(nombre => !asignada(nombre));
+    const MENOR = 0.84, HUECO = 0.35, MARGEN = 0.014, ancho = (1 - 2 * MARGEN) / (dentro.length + fuera.length * MENOR + (fuera.length ? HUECO : 0));
+    const colocar = (nombres, x, paso, grupo) => {
+      grupo.hidden = !nombres.length;
+      Object.assign(grupo.style, { left: `${x * 100}%`, width: `${nombres.length * paso * 100}%` });
+      nombres.forEach((nombre, i) => { nodos[nombre].meta = x + (i + 0.5) * paso; });
+    };
+    colocar(dentro, MARGEN, ancho, grupos.asignadas);
+    colocar(fuera, MARGEN + (dentro.length + HUECO) * ancho, ancho * MENOR, grupos.reserva);
+  }
+
+  function pintarEncargo(anterior) {
+    const encargo = datos.encargo, { nodo, texto } = nodos.orquestador;
+    poner(texto, encargo ? encargo.tareas.join(" + ") : "Sin encargo en esta conversación");
+    poner(cuando, encargo ? `${encargo.sigue ? "Sigue el encargo anterior" : "Encargo"} · ${new Date(encargo.momento).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })} · ${encargo.usa.length} de ${CATEGORIAS.length} herramientas`
+      : "Empieza con tu próximo mensaje a Claude");
+    poner(grupos.asignadas.firstChild, encargo ? "Asignadas a esta tarea" : "Herramientas");
+    notas.hidden = !encargo;
+    const escritas = [...pautas.children].map(li => li.textContent).join("\n");
+    if (encargo && escritas !== encargo.guia.join("\n")) pautas.replaceChildren(...encargo.guia.map(linea => {
+      const li = document.createElement("li"); li.textContent = linea; return li;
+    }));
+    repartir();
+    const nuevo = encargo && anterior && anterior.encargo?.momento !== encargo.momento;
+    if (!nuevo) return;
+    nodo.classList.add("activo"); setTimeout(() => nodo.classList.remove("activo"), 2600);
+    pulsar("tu", "orquestador", HIELO); pulsar("orquestador", "claude", HIELO, false, 0.8);
+    encargo.usa.forEach((nombre, i) => pulsar("claude", nombre, AZUL, false, 1.6 + i * 0.08));
+  }
+
   function pintarAgentes() {
     const activos = datos.agentes.slice(-MAX_AGENTES), ids = new Set(activos.map(a => a.id));
     for (const [id, nodo] of Object.entries(nodos)) if (nodo.agente && !ids.has(id)) { nodo.nodo.remove(); delete nodos[id]; }
-    for (const id of ["tu", "claude", "respuesta"]) nodos[id].meta = activos.length ? FILA.conAgentes : FILA.sola;
     activos.forEach((agente, i) => {
-      const nodo = nodos[agente.id] || Object.assign(caja(agente.id, "agente", 0.5, 0.115, "Agentes", agente.nombre), { agente: true });
-      nodo.x = 0.5 + (i - (activos.length - 1) / 2) * 0.27;
-      nodo.nodo.style.left = `${nodo.x * 100}%`;
+      const nodo = nodos[agente.id] || Object.assign(caja(agente.id, "agente", COLUMNA[0], FILA.trabaja, "Agentes", agente.nombre), { agente: true });
+      nodo.y = FILA.trabaja + (i - (activos.length - 1) / 2) * 0.135;
+      nodo.nodo.style.top = `${nodo.y * 100}%`;
       poner(nodo.texto, agente.accion || agente.tarea);
       nodo.nodo.title = `${agente.tarea} · ${agente.acciones} acciones`;
     });
@@ -242,7 +278,7 @@ const Flujo = (() => {
   }
 
   function recibir(nuevos) {
-    const antes = datos?.estado;
+    const anterior = datos, antes = datos?.estado;
     datos = nuevos; recibido = performance.now();
     const activo = !["reposo", "sin registros"].includes(datos.estado);
     $("aviso-claude").classList.toggle("activo", activo);
@@ -254,29 +290,28 @@ const Flujo = (() => {
     poner(claude.texto, datos.accion?.texto || (datos.estado === "pensando" ? "Pensando el siguiente paso" : ESTADOS[datos.estado]));
     claude.nodo.title = claude.texto.textContent;
     poner(nodos.tu.texto, datos.turno ? (activo ? "En marcha" : "Atendido") : "Ninguno todavía");
-    nodos.respuesta.nodo.classList.toggle("lista", datos.estado === "reposo");
+    nodos.respuesta.nodo.classList.toggle("entregada", datos.estado === "reposo");
     poner(nodos.respuesta.texto, datos.estado === "reposo" ? "Entregada" : activo ? "En preparación" : "—");
-    poner(nodos.modelo.cuenta, datos.modelo.replace(/^claude-/, "") || "—");
-    poner(nodos.contexto.cuenta, datos.contexto ? `${numero(datos.contexto)} tokens` : "—");
+    poner(gasto, [datos.modelo.replace(/^claude-/, ""), datos.contexto && `${numero(datos.contexto)} tokens de contexto`].filter(Boolean).join(" · "));
+    pintarEncargo(anterior);
 
     const ocupadas = new Map(datos.en_curso.map(accion => [accion.categoria, accion.agente]));
     if (datos.agentes.length && !ocupadas.has("Agentes")) ocupadas.set("Agentes", "agente");
     for (const { nombre, usos } of datos.categorias) {
-      const { nodo, cuenta } = nodos[nombre];
-      nodo.classList.toggle("usado", usos > 0); nodo.classList.toggle("activo", ocupadas.has(nombre));
+      const { nodo, cuenta } = nodos[nombre], encargo = datos.encargo, suya = asignada(nombre), veces = encargo ? encargo.usos[nombre] || 0 : usos;
+      nodo.classList.toggle("apartada", !suya); nodo.classList.toggle("fuera", !suya && veces > 0);
+      nodo.classList.toggle("usado", suya && (!!encargo || usos > 0)); nodo.classList.toggle("activo", ocupadas.has(nombre));
       nodo.classList.toggle("ajeno", ocupadas.has(nombre) && ocupadas.get(nombre) !== "principal");
-      poner(cuenta, usos ? numero(usos) : "sin uso");
+      poner(cuenta, !suya ? (veces ? `${numero(veces)} sin asignar` : "sin usar") : veces ? numero(veces) : encargo ? "lista" : "sin uso");
     }
     pintarAgentes(); pintarLista(antes !== undefined);
 
     if (antes && antes !== datos.estado) {
       if (!["reposo", "sin registros"].includes(antes) && datos.estado === "reposo") pulsar("claude", "respuesta", VERDE);
-      if (antes === "reposo" && activo) pulsar("tu", "claude", AZUL);
-      if (datos.estado === "pensando") { pulsar("claude", "modelo", AZUL); pulsar("claude", "contexto", AZUL, true, 0.2); }
     }
     datos.novedades.forEach(({ fase, agente, categoria, error }, i) => {
       const origen = nodos[agente]?.agente ? agente : "claude", fin = fase === "fin";
-      pulsar(origen, categoria, fin ? (error ? ROJO : VERDE) : origen === "claude" ? AZUL : AGENTE, fin, i * 0.12);
+      pulsar(origen, categoria, fin ? (error ? ROJO : VERDE) : origen !== "claude" ? AGENTE : asignada(categoria) ? AZUL : AMBAR, fin, i * 0.12);
       if (fin) destello(categoria, error);
     });
 
@@ -290,6 +325,7 @@ const Flujo = (() => {
       const barra = pasos.children[i] || pasos.appendChild(document.createElement("i"));
       barra.className = paso.estado; barra.title = `${i + 1}. ${paso.texto}`;
     });
+    poner($("c-encargo"), datos.encargo ? `${numero(datos.encargo.dentro)} de ${numero(datos.encargo.dentro + datos.encargo.fuera)}` : "—");
     poner($("c-acciones"), numero(datos.totales.acciones)); poner($("c-errores"), numero(datos.totales.errores)); poner($("c-tokens"), numero(datos.totales.tokens));
   }
 
@@ -299,7 +335,7 @@ const Flujo = (() => {
     const extra = (performance.now() - recibido) / 1000, activo = !["reposo", "sin registros"].includes(datos.estado);
     for (const fila of filas.values()) if (fila.viva) poner(fila.tiempo, duracion(fila.segundos + extra));
     poner(reloj, datos.accion ? duracion(datos.accion.segundos + extra) : "");
-    poner($("claude-turno"), datos.turno ? `${activo ? "Este turno" : "Último turno"}: ${duracion(datos.turno.segundos + (activo ? extra : 0))} · ${datos.turno.acciones} acciones` : "");
+    poner($("claude-turno"), datos.turno ? `${activo ? "Este turno" : "Último turno"}: ${duracion(datos.turno.segundos + (activo ? extra : 0))} · ${datos.turno.acciones} ${datos.turno.acciones === 1 ? "acción" : "acciones"}` : "");
   }
   setInterval(relojes, 100);
   $("quitar-filtro").addEventListener("click", () => filtrar(null));

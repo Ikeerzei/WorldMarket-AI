@@ -25,6 +25,16 @@ VISTAS = {
     "apagando": ("Apagando", "Espera un momento.", None),
     "fallo": ("El bot no funciona", "", "encender"),
 }
+# Lo que escribe el bot, contado para Iker. El texto original sigue en «Técnico».
+CLAROS = tuple((re.compile(patron), texto) for patron, texto in (
+    (r"Bot conectado: (.+)", r"Conectado a Discord como \1"),
+    (r"Consulta completada: (\w+)", r"Respuesta a !\1 enviada"),
+    (r"Recuperando el radar de .+", "Se ha usado el radar que ya estaba guardado hoy"),
+    (r"Apagado pedido desde la aplicación", "Apagado pedido desde la aplicación"),
+    (r"Attempting a reconnect in [\d.]+s", "Se ha perdido la conexión con Discord. El bot lo reintenta solo"),
+))
+# Avisos que salen siempre y no piden nada: el bot no usa voz, y BLS se consulta en su página oficial.
+SIN_IMPORTANCIA = re.compile(r"(PyNaCl|davey) is not installed, voice will NOT be supported|BLS ICS no disponible: .*Consultando calendario oficial HTML\.")
 LINEA = re.compile(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d),\d+ \| (\w+) \| (.*)")
 
 
@@ -65,8 +75,26 @@ def _huella(ruta):
     return datos.st_mtime_ns, datos.st_size
 
 
+def aclarar(mensaje):
+    """Añade cómo se cuenta un mensaje y si solo interesa al buscar un problema.
+
+    Un aviso o un error nunca se oculta, salvo los que se sabe que no tienen importancia.
+    """
+    primera, salto, resto = mensaje["texto"].partition("\n")
+    if SIN_IMPORTANCIA.fullmatch(primera):
+        return {**mensaje, "nivel": "INFO", "claro": mensaje["texto"], "tecnico": True}
+    for patron, texto in CLAROS:
+        if hallado := patron.fullmatch(primera):
+            return {**mensaje, "claro": hallado.expand(texto) + salto + resto, "tecnico": False}
+    return {**mensaje, "claro": mensaje["texto"], "tecnico": mensaje["nivel"] in ("INFO", "DEBUG")}
+
+
 def leer_detalle():
-    """El registro del último encendido. Las líneas sueltas pertenecen al mensaje anterior."""
+    """El registro del último encendido.
+
+    Las líneas sueltas pertenecen al aviso o error anterior. Si lo anterior era normal, son el fallo
+    que ha cerrado el bot, que no pasa por el registro: van aparte para que se vean.
+    """
     try:
         with open(proceso.ruta_registro(), "rb") as archivo:
             sobra = archivo.seek(0, os.SEEK_END) - MAX_DETALLE
@@ -80,11 +108,11 @@ def leer_detalle():
     for linea in texto.splitlines():
         if partes := LINEA.fullmatch(linea):
             mensajes.append({"hora": partes[2], "nivel": partes[3], "texto": partes[4]})
-        elif mensajes:
+        elif mensajes and mensajes[-1]["nivel"] != "INFO" and not SIN_IMPORTANCIA.fullmatch(mensajes[-1]["texto"]):
             mensajes[-1]["texto"] += "\n" + linea
         elif linea.strip():
             mensajes.append({"hora": "", "nivel": "ERROR", "texto": linea})
-    return mensajes[-MAX_LINEAS:]
+    return [aclarar(mensaje) for mensaje in mensajes[-MAX_LINEAS:]]
 
 
 class Puente:

@@ -21,7 +21,8 @@
 | Presentación de `!act` | Sí | Sí | Sí | Aprobada por Iker, en ordenador y en el móvil |
 | Presentación de `!intact` | Sí | Sí | Sí | Tres tarjetas con el estilo de `!act`: activo, lectura de la IA y empresa en cifras. Vista en ordenador y en el móvil |
 | Bolsas OPEN o CLOSED | Sí | Sí | Parcial | Visto CLOSED en los informes y en el perfil; falta ver el cambio a OPEN el lunes 04/01/2027. Horario oficial de Nueva York y Ámsterdam, con festivos y cierres anticipados. No detecta suspensiones extraordinarias. Actualiza mensajes y perfil con hasta 15 segundos de retraso |
-| Claude Actions | Sí | Sí | — | Flujo animado de las acciones, los agentes y la lista de tareas de Claude Code. Diseño provisional de la V0.6 |
+| Claude Actions | Sí | Parcial | — | El orquestador reparte cada mensaje y se ve qué herramientas asigna, cuáles quedan en reserva y cuánto se ajusta Claude. Visto en la ventana real con una conversación inventada |
+| Orquestador | Sí | Parcial | — | Reglas de palabras: unos 150 tokens y 0,2 segundos por mensaje. Claude recibió su primer encargo con un mensaje real de Iker el 01/01/2027; falta verlo dibujado en la aplicación. Puede equivocarse de tarea: es una orientación, no un límite |
 | Aplicación de escritorio | Sí | Parcial | — | V0.6 en desarrollo: inicio, Claude Actions y registro. Auditada el 01/01/2027. Iker ha comprobado que se mueve y se pone a pantalla completa; maximizar, `F11` y las protecciones se han probado en la ventana real sin ratón. Sin confirmar: estirarla por los bordes con el ratón |
 | Fondo y bolsas en Inicio | Sí | Sí | — | Último valor que guardó el bot, con fecha, fuente y aviso si es antiguo o puede haber otro. Visto por Iker en su aplicación, con sus datos. No gasta consultas: solo se renueva al usar `!act` |
 

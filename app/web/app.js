@@ -118,15 +118,18 @@
   }
   function pintarLineas() {
     const lista = $("lineas"), busca = $("buscar").value.trim().toLocaleLowerCase("es"), alFinal = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 40;
-    const graves = ["ERROR", "CRITICAL"], sirve = { "": () => true, WARNING: n => n === "WARNING" || graves.includes(n), ERROR: n => graves.includes(n) }[nivel];
-    const visibles = mensajes.filter(m => sirve(m.nivel) && (!busca || m.texto.toLocaleLowerCase("es").includes(busca)));
+    const graves = ["ERROR", "CRITICAL"], tecnico = nivel === "tecnico", escrito = m => tecnico ? m.texto : m.claro;
+    const sirve = {
+      "": m => !m.tecnico, tecnico: () => true, WARNING: m => m.nivel === "WARNING" || graves.includes(m.nivel), ERROR: m => graves.includes(m.nivel),
+    }[nivel];
+    const visibles = mensajes.filter(m => sirve(m) && (!busca || escrito(m).toLocaleLowerCase("es").includes(busca)));
     lista.replaceChildren(...visibles.map(mensaje => {
       const li = document.createElement("li"), cuando = document.createElement("time"), texto = document.createElement("span");
-      li.dataset.nivel = mensaje.nivel; cuando.textContent = mensaje.hora; texto.textContent = mensaje.texto;
+      li.dataset.nivel = mensaje.nivel; cuando.textContent = mensaje.hora; texto.textContent = escrito(mensaje);
       li.append(cuando, texto);
       return li;
     }));
-    if (!visibles.length) vacio(lista, mensajes.length ? "Ningún mensaje coincide." : "Aparece al encender el bot desde esta aplicación. Si lo enciendes en la terminal, el detalle se ve allí.");
+    if (!visibles.length) vacio(lista, mensajes.length ? (busca && !tecnico ? "Ningún mensaje coincide. Prueba en «Técnico»." : "Ningún mensaje de este tipo.") : "Aparece al encender el bot desde esta aplicación. Si lo enciendes en la terminal, el detalle se ve allí.");
     if (alFinal) lista.scrollTop = lista.scrollHeight;
   }
   async function registro() {

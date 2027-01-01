@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from app import actividad
+from app import actividad, orquestador, proceso
 from app.actividad import PRINCIPAL, Actividad, categoria, describir
 
 
@@ -37,6 +37,7 @@ class ConRegistro(TestCase):
         self.carpeta = Path(self.enterContext(TemporaryDirectory()))
         self.sesion = self.carpeta / "sesion.jsonl"
         self.actividad = Actividad(carpeta=self.carpeta)
+        self.enterContext(patch.object(proceso, "CARPETA", self.carpeta / "datos"))
 
     def anotar(self, *entradas, ruta=None):
         with open(ruta or self.sesion, "a", encoding="utf-8") as archivo:
@@ -172,6 +173,37 @@ class PruebasActividad(ConRegistro):
         self.assertEqual([c for c in resumen["categorias"] if c["usos"]], [
             {"nombre": "Escribir", "usos": 1, "errores": 0}, {"nombre": "Comandos", "usos": 1, "errores": 1}])
         self.assertNotIn("secreto", json.dumps(resumen))
+
+    def test_cuenta_cuanto_se_ajusta_claude_al_encargo(self):
+        def encargar(mensaje, segundos, sesion="sesion"):
+            with patch.object(orquestador, "datetime", wraps=datetime) as reloj:
+                reloj.now.return_value = INICIO + timedelta(seconds=segundos)
+                orquestador.anotar(sesion, orquestador.decidir(mensaje))
+        self.anotar(mensaje("user", "x"), usar("0", "WebSearch", 1))
+        self.actualizar(2)
+        self.assertIsNone(self.actividad.resumen()["encargo"])
+        encargar("arregla la ventana", 5)
+        encargar("actualiza el README", 6, sesion="otra")
+        self.anotar(usar("1", "Edit", 7), usar("2", "Bash", 8), usar("3", "WebSearch", 9))
+        self.anotar_agente(usar("a1", "WebFetch", 9))  # Lo que hace un agente no es de Claude.
+        self.actualizar(10)
+        encargo = self.actividad.resumen()["encargo"]
+        self.assertEqual(set(encargo["tareas"]), {"Arreglar un fallo", "Diseño de la aplicación"})
+        self.assertEqual((encargo["dentro"], encargo["fuera"]), (2, 1))  # La búsqueda anterior al encargo no cuenta.
+        self.assertEqual(encargo["usos"], {"Escribir": 1, "Comandos": 1, "Internet": 1})
+        self.anotar(usar("9", "Edit", 20), ruta=self.carpeta / "otra.jsonl")  # Otra conversación, con su propio encargo y sus cuentas.
+        os.utime(self.sesion, (time.time() - 60,) * 2)
+        self.actualizar(21)
+        encargo = self.actividad.resumen()["encargo"]
+        self.assertEqual((encargo["tareas"], encargo["usos"]), (["Documentación"], {"Escribir": 1}))
+        os.utime(self.sesion, (time.time() + 60,) * 2)
+        encargar("busca en internet alternativas", 12)
+        self.actualizar(13)
+        encargo = self.actividad.resumen()["encargo"]
+        self.assertEqual((encargo["tareas"], encargo["dentro"], encargo["fuera"]), (["Investigar en internet"], 0, 0))
+        orquestador.ruta().unlink()
+        self.actualizar(14)
+        self.assertIsNone(self.actividad.resumen()["encargo"])
 
     def test_cambia_a_la_conversacion_mas_reciente_y_empieza_de_cero(self):
         self.anotar(usar("1", "Bash", description="Una"))

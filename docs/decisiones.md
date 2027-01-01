@@ -137,7 +137,11 @@ Ningún dato se publica: el bot es privado y este repositorio no incluye datos d
 
 ### Claude Actions
 
-- **Lee los registros locales de Claude Code** (`~/.claude/projects`), que se escriben de todas formas. Se descartaron los «hooks», que se ejecutan en cada acción y exigen cambiar la configuración, y que Claude informe por sí mismo, que gastaría tokens.
+- **Lee los registros locales de Claude Code** (`~/.claude/projects`), que se escriben de todas formas. Se descartó que Claude informe por sí mismo, que gastaría tokens, y un aviso automático («hook») en cada acción.
+- **Orquestador con reglas, elegido por Iker el 01/01/2027.** Un único aviso de Claude Code, antes de cada mensaje, llama a `app/orquestador.py`, que decide la tarea, las herramientas y las pautas. Se descartaron Qwen, que retrasaría cada mensaje y ocuparía la gráfica, y un dibujo sin programa detrás, que sería inventarlo.
+- **Orienta, no prohíbe.** Mandan el mensaje de Iker y `AGENTS.md`. Usar algo en reserva se ve en ámbar, pero no se impide: limitarlo de verdad empeoraría el trabajo cuando las reglas se equivoquen.
+- **Nunca puede detener un mensaje.** Claude Code solo lo bloquea si el aviso termina con el código 2; la orden acaba en `|| exit 1` porque Python usa el 2 cuando falta el archivo.
+- **No guarda el mensaje**, solo la tarea, las herramientas y la hora, en `data/orquestador.jsonl`. Lo que lee Claude son textos nuestros.
 - **El formato de esos registros no está documentado.** Una actualización puede cambiarlo; entonces la vista quedaría vacía, sin afectar al bot.
 - **Solo muestra el tipo de acción, el archivo y la descripción** de cada orden. Nunca la orden ni su contenido, que podrían incluir datos privados.
 
