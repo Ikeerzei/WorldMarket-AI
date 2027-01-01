@@ -1,6 +1,6 @@
 """Lo que ve Iker en `!intact`, y los puntos que decide Python."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -9,6 +9,7 @@ from unittest.mock import patch
 from analysis import opportunities
 from analysis.radar_insights import SEGUIMIENTO_GENERAL, noticias_del_activo, puntos_del_activo, que_seguir
 from database import daily_radar, storage
+from services.calendar_data import cargar_calendario, sesiones_xams
 from ui.embed_utils import MAX_CARACTERES
 from ui.formato import AMARILLO, GRIS, VERDE
 from ui.radar_embed import crear_informe_radar
@@ -231,6 +232,44 @@ class PruebasPuntos(TestCase):
 
 
 class PruebasDatos(TestCase):
+    def test_los_festivos_de_otras_bolsas_no_alargan_los_plazos(self):
+        sesiones = [s.date().isoformat() for s in sesiones_xams(cargar_calendario("XAMS"), "2024-01-02", "2025-06-30")]
+        completas = opportunities.fechas_iniciales(sesiones)
+        self.assertEqual(completas, {
+            "semana": sesiones[-6], "mes": sesiones[-21], "trimestre": sesiones[-61], "anual": sesiones[-253],
+        })
+        # Festivos de Nueva York y del cambio de divisa repartidos por todo el año.
+        otros = {sesiones[i] for i in range(-250, -3, 25)} - set(completas.values())
+        self.assertGreater(len(otros), 8)
+        comunes = [fecha for fecha in sesiones if fecha not in otros]
+        self.assertEqual(opportunities.fechas_iniciales(comunes), completas)
+
+        sin_inicio = [fecha for fecha in sesiones if fecha != completas["anual"]]
+        self.assertEqual(opportunities.fechas_iniciales(sin_inicio)["anual"], sesiones[-254])
+        lejos = [fecha for fecha in sesiones if fecha not in sesiones[-256:-252]]
+        self.assertIsNone(opportunities.fechas_iniciales(lejos)["anual"])
+        self.assertIsNone(opportunities.fechas_iniciales(sesiones[-252:])["anual"])
+        self.assertEqual(opportunities.fechas_iniciales(sesiones[-253:])["anual"], sesiones[-253])
+
+    def test_un_historico_corto_no_entra_en_el_radar(self):
+        hoy = datetime.now(opportunities.ZONA_HORARIA).date()
+        sesiones = [
+            s.date().isoformat() for s in sesiones_xams(cargar_calendario("XAMS"), hoy - timedelta(days=200), hoy)
+        ]
+        configuracion = ("Empresa", "Accion", "EUR")
+        for cantidad, valido in ((61, True), (60, False)):
+            precios = {fecha: 100.0 + i for i, fecha in enumerate(sesiones[-cantidad:])}
+            with self.subTest(cantidad=cantidad), patch.object(opportunities, "obtener_cierres", return_value=precios):
+                if valido:
+                    resultado = opportunities.analizar_activo("TEST", configuracion, precios, {})
+                    self.assertAlmostEqual(resultado["rendimiento_trimestre"], 60.0)
+                    self.assertAlmostEqual(resultado["rendimiento_relativo"], 0.0)
+                    self.assertIsNone(resultado["rendimiento_anual"])
+                    self.assertIsNone(resultado["fecha_inicio_anual"])
+                else:
+                    with self.assertRaisesRegex(ValueError, "Historial insuficiente"):
+                        opportunities.analizar_activo("TEST", configuracion, precios, {})
+
     def test_el_cambio_de_divisa_cubre_el_mismo_plazo_que_los_precios(self):
         with patch.object(opportunities, "obtener_cierres", return_value={datetime.now().date().isoformat(): 1.0}) as cierres, \
                 patch.object(opportunities, "analizar_activo", return_value={"senal_positiva": False}):

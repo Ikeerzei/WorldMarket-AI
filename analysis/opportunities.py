@@ -7,8 +7,10 @@ from analysis.valuation import analizar_valoracion
 
 from analysis.trends import (
     calcular_variacion,
-    calcular_volatilidad
+    calcular_volatilidad,
+    sesiones_consecutivas
 )
+from services.calendar_data import cargar_calendario, sesiones_xams
 
 
 # ACTIVOS DEL RADAR
@@ -46,6 +48,10 @@ REFERENCIA = "IWDA.AS"
 
 ZONA_HORARIA = ZoneInfo("Europe/Madrid")
 
+# Plazos en sesiones de Ámsterdam, donde cotiza la referencia. Son los mismos que usa `!act`.
+PLAZOS = {"semana": 5, "mes": 20, "trimestre": 60, "anual": 252}
+MAX_SESIONES_ANTES = 3
+
 
 # CLASIFICAR VOLATILIDAD
 
@@ -58,6 +64,28 @@ def clasificar_volatilidad(volatilidad):
 
     else:
         return "Alta"
+
+
+# ELEGIR LA FECHA INICIAL DE CADA PLAZO
+
+def fechas_iniciales(fechas):
+    """Última fecha con todos los precios al empezar cada plazo, o None si no la hay cerca.
+
+    Nueva York, Ámsterdam y las divisas no tienen los mismos festivos. Contar solo las fechas
+    comunes alargaba los plazos: «Último año» llegaba a empezar casi dos semanas antes.
+    """
+    sesiones = [
+        sesion.date().isoformat()
+        for sesion in sesiones_xams(cargar_calendario("XAMS"), fechas[0], fechas[-1])
+    ]
+    inicios = {}
+    for nombre, plazo in PLAZOS.items():
+        admitidas = sesiones[max(0, len(sesiones) - plazo - 1 - MAX_SESIONES_ANTES):len(sesiones) - plazo]
+        inicios[nombre] = next(
+            (fecha for fecha in reversed(fechas) if admitidas and admitidas[0] <= fecha <= admitidas[-1]),
+            None
+        ) if len(sesiones) > plazo else None
+    return inicios
 
 
 # ANALIZAR UN ACTIVO
@@ -111,7 +139,7 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
         and precio_valido(referencia[fecha])
     )
 
-    if len(fechas) < 61:
+    if not fechas:
         raise ValueError("Historial insuficiente")
 
     # VALIDAR ACTUALIDAD DE LOS DATOS
@@ -136,56 +164,35 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
             "Fechas de comparacion desactualizadas"
         )
 
-    precios = [
-        cierres[fecha]
-        for fecha in fechas
-    ]
-
     # RENTABILIDADES HISTÓRICAS
 
-    rendimiento_semana = calcular_variacion(
-        precios[-6],
-        precios[-1]
-    )
+    inicios = fechas_iniciales(fechas)
+    if any(inicios[plazo] is None for plazo in ("semana", "mes", "trimestre")):
+        raise ValueError("Historial insuficiente")
 
-    rendimiento_mes = calcular_variacion(
-        precios[-21],
-        precios[-1]
-    )
-
-    rendimiento_trimestre = calcular_variacion(
-        precios[-61],
-        precios[-1]
-    )
-
-    rendimiento_anual = None
-
-    fecha_inicio_anual = None
-
-    if len(fechas) >= 253:
-        rendimiento_anual = calcular_variacion(
-            precios[-253],
-            precios[-1]
-        )
-
-        fecha_inicio_anual = fechas[-253]
+    rendimientos = {
+        plazo: calcular_variacion(cierres[inicio], cierres[fechas[-1]]) if inicio else None
+        for plazo, inicio in inicios.items()
+    }
 
     # COMPARACIÓN CON EL MSCI WORLD
 
     rendimiento_referencia = calcular_variacion(
-        referencia[fechas[-61]],
+        referencia[inicios["trimestre"]],
         referencia[fechas[-1]]
     )
 
     rendimiento_relativo = (
-        rendimiento_trimestre
+        rendimientos["trimestre"]
         - rendimiento_referencia
     )
 
     # VOLATILIDAD HISTÓRICA
 
+    recientes = fechas[fechas.index(inicios["trimestre"]):]
     volatilidad = calcular_volatilidad(
-        precios[-61:]
+        [cierres[fecha] for fecha in recientes],
+        sesiones_consecutivas(recientes, cargar_calendario("XAMS"))
     )
 
     if not math.isfinite(volatilidad) or volatilidad < 0:
@@ -194,8 +201,8 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
     # DETECTAR SEÑALES FAVORABLES
 
     senal_positiva = (
-        rendimiento_mes > 0
-        and rendimiento_trimestre > 0
+        rendimientos["mes"] > 0
+        and rendimientos["trimestre"] > 0
         and rendimiento_relativo > 0
     )
 
@@ -232,10 +239,7 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
             cierres_originales[fecha_ultimo_precio]
         ),
         "fecha_ultimo_precio": fecha_ultimo_precio,
-        "rendimiento_semana": rendimiento_semana,
-        "rendimiento_mes": rendimiento_mes,
-        "rendimiento_trimestre": rendimiento_trimestre,
-        "rendimiento_anual": rendimiento_anual,
+        **{f"rendimiento_{plazo}": valor for plazo, valor in rendimientos.items()},
         "rendimiento_relativo": rendimiento_relativo,
         "volatilidad": volatilidad,
         "nivel_volatilidad": (
@@ -244,14 +248,12 @@ def analizar_activo(simbolo, configuracion, referencia, cambios):
         "senal_positiva": senal_positiva,
         "puntuacion": puntuacion,
         "fecha": fechas[-1],
-        "fecha_inicio_semana": fechas[-6],
-        "fecha_inicio_mes": fechas[-21],
-        "fecha_inicio_trimestre": fechas[-61],
-        "fecha_inicio_anual": fecha_inicio_anual,
+        **{f"fecha_inicio_{plazo}": inicio for plazo, inicio in inicios.items()},
         "divisa_rendimientos": "EUR",
         "limitacion_historico": (
-            "Rendimientos en EUR sobre sesiones comunes. "
-            "El periodo anual equivale a 252 sesiones comunes. "
+            "Rendimientos en EUR entre fechas con precio del activo, "
+            "de la referencia y del cambio de divisa. "
+            "El periodo anual equivale a 252 sesiones de Ámsterdam. "
             "El ultimo precio procede de la serie historica "
             "y no es una cotizacion en directo."
         ),

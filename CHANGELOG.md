@@ -13,6 +13,7 @@
 - Nuevo apartado **Movimiento normal de la bolsa**: entre qué valores han quedado 8 de cada 10 semanas, ajustado a lo agitada que está ahora. No dice si subirá o bajará.
 - Retirado el modelo de dirección, que decía siempre «sube», y sus estadísticas.
 - La volatilidad ya no se exagera cuando falta una sesión.
+- `!intact` mide los plazos como `!act`. Antes se alargaban con los festivos de cada bolsa: «Último año» llegaba a empezar casi dos semanas antes.
 - `tools/evaluar_prevision.py` repite la evaluación con datos reales.
 
 ### 01/01/2027 · Nueva fuente del NAV
