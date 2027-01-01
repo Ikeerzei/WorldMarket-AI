@@ -2,9 +2,12 @@
 
 ## V0.5 · En desarrollo
 
-### 01/01/2027 · Descarga del NAV protegida
+### 01/01/2027 · Nueva fuente del NAV
 
-- La consulta a FT Markets tiene ahora los mismos límites que los RSS: HTTPS público, tamaño, tiempo y redirecciones. El bot deja de presentarse como un navegador.
+- El valor del fondo viene de la API oficial de EODHD en lugar de FT Markets, cuyas condiciones prohíben la consulta automática. Necesita `EODHD_API_KEY` en `.env`.
+- La consulta tiene los mismos límites que los RSS: HTTPS público, tamaño, tiempo y redirecciones.
+- Los informes reutilizan el valor del fondo durante seis horas, así que no se agotan las consultas gratuitas.
+- `tools/validar_real.py nav` comprueba solo el valor del fondo.
 - Si el NAV falla, el registro indica el motivo.
 
 ### 31/12/2026 · Bolsas en vivo, aplicación y nuevo `!intact`

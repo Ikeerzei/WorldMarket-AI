@@ -31,7 +31,7 @@ Si un proveedor o la IA fallan, el informe continúa e indica qué falta.
 
 ## 📊 Fuentes
 
-- **Fondo:** FT Markets.
+- **Fondo:** EODHD.
 - **Mercado y empresas:** Yahoo Finance e iShares / BlackRock.
 - **Organismos:** Reserva Federal, BCE, BLS, BEA, BIS y bancos centrales de Inglaterra, Japón, Canadá y Australia.
 - **Medios:** CNBC, The Guardian e Investing.com.
@@ -58,9 +58,12 @@ Completa `.env` en tu equipo y no lo compartas:
 ```env
 DISCORD_TOKEN=token_del_bot
 OWNER_ID=tu_id_numerico_de_discord
+EODHD_API_KEY=clave_gratuita_de_eodhd
 OLLAMA_URL=http://127.0.0.1:11434
 OLLAMA_MODEL=qwen3:8b
 ```
+
+La clave de [EODHD](https://eodhd.com/register) sirve para consultar el valor del fondo; el plan gratuito es suficiente. Sus datos son para uso personal: usa el bot en un canal privado.
 
 En el [portal de desarrolladores de Discord](https://discord.com/developers/applications), activa **Message Content Intent**. Al invitar al bot, dale solo permisos para ver el canal, enviar mensajes e insertar enlaces.
 
@@ -81,6 +84,7 @@ El bot solo responde con el ordenador encendido. Para liberar la memoria del mod
 | La ventana dice que el bot no funciona | El motivo aparece debajo; «Ver registro» muestra el detalle |
 | Falta `DISCORD_TOKEN` u `OWNER_ID` | Completa ambos en `.env`. `OWNER_ID` es un número |
 | El bot no responde | Message Content Intent, permisos del canal y que escribas desde la cuenta propietaria |
+| El valor del fondo es antiguo o no está disponible | Ejecuta `.\.venv\Scripts\python.exe tools\validar_real.py nav`: indica si falta la clave, no es válida o se han agotado las consultas |
 | «IA no disponible» | `ollama list` debe mostrar `qwen3:8b`. Si Ollama está cerrado, ábrelo |
 | La IA tarda mucho | Otros programas ocupan la memoria gráfica: cierra juegos, fondos animados o navegadores pesados |
 | Faltan noticias o datos | Algún proveedor no ha respondido; el registro indica cuál |

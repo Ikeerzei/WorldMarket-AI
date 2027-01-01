@@ -9,7 +9,7 @@
 | Área | Simulado | Real | Discord | Situación |
 | --- | :-: | :-: | :-: | --- |
 | Comandos y permisos | Sí | — | Sí | Iker ha probado `!act` e `!intact` |
-| NAV de Fidelity | Sí | Sí | Sí | 14,74 € a 30/12/2026, con ISIN y clase comprobados y la descarga protegida como los RSS. Las variaciones solo comparan precios del mismo proveedor. Falta que Iker lea las condiciones de uso de FT Markets. La hora de valoración no se publica |
+| NAV de Fidelity | Sí | Sí | No | 14,7388 € a 30/12/2026 desde la API de EODHD, con ISIN, clase y divisa comprobados y 31 valores desde el 17/11, sin huecos. Falta verlo en Discord con esta fuente. Las variaciones solo comparan precios del mismo proveedor. La hora de valoración no se publica |
 | IWDA | Sí | Parcial | No | Yahoo no aporta el ISIN y le faltan sesiones: 31/12/2010, 06/03/2026 y 18/12/2026. Por eso no hay rentabilidad mensual ni anual comparable |
 | Composición y empresas | Sí | Sí | No | 1.212 posiciones; se cotizan 12 empresas, un 27,6 % del ETF |
 | Noticias | Sí | Parcial | No | Elige hasta tres, importantes y de temas distintos. Responden 19 de 25 fuentes. Fallan las tres de BLS y la RBA (403), y Damodaran y Attitude Small Caps (más de 1 MB) |
@@ -23,4 +23,4 @@
 | Bolsas OPEN o CLOSED | Sí | Sí | No | Horario oficial de Nueva York y Ámsterdam, con festivos y cierres anticipados. No detecta suspensiones extraordinarias. Actualiza mensajes y perfil con hasta 15 segundos de retraso |
 | Aplicación de encendido | Sí | Parcial | No | Probada con procesos reales y la conexión a Discord simulada. Falta usarla con la cuenta de Iker |
 
-**Pruebas automáticas:** todas superadas en Windows con Python 3.13 el 01/01/2027. La integración continua las repite en cada push; su último resultado no se ha consultado.
+**Pruebas automáticas:** todas superadas en Windows con Python 3.13 el 01/01/2027. La integración continua las repite en cada push: correcta en `864058d` (01/01/2027).

@@ -2,6 +2,7 @@
 
 import logging
 import math
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -17,6 +18,11 @@ from services.market_data import (
 
 logger = logging.getLogger(__name__)
 ZONA_HORARIA = ZoneInfo("Europe/Madrid")
+
+# El fondo publica un valor al día, a una hora que no se conoce. Repetir la consulta cada
+# seis horas lo recoge el mismo día sin acercarse al límite diario del proveedor.
+VIGENCIA_CONSULTA = timedelta(hours=6)
+_ultima_consulta = None
 
 
 def _restar_variacion(datos):
@@ -184,6 +190,47 @@ def _guardar_observaciones(datos):
         )
 
 
+def _hay_guardado_mas_reciente(dato, instante_corte):
+    """Evita retroceder si el proveedor va más atrasado que el último NAV guardado."""
+
+    if not dato.get("fecha_referencia"):
+        return False
+
+    try:
+        guardado = obtener_ultimo_fidelity_nav(FIDELITY_ISIN)
+    except Exception as error:
+        logger.warning(
+            "No se pudo consultar el ultimo NAV guardado: %s",
+            type(error).__name__,
+        )
+        return False
+
+    hoy = instante_corte.astimezone(ZONA_HORARIA).date().isoformat()
+    return bool(guardado) and dato["fecha_referencia"] < guardado["fecha_referencia"] <= hoy
+
+
+def _consultar_o_reutilizar(instante_corte):
+    """Reutiliza la última respuesta correcta mientras sea del mismo día y esté vigente."""
+
+    global _ultima_consulta
+
+    if _ultima_consulta is not None:
+        instante, dato = _ultima_consulta
+        mismo_dia = (
+            instante.astimezone(ZONA_HORARIA).date()
+            == instante_corte.astimezone(ZONA_HORARIA).date()
+        )
+        if mismo_dia and timedelta(0) <= instante_corte - instante < VIGENCIA_CONSULTA:
+            return deepcopy(dato)
+
+    dato = consultar_proveedor(corte=instante_corte)
+
+    if dato.get("identificador_contrastado") is True and dato.get("alerta_anomalia") is not True:
+        _ultima_consulta = (instante_corte, deepcopy(dato))
+
+    return dato
+
+
 def obtener_fidelity(corte=None):
     """Devuelve un NAV validado o el ultimo dato guardado marcado como antiguo."""
 
@@ -193,12 +240,12 @@ def obtener_fidelity(corte=None):
         raise ValueError("El corte financiero debe incluir zona horaria")
 
     try:
-        dato = consultar_proveedor(corte=instante_corte)
+        dato = _consultar_o_reutilizar(instante_corte)
 
     except Exception as error:
         logger.warning(
             "NAV actual de Fidelity no disponible: %s",
-            # Los ValueError son motivos nuestros; otros errores pueden llevar texto externo.
+            # Los ValueError del proveedor son motivos nuestros, sin clave ni texto externo.
             error if isinstance(error, ValueError) else type(error).__name__,
         )
         return _obtener_cache(instante_corte)
@@ -228,6 +275,8 @@ def obtener_fidelity(corte=None):
 
     if dato.get("identificador_contrastado") is True:
         _guardar_observaciones(dato)
+        if _hay_guardado_mas_reciente(dato, instante_corte):
+            return _obtener_cache(instante_corte)
         dato = _incorporar_variaciones(dato)
 
     return dato

@@ -14,38 +14,39 @@ class _Servidor(BaseHTTPRequestHandler):
     rutas = []
 
     def do_GET(self):
-        self.rutas.append(self.path)
-        if self.path == "/otro-sitio":
+        ruta = "/" + self.path.split("?")[0].split("/")[1]
+        self.rutas.append(ruta)
+        if ruta == "/otro-sitio":
             self.send_response(302)
             self.send_header("Location", "https://otro.example.org/nav")
             self.end_headers()
-        elif self.path == "/malformada":
+        elif ruta == "/malformada":
             self.send_response(302)
             self.send_header("Location", "https://[TEXTO-EXTERNO]/x")
             self.end_headers()
-        elif self.path == "/mismo-sitio":
+        elif ruta == "/mismo-sitio":
             self.send_response(302)
             self.send_header("Location", "/nav")
             self.end_headers()
-        elif self.path == "/bucle":
+        elif ruta == "/bucle":
             self.send_response(302)
             self.send_header("Location", "/bucle")
             self.end_headers()
-        elif self.path == "/caida":
+        elif ruta == "/caida":
             self.send_response(503)
             self.end_headers()
-        elif self.path == "/declarada":
+        elif ruta == "/declarada":
             self.send_response(200)
             self.send_header("Content-Length", str(descarga_segura.MAX_BYTES + 1))
             self.end_headers()
-        elif self.path == "/enorme":
+        elif ruta == "/enorme":
             self.send_response(200)
             self.end_headers()
             try:
                 self.wfile.write(b"x" * (descarga_segura.MAX_BYTES + 1))
             except OSError:
                 pass  # El cliente corta al llegar al limite.
-        elif self.path == "/lenta":
+        elif ruta == "/lenta":
             self.server.soltar.wait(5)
         else:
             self.send_response(200)
@@ -90,8 +91,9 @@ class DescargaPaginaTests(TestCase):
         }
         for ruta, motivo in casos.items():
             with self.subTest(ruta=ruta):
-                with self.assertRaisesRegex(descarga_segura.DescargaRechazada, motivo):
+                with self.assertRaisesRegex(descarga_segura.DescargaRechazada, motivo) as fallo:
                     descarga_segura.descargar_pagina(self.base + ruta)
+                self.assertEqual(fallo.exception.estado_http, 503 if ruta == "/caida" else None)
         self.assertEqual(_Servidor.rutas.count("/bucle"), descarga_segura.MAX_REDIRECCIONES + 1)
 
     def test_no_conecta_si_el_dominio_apunta_a_una_direccion_privada(self):
@@ -120,11 +122,12 @@ class DescargaPaginaTests(TestCase):
                 descarga_segura.descargar_pagina(self.base + "/lenta")
 
     def test_nav_usa_la_descarga_protegida_y_recupera_el_ultimo_guardado(self):
-        guardado = {"fecha_referencia": "2024-06-07", "ultimo_valor": 100.0, "proveedor": "FT Markets"}
-        for ruta, motivo in {"/otro-sitio": "Redirección", "/enorme": "tamaño", "/nav": "ISIN"}.items():
+        guardado = {"fecha_referencia": "2024-06-07", "ultimo_valor": 100.0, "proveedor": "EODHD"}
+        for ruta, motivo in {"/otro-sitio": "Redirección", "/enorme": "tamaño", "/caida": "503", "/nav": "JSON"}.items():
             with (
                 self.subTest(ruta=ruta),
-                patch.object(market_data, "FIDELITY_URL", self.base + ruta),
+                patch.dict("os.environ", EODHD_API_KEY="clave-de-prueba"),
+                patch.object(market_data, "EODHD_API", self.base + ruta),
                 patch.object(fidelity_nav, "obtener_ultimo_fidelity_nav", return_value=dict(guardado)),
                 self.assertLogs(fidelity_nav.logger, "WARNING") as registro,
             ):
@@ -136,7 +139,7 @@ class DescargaPaginaTests(TestCase):
 
 class DescargaPublicaTests(TestCase):
     def test_solo_admite_https_publico(self):
-        for url in ("http://markets.ft.com/", "https://127.0.0.1/", "https://localhost/", "https://u@markets.ft.com/"):
+        for url in ("http://eodhd.com/", "https://127.0.0.1/", "https://localhost/", "https://u@eodhd.com/"):
             with self.subTest(url=url), self.assertRaises(descarga_segura.DescargaRechazada):
                 descarga_segura.descargar_pagina(url)
-        self.assertTrue(descarga_segura.url_https_publica(market_data.FIDELITY_URL))
+        self.assertTrue(descarga_segura.url_https_publica(market_data.EODHD_API))

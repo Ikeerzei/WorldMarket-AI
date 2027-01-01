@@ -17,7 +17,7 @@ from ui.report_embed import crear_informe_mercado
 def fondo(**cambios):
     return {
         "ultimo_valor": 14.77, "divisa": "EUR", "isin_esperado": "IE00BYX5NX33", "identificador_contrastado": True,
-        "estado_dato": "actual", "proveedor": "FT Markets", "fuente": "https://example.com/fondo",
+        "estado_dato": "actual", "proveedor": "EODHD", "fuente": "https://example.com/fondo",
         "fecha_referencia": "2026-12-29", "variacion": -0.0677, "fecha_base": "2026-12-28",
         "variacion_semanal": 1.44, "variacion_semanal_fecha_base": "2026-12-22",
         "variacion_mensual": 2.0, "variacion_mensual_fecha_base": "2026-12-01", **cambios,

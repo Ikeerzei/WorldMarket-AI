@@ -1,6 +1,8 @@
-"""Ejecuta !act o !intact con proveedores y Qwen reales, sin Discord, .env ni datos propios.
+"""Ejecuta !act o !intact con proveedores y Qwen reales, sin Discord ni datos propios.
 
-Uso: python tools/validar_real.py act|intact
+De .env solo toma la clave de EODHD, y no la muestra. Con «nav» comprueba únicamente el valor del fondo.
+
+Uso: python tools/validar_real.py act|intact|nav
 """
 
 import argparse
@@ -10,6 +12,8 @@ import os
 import sys
 import tempfile
 from pathlib import Path
+
+from dotenv import dotenv_values
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -28,6 +32,8 @@ def redirigir(modulo, **rutas):
 
 def preparar_entorno(carpeta):
     """Aísla la ejecución antes de importar el proyecto."""
+    if not os.environ.get("EODHD_API_KEY") and not os.environ.get("PYTHON_DOTENV_DISABLED"):
+        os.environ["EODHD_API_KEY"] = dotenv_values(RAIZ / ".env").get("EODHD_API_KEY") or ""
     os.environ["PYTHON_DOTENV_DISABLED"] = "1"
     os.environ.setdefault("OLLAMA_MODEL", "qwen3:8b")
     sys.path.insert(0, str(RAIZ))
@@ -61,13 +67,32 @@ def generar(comando):
     return informe, crear_informe_radar(informe)
 
 
+def comprobar_nav():
+    from services.market_data import obtener_fidelity
+
+    try:
+        nav = obtener_fidelity()
+    except ValueError as error:
+        print(f"NAV no disponible: {error}")
+        return 1
+    print(f"{nav['instrumento']} ({nav['isin_esperado']})")
+    print(f"{nav['ultimo_valor']} {nav['divisa']} del {nav['fecha']}, según {nav['proveedor']}")
+    print("Últimos valores:", ", ".join(
+        f"{dato['fecha_referencia']}: {dato['ultimo_valor']}" for dato in nav["historial_nav"][-6:]
+    ))
+    print(f"Histórico recibido: {len(nav['historial_nav'])} valores desde {nav['historial_nav'][0]['fecha_referencia']}")
+    return 0
+
+
 def main():
     analizador = argparse.ArgumentParser(description=__doc__)
-    analizador.add_argument("comando", choices=("act", "intact"))
+    analizador.add_argument("comando", choices=("act", "intact", "nav"))
     comando = analizador.parse_args().comando
 
     carpeta = Path(tempfile.mkdtemp(prefix=f"worldmarket_{comando}_"))
     registro = preparar_entorno(carpeta)
+    if comando == "nav":
+        return comprobar_nav()
     try:
         informe, tarjetas = generar(comando)
         from services.calendar_data import consultar_bolsas

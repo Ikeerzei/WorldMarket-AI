@@ -1,21 +1,25 @@
+import json
 import logging
 import math
+import os
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 import yfinance as yf
-from bs4 import BeautifulSoup
 
 from services.calendar_data import obtener_calendario_msci
-from services.descarga_segura import descargar_pagina
+from services.descarga_segura import DescargaRechazada, descargar_pagina
 
 
 # CONFIGURACIÓN FINANCIERA
 
 FIDELITY_ISIN = "IE00BYX5NX33"
-FIDELITY_URL = "https://markets.ft.com/data/funds/tearsheet/historical?s=IE00BYX5NX33:EUR"
+FIDELITY_CLASE = {"FIDELITY", "MSCI", "WORLD", "INDEX", "P", "EUR", "ACC"}
+FIDELITY_URL = f"https://eodhd.com/financial-summary/{FIDELITY_ISIN}.EUFUND"  # Página pública, sin clave.
+FIDELITY_DIAS_HISTORICO = 45  # Cubre la variación mensual y sus festivos.
 FIDELITY_MAX_AGE_DAYS = 7
 FIDELITY_ANOMALY_THRESHOLD_PCT = 20.0
 MSCI_WORLD_ETF = "IWDA.AS"
@@ -25,6 +29,14 @@ ZONA_HORARIA = ZoneInfo("Europe/Madrid")
 ZONA_HORARIA_ETF = ZoneInfo("Europe/Amsterdam")
 INTERVALO = timedelta(minutes=5)
 _CALENDARIO_PENDIENTE = object()
+EODHD_API = "https://eodhd.com/api"
+EODHD_ERRORES = {
+    401: "EODHD no acepta la clave. Revisa EODHD_API_KEY en el archivo .env",
+    402: "Se han agotado las consultas diarias de EODHD",
+    403: "El plan de EODHD no incluye este fondo",
+    404: "EODHD no encuentra el fondo",
+    429: "EODHD pide esperar antes de repetir la consulta",
+}
 logger = logging.getLogger(__name__)
 
 
@@ -213,61 +225,78 @@ def _resultado(observacion, identidad, corte, base=None):
 
 # NAV DEL FONDO FIDELITY
 
+def _consultar_eodhd(ruta, **parametros):
+    """Consulta la API. La clave viaja en la URL: ningún error puede incluirla."""
+    clave = os.getenv("EODHD_API_KEY", "").strip()
+    if not clave:
+        raise ValueError("Falta EODHD_API_KEY en el archivo .env")
+
+    consulta = urlencode({**parametros, "fmt": "json", "api_token": clave})
+    try:
+        contenido = descargar_pagina(f"{EODHD_API}/{ruta}?{consulta}")
+    except DescargaRechazada as error:
+        raise ValueError(EODHD_ERRORES.get(error.estado_http, f"EODHD: {error}")) from None
+    except Exception as error:
+        raise ValueError(f"EODHD no responde ({type(error).__name__})") from None
+
+    try:
+        datos = json.loads(contenido)
+    except ValueError:
+        raise ValueError("EODHD ha devuelto una respuesta que no es JSON") from None
+    if not isinstance(datos, list):
+        raise ValueError("EODHD ha devuelto un formato inesperado")
+    return [fila for fila in datos if isinstance(fila, dict)]
+
+
+def _comprobar_fondo_eodhd():
+    """El histórico solo trae fechas y precios: la identidad se comprueba en el buscador."""
+    fondo = next((
+        fila for fila in _consultar_eodhd(f"search/{FIDELITY_ISIN}")
+        if fila.get("Code") == FIDELITY_ISIN and fila.get("Exchange") == "EUFUND"
+    ), None)
+    if fondo is None or fondo.get("ISIN") != FIDELITY_ISIN:
+        raise ValueError("EODHD no confirma el ISIN de Fidelity")
+
+    palabras = set(re.findall(r"[A-Z0-9]+", str(fondo.get("Name")).upper()))
+    if not FIDELITY_CLASE <= palabras or "HEDGED" in palabras:
+        raise ValueError("EODHD no confirma la clase exacta del fondo")
+    if fondo.get("Currency") != "EUR":
+        raise ValueError("EODHD no confirma que el NAV esté en euros")
+
+
 def obtener_fidelity(corte=None):
     corte = _corte_utc(corte)
+    hoy = corte.astimezone(ZONA_HORARIA).date()
 
-    pagina = descargar_pagina(FIDELITY_URL).decode("utf-8", errors="replace")
-
-    if FIDELITY_ISIN not in pagina:
-        raise ValueError("FT Markets no confirma el ISIN de Fidelity")
-
-    soup = BeautifulSoup(pagina, "html.parser")
-    contenido = soup.get_text(" ", strip=True)
-
-    if "Fidelity MSCI World Index Fund EUR P Acc" not in contenido:
-        raise ValueError("FT Markets no confirma la clase exacta del fondo")
-
-    tabla = soup.find("table")
-
-    if tabla is None:
-        raise ValueError("FT Markets no ha proporcionado la tabla histórica")
+    _comprobar_fondo_eodhd()
+    filas = _consultar_eodhd(
+        f"eod/{FIDELITY_ISIN}.EUFUND",
+        **{"from": (hoy - timedelta(days=FIDELITY_DIAS_HISTORICO)).isoformat(), "to": hoy.isoformat()},
+    )
 
     diarios = {}
+    conflictos = set()
 
-    for fila in tabla.find_all("tr")[1:]:
-        celdas = fila.find_all("td")
-
-        if len(celdas) < 6:
-            continue
-
-        coincidencia = re.search(
-            r'([A-Za-z]+,\s+[A-Za-z]+\s+\d{1,2},\s+\d{4})',
-            celdas[0].get_text(" ", strip=True)
-        )
-
-        if not coincidencia:
-            continue
-
+    for fila in filas:
         try:
-            fecha = datetime.strptime(
-                coincidencia.group(1),
-                "%A, %B %d, %Y"
-            ).date()
-
-            precio = validar_precio(
-                celdas[4].get_text(strip=True).replace(",", "")
-            )
-
-        except (ValueError, TypeError, OverflowError):
+            fecha = date.fromisoformat(fila["date"])
+            precio = validar_precio(fila["close"])
+        except (KeyError, ValueError, TypeError, OverflowError):
             continue
 
-        if fecha <= corte.astimezone(ZONA_HORARIA).date():
+        if fecha > hoy or fecha in conflictos:
+            continue
+        if diarios.get(fecha, precio) != precio:
+            # Dos valores para el mismo día: no se sabe cuál es el bueno.
+            conflictos.add(fecha)
+            del diarios[fecha]
+        else:
             diarios[fecha] = precio
 
     fechas = sorted(diarios)
 
     if not fechas:
-        raise ValueError("FT Markets no contiene NAV diarios utilizables")
+        raise ValueError("EODHD no contiene NAV diarios utilizables")
 
     ultima = fechas[-1]
     antiguedad_dias = (
@@ -287,7 +316,7 @@ def obtener_fidelity(corte=None):
         "estado_identidad": "confirmada",
         "metadatos_sin_confirmar": [],
         "confirmacion_emisor": False,
-        "proveedor": "FT Markets",
+        "proveedor": "EODHD",
         "ultima_consulta": datetime.now(ZONA_HORARIA).isoformat(),
     }
 
@@ -331,7 +360,7 @@ def obtener_fidelity(corte=None):
             "fecha_referencia": fecha.isoformat(),
             "ultimo_valor": precio,
             "divisa": "EUR",
-            "proveedor": "FT Markets",
+            "proveedor": "EODHD",
             "fecha_consulta": identidad["ultima_consulta"],
             "estado_dato": "actual",
             "alerta_anomalia": False,
@@ -342,7 +371,7 @@ def obtener_fidelity(corte=None):
         anterior = (fecha, precio)
 
     resultado.update({
-        "tipo_dato": "NAV diario de Fidelity consultado en FT Markets",
+        "tipo_dato": "NAV diario de Fidelity consultado en EODHD",
         "fecha_valoracion_confirmada": None,
         "estado_dato": "actual",
         "antiguedad_dias": antiguedad_dias,
@@ -362,7 +391,7 @@ def obtener_fidelity(corte=None):
         ),
         "fuente": FIDELITY_URL,
         "limitacion": (
-            "NAV diario publicado en FT Markets. "
+            "NAV diario publicado por EODHD. "
             "La hora exacta de valoración y publicación del emisor "
             "no está confirmada."
         ),

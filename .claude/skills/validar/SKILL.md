@@ -18,7 +18,7 @@ description: Comprueba WorldMarketAI tras un cambio de código. Ejecuta la suite
    .venv/Scripts/python.exe tools/validar_real.py intact
    ```
 
-   No usa Discord, `.env` ni la base de datos de Iker.
+   No usa Discord ni la base de datos de Iker. El valor del fondo necesita `EODHD_API_KEY`, que Claude no puede leer: sale como no disponible y el comando termina con error. Para comprobarlo, pide a Iker que ejecute `tools\validar_real.py nav` en su terminal.
 
    Si el cambio afecta a `ai/` o a la selección de noticias, mide también la calidad con los casos fijos (alrededor de un minuto). Todos deben salir correctos, y hay que leer los textos: las reglas no detectan todos los errores:
 

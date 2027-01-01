@@ -18,6 +18,10 @@ REDIRECCIONES = {301, 302, 303, 307, 308}
 class DescargaRechazada(ValueError):
     """Motivo propio, sin datos externos: puede mostrarse tal cual."""
 
+    def __init__(self, motivo, estado_http=None):
+        super().__init__(motivo)
+        self.estado_http = estado_http
+
 
 class ResolverPublico(aiohttp.abc.AbstractResolver):
     """Resuelve una vez, valida cada resultado y entrega esas mismas IP a aiohttp."""
@@ -128,7 +132,7 @@ async def descargar(session, url, *, deadline, agente=None):
             if 300 <= respuesta.status < 400:
                 raise DescargaRechazada("Redirección no permitida")
             if respuesta.status >= 400:
-                raise DescargaRechazada(f"Respuesta HTTP no válida ({respuesta.status})")
+                raise DescargaRechazada(f"Respuesta HTTP no válida ({respuesta.status})", respuesta.status)
             return await _bytes_respuesta(respuesta, deadline)
     raise DescargaRechazada("Demasiadas redirecciones")
 

@@ -1,12 +1,14 @@
 import importlib
 import json
 import tempfile
+import traceback
 from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
 
+import aiohttp
 import pandas as pd
 
 from services import calendar_data, market_data
@@ -279,107 +281,116 @@ class PruebasMercado(TestCase):
         self.assertEqual(dato["ultimo_valor"], 100.0)
         self.assertEqual(dato["estado_identidad"], "confirmada")
 
-    def _respuesta_ft(self, filas, *, isin=True, nombre=True, tabla=True):
-        contenido = ""
+    def consultar_nav(self, filas, *, fondo=None, corte=CORTE_ABIERTO):
+        """Simula las dos respuestas de EODHD: el buscador y el historico."""
+        ficha = {
+            "Code": "IE00BYX5NX33", "Exchange": "EUFUND", "ISIN": "IE00BYX5NX33", "Type": "FUND",
+            "Name": "Fidelity MSCI World Index P EUR ACC", "Currency": "EUR", **(fondo or {}),
+        }
+        precios = [{"date": fecha, "close": precio, "adjusted_close": 1.0} for fecha, precio in filas]
+        urls = []
 
-        if isin:
-            contenido += "<p>IE00BYX5NX33</p>"
+        def descargar(url):
+            urls.append(url)
+            return json.dumps([ficha] if "/search/" in url else precios).encode()
 
-        if nombre:
-            contenido += "<h1>Fidelity MSCI World Index Fund EUR P Acc</h1>"
+        with (
+            patch.dict("os.environ", EODHD_API_KEY="clave-de-prueba"),
+            patch.object(market_data, "descargar_pagina", side_effect=descargar),
+        ):
+            return market_data.obtener_fidelity(corte=corte), urls
 
-        if tabla:
-            contenido += """
-            <table>
-                <tr>
-                    <th>Date</th><th>Open</th><th>High</th>
-                    <th>Low</th><th>Close</th><th>Volume</th>
-                </tr>
-            """
-
-            for fecha, precio in filas:
-                contenido += f"""
-                <tr>
-                    <td>{fecha}</td>
-                    <td>{precio}</td>
-                    <td>{precio}</td>
-                    <td>{precio}</td>
-                    <td>{precio}</td>
-                    <td>0</td>
-                </tr>
-                """
-
-            contenido += "</table>"
-
-        return contenido.encode("utf-8")
-
-    def test_fondo_obtiene_nav_historico_de_ft_markets(self):
-        respuesta = self._respuesta_ft([
-            ("Friday, June 07, 2024", 100.0),
-            ("Monday, June 10, 2024", 102.0),
-        ])
-
-        with patch.object(market_data, "descargar_pagina", return_value=respuesta):
-            dato = market_data.obtener_fidelity(corte=CORTE_ABIERTO)
+    def test_fondo_obtiene_nav_e_historico_de_eodhd(self):
+        dato, urls = self.consultar_nav([("2024-06-07", 100.0), ("2024-06-10", 102.0)])
 
         self.assertEqual(dato["ultimo_valor"], 102.0)
         self.assertEqual(dato["fecha_referencia"], "2024-06-10")
-        self.assertEqual(dato["proveedor"], "FT Markets")
+        self.assertAlmostEqual(dato["variacion"], 2.0)
+        self.assertEqual(dato["proveedor"], "EODHD")
         self.assertEqual(len(dato["historial_nav"]), 2)
         self.assertTrue(dato["identidad_confirmada"])
+        self.assertIn("/eod/IE00BYX5NX33.EUFUND?from=2024-04-26&to=2024-06-10&fmt=json", urls[1])
+        self.assertNotIn("clave-de-prueba", json.dumps(dato, default=str))
 
-    def test_fondo_rechaza_isin_no_confirmado_por_ft(self):
-        respuesta = self._respuesta_ft(
-            [("Monday, June 10, 2024", 102.0)],
-            isin=False,
-        )
+    def test_fondo_rechaza_otra_identidad_clase_o_divisa(self):
+        for fondo, motivo in (
+            ({"ISIN": "IE00BYX5P602"}, "ISIN"),
+            ({"ISIN": None}, "ISIN"),
+            ({"Exchange": "US"}, "ISIN"),
+            ({"Name": "Fidelity MSCI World Index Fund USD P Acc"}, "clase"),
+            ({"Name": "Fidelity MSCI World Index Fund P EUR Acc (Hedged)"}, "clase"),
+            ({"Name": None}, "clase"),
+            ({"Currency": "USD"}, "euros"),
+            ({"Currency": None}, "euros"),
+        ):
+            with self.subTest(fondo=fondo), self.assertRaisesRegex(ValueError, motivo):
+                self.consultar_nav([("2024-06-10", 102.0)], fondo=fondo)
 
-        with patch.object(market_data, "descargar_pagina", return_value=respuesta):
-            with self.assertRaises(ValueError):
-                market_data.obtener_fidelity(corte=CORTE_ABIERTO)
-
-    def test_fondo_rechaza_clase_incorrecta(self):
-        respuesta = self._respuesta_ft(
-            [("Monday, June 10, 2024", 102.0)],
-            nombre=False,
-        )
-
-        with patch.object(market_data, "descargar_pagina", return_value=respuesta):
-            with self.assertRaises(ValueError):
-                market_data.obtener_fidelity(corte=CORTE_ABIERTO)
-
-    def test_fondo_rechaza_historico_demasiado_antiguo(self):
-        respuesta = self._respuesta_ft([
-            ("Saturday, June 01, 2024", 100.0),
+    def test_fondo_ignora_filas_incorrectas_y_posteriores_al_corte(self):
+        dato, _ = self.consultar_nav([
+            ("2024-06-07", 100.0), ("2024-06-10", 0), ("2024-06-09", None), ("sin fecha", 90.0), ("2024-06-11", 300.0),
         ])
+        self.assertEqual(dato["fecha_referencia"], "2024-06-07")
+        self.assertEqual(len(dato["historial_nav"]), 1)
 
-        with patch.object(market_data, "descargar_pagina", return_value=respuesta):
-            with self.assertRaises(ValueError):
-                market_data.obtener_fidelity(
-                    corte=instante("2024-06-10T12:00:00Z")
-                )
+    def test_fondo_descarta_un_dia_con_dos_valores_distintos(self):
+        for repetidos in ([102.0, 110.0], [102.0, 110.0, 110.0]):
+            with self.subTest(repetidos=repetidos):
+                dato, _ = self.consultar_nav([("2024-06-07", 100.0), *(("2024-06-10", precio) for precio in repetidos)])
+                self.assertEqual(dato["fecha_referencia"], "2024-06-07")
+        dato, _ = self.consultar_nav([("2024-06-10", 102.0), ("2024-06-10", 102.0)])
+        self.assertEqual(dato["ultimo_valor"], 102.0)
 
-    def test_variacion_extrema_de_ft_se_marca_para_revision(self):
-        respuesta = self._respuesta_ft([
-            ("Friday, June 07, 2024", 100.0),
-            ("Monday, June 10, 2024", 125.0),
-        ])
+    def test_fondo_rechaza_historico_vacio_o_demasiado_antiguo(self):
+        for filas in ([], [("2024-06-01", 100.0)]):
+            with self.subTest(filas=filas), self.assertRaises(ValueError):
+                self.consultar_nav(filas)
 
-        with patch.object(market_data, "descargar_pagina", return_value=respuesta):
-            dato = market_data.obtener_fidelity(corte=CORTE_ABIERTO)
-
+    def test_variacion_extrema_se_marca_para_revision(self):
+        dato, _ = self.consultar_nav([("2024-06-07", 100.0), ("2024-06-10", 125.0)])
         self.assertTrue(dato["alerta_anomalia"])
         self.assertEqual(dato["ultimo_valor"], 125.0)
 
-    def test_fondo_rechaza_respuesta_sin_tabla_historica(self):
-        respuesta = self._respuesta_ft(
-            [],
-            tabla=False,
-        )
-
-        with patch.object(market_data, "descargar_pagina", return_value=respuesta):
-            with self.assertRaises(ValueError):
+    def test_sin_clave_no_se_consulta_y_se_explica(self):
+        for clave in ("", "   "):
+            with (
+                self.subTest(clave=clave),
+                patch.dict("os.environ", EODHD_API_KEY=clave),
+                patch.object(market_data, "descargar_pagina") as descargar,
+                self.assertRaisesRegex(ValueError, "Falta EODHD_API_KEY"),
+            ):
                 market_data.obtener_fidelity(corte=CORTE_ABIERTO)
+            descargar.assert_not_called()
+
+    def test_los_fallos_de_eodhd_se_explican_sin_mostrar_la_clave(self):
+        clave = "clave-muy-secreta"
+        rechazo = market_data.DescargaRechazada
+        casos = (
+            (rechazo("Respuesta HTTP no válida (401)", 401), "no acepta la clave"),
+            (rechazo("Respuesta HTTP no válida (402)", 402), "agotado las consultas"),
+            (rechazo("Respuesta HTTP no válida (403)", 403), "no incluye este fondo"),
+            (rechazo("Respuesta HTTP no válida (500)", 500), r"\(500\)"),
+            (OSError(f"https://eodhd.com/?api_token={clave}"), "no responde"),
+            (aiohttp.InvalidURL(f"https://eodhd.com/?api_token={clave}"), "no responde"),
+            ([b"<html>"], "no es JSON"),
+            ([b'{"error": "x"}'], "formato inesperado"),
+        )
+        for respuesta, motivo in casos:
+            with (
+                self.subTest(motivo=motivo),
+                patch.dict("os.environ", EODHD_API_KEY=clave),
+                patch.object(market_data, "descargar_pagina", side_effect=respuesta),
+                patch.object(fidelity_nav, "obtener_ultimo_fidelity_nav", return_value=None),
+                self.assertLogs(level="WARNING") as registro,
+            ):
+                try:
+                    fidelity_nav.obtener_fidelity(corte=CORTE_ABIERTO)
+                except ValueError as error:
+                    # El informe registra la traza completa.
+                    traza = "".join(traceback.format_exception(error))
+                self.assertRegex(registro.output[0], motivo)
+                self.assertNotIn(clave, "".join(registro.output) + traza)
+
     def test_historico_utiliza_el_corte_y_conserva_dias_anteriores(self):
         cierres = [(fecha.isoformat(), 100.0) for fecha in pd.bdate_range("2024-05-01", "2024-06-12")]
         proveedor = ProveedorFicticio(cierres)
@@ -397,6 +408,56 @@ class PruebasMercado(TestCase):
 
 
 class PruebasFidelityCache(TestCase):
+    def setUp(self):
+        # Cada prueba empieza sin respuestas reutilizables y no deja ninguna a las demás.
+        self.enterContext(patch.object(fidelity_nav, "_ultima_consulta", None))
+
+    def test_los_informes_del_dia_reutilizan_la_consulta(self):
+        def nav(**cambios):
+            return {
+                "isin_esperado": market_data.FIDELITY_ISIN, "identificador_contrastado": True, "estado_dato": "actual",
+                "fecha_referencia": "2024-06-07", "fecha_consulta": "2024-06-10T08:00:00+02:00", "proveedor": "EODHD",
+                "ultimo_valor": 100.0, "divisa": "EUR", "variacion": 1.0, **cambios,
+            }
+
+        def consultas(respuesta, *cortes):
+            fidelity_nav._ultima_consulta = None
+            with tempfile.TemporaryDirectory() as temporal:
+                ruta = Path(temporal)
+                with (
+                    patch.object(storage, "CARPETA_DATOS", ruta),
+                    patch.object(storage, "RUTA_DB", ruta / "prueba.db"),
+                    patch.object(fidelity_nav, "obtener_ultimo_fidelity_nav", return_value=nav()),
+                    patch.object(fidelity_nav, "consultar_proveedor", side_effect=respuesta) as proveedor,
+                ):
+                    resultados = [fidelity_nav.obtener_fidelity(corte=instante(corte)) for corte in cortes]
+            return proveedor.call_count, resultados
+
+        correcta = lambda corte: nav()
+        veces, (primero, segundo) = consultas(correcta, "2024-06-10T06:00:00Z", "2024-06-10T11:59:00Z")
+        self.assertEqual(veces, 1)
+        self.assertEqual(primero, segundo)
+        self.assertEqual(segundo["variacion"], 1.0)
+        self.assertEqual(segundo["fecha_consulta"], "2024-06-10T08:00:00+02:00")
+
+        for motivo, respuesta, cortes in (
+            ("seis horas", correcta, ("2024-06-10T06:00:00Z", "2024-06-10T12:00:00Z")),
+            ("otro dia en Madrid", correcta, ("2024-06-10T21:30:00Z", "2024-06-10T22:30:00Z")),
+            ("corte anterior", correcta, ("2024-06-10T08:00:00Z", "2024-06-10T07:00:00Z")),
+            ("fallo", TimeoutError, ("2024-06-10T06:00:00Z", "2024-06-10T06:01:00Z")),
+            ("anomalia", lambda corte: nav(alerta_anomalia=True), ("2024-06-10T06:00:00Z", "2024-06-10T06:01:00Z")),
+        ):
+            with self.subTest(motivo=motivo):
+                self.assertEqual(consultas(respuesta, *cortes)[0], 2)
+
+    def test_cambiar_el_informe_no_altera_la_consulta_reutilizada(self):
+        dato = {"identificador_contrastado": True, "estado_dato": "actual", "historial_nav": [{"ultimo_valor": 1.0}]}
+        with patch.object(fidelity_nav, "consultar_proveedor", return_value=dato):
+            for _ in range(2):
+                leido = fidelity_nav.obtener_fidelity(corte=CORTE_ABIERTO)
+                self.assertEqual(leido["historial_nav"], [{"ultimo_valor": 1.0}])
+                leido["historial_nav"].clear()
+
     def test_fallback_conserva_el_ultimo_nav_validado_y_lo_marca_antiguo(self):
         dato = {
             "isin_esperado": market_data.FIDELITY_ISIN,
@@ -405,7 +466,7 @@ class PruebasFidelityCache(TestCase):
             "estado_dato": "actual",
             "fecha_referencia": "2024-06-07",
             "fecha_consulta": "2024-06-07T17:00:00+02:00",
-            "proveedor": "FT Markets",
+            "proveedor": "EODHD",
             "ultimo_valor": 123.45,
             "divisa": "EUR",
             "variacion": 1.2,
@@ -434,7 +495,7 @@ class PruebasFidelityCache(TestCase):
         self.assertEqual(recuperado["antiguedad_dias"], 3)
         self.assertIsNone(recuperado["variacion"])
         self.assertIsNone(recuperado["valor_anterior"])
-        self.assertEqual(recuperado["proveedor"], "FT Markets")
+        self.assertEqual(recuperado["proveedor"], "EODHD")
         tarjeta = crear_informe_mercado({"fidelity": recuperado})[0]
         self.assertIn("123,45 €", tarjeta.description)
         self.assertIn("Este valor es de hace 3 días", tarjeta.description)
@@ -447,7 +508,7 @@ class PruebasFidelityCache(TestCase):
             "estado_dato": "actual",
             "fecha_referencia": "2024-06-07",
             "fecha_consulta": "2024-06-07T17:00:00+02:00",
-            "proveedor": "FT Markets",
+            "proveedor": "EODHD",
             "ultimo_valor": 123.45,
             "divisa": "EUR",
         }
@@ -480,10 +541,10 @@ class PruebasFidelityCache(TestCase):
     def test_nav_anomalo_no_se_presenta_sin_una_cache_validada(self):
         dato = {
             "identificador_contrastado": True,
-            "proveedor": "FT Markets",
+            "proveedor": "EODHD",
             "alerta_anomalia": True,
             "ultimo_valor": 999.0,
-            "fuente": "https://markets.ft.com/data/funds/tearsheet/historical?s=IE00BYX5NX33:EUR",
+            "fuente": "https://eodhd.com/financial-summary/IE00BYX5NX33.EUFUND",
         }
         with (
             patch.object(fidelity_nav, "consultar_proveedor", return_value=dato),
@@ -492,7 +553,7 @@ class PruebasFidelityCache(TestCase):
             resultado = fidelity_nav.obtener_fidelity(corte=CORTE_ABIERTO)
         self.assertEqual(resultado["estado_dato"], "anomalia_bloqueada")
         self.assertNotIn("ultimo_valor", resultado)
-        self.assertEqual(resultado["proveedor"], "FT Markets")
+        self.assertEqual(resultado["proveedor"], "EODHD")
         tarjeta = crear_informe_mercado({"fidelity": resultado})[0]
         self.assertIn("Valor no disponible", tarjeta.description)
         self.assertIn("variación anómala", tarjeta.description)
@@ -506,12 +567,12 @@ class PruebasFidelityCache(TestCase):
             "estado_dato": "actual",
             "fecha_referencia": "2024-06-07",
             "fecha_consulta": "2024-06-07T17:00:00+02:00",
-            "proveedor": "FT Markets",
+            "proveedor": "EODHD",
             "ultimo_valor": 123.45,
             "divisa": "EUR",
             "confirmacion_emisor": False,
             "retraso_proveedor": "desconocido",
-            "fuente": "https://markets.ft.com/data/funds/tearsheet/historical?s=IE00BYX5NX33:EUR",
+            "fuente": "https://eodhd.com/financial-summary/IE00BYX5NX33.EUFUND",
         }
         anomalo = {"alerta_anomalia": True, "ultimo_valor": 999.0}
         with (
@@ -547,7 +608,7 @@ class PruebasFidelityCache(TestCase):
                 "alerta_anomalia": False,
                 "fecha_referencia": fecha,
                 "fecha_consulta": fecha_consulta,
-                "proveedor": "FT Markets",
+                "proveedor": "EODHD",
                 "ultimo_valor": precio,
                 "divisa": "EUR",
             }
@@ -561,7 +622,7 @@ class PruebasFidelityCache(TestCase):
         dato_actual = {
             **historial[-1],
             "instrumento": "Fidelity MSCI World Index Fund P EUR Acc",
-            "fuente": "https://markets.ft.com/data/funds/tearsheet/historical?s=IE00BYX5NX33:EUR",
+            "fuente": "https://eodhd.com/financial-summary/IE00BYX5NX33.EUFUND",
             "historial_nav": historial,
             "confirmacion_emisor": False,
         }
@@ -605,7 +666,7 @@ class PruebasFidelityCache(TestCase):
             "alerta_anomalia": False,
             "fecha_referencia": "2026-12-11",
             "fecha_consulta": "2026-12-14T00:00:00+01:00",
-            "proveedor": "FT Markets",
+            "proveedor": "EODHD",
             "ultimo_valor": 14.03,
             "divisa": "EUR",
             "historial_nav": [],
@@ -638,7 +699,7 @@ class PruebasFidelityCache(TestCase):
             "estado_dato": "actual",
             "fecha_referencia": "2026-12-11",
             "fecha_consulta": "2026-12-11T17:00:00+01:00",
-            "proveedor": "FT Markets",
+            "proveedor": "EODHD",
             "ultimo_valor": 14.03,
             "divisa": "EUR",
             "variacion_semanal": -2.66,
@@ -667,6 +728,31 @@ class PruebasFidelityCache(TestCase):
         self.assertIsNone(resultado["variacion_semanal"])
         self.assertIsNone(resultado["variacion_mensual"])
 
+    def test_un_proveedor_atrasado_no_sustituye_un_nav_guardado_mas_reciente(self):
+        def nav(fecha, valor, proveedor):
+            return {
+                "isin_esperado": market_data.FIDELITY_ISIN, "identificador_contrastado": True, "estado_dato": "actual",
+                "fecha_referencia": fecha, "fecha_consulta": f"{fecha}T20:00:00+02:00", "proveedor": proveedor,
+                "ultimo_valor": valor, "divisa": "EUR", "variacion": 1.0,
+            }
+
+        for fecha_guardada, esperado, estado in (
+            ("2024-06-07", 105.0, "cache_antigua"),
+            ("2024-06-05", 101.0, "actual"),
+            ("2024-06-20", 101.0, "actual"),  # Posterior al corte: no se puede usar.
+        ):
+            with self.subTest(fecha_guardada=fecha_guardada), tempfile.TemporaryDirectory() as temporal:
+                ruta = Path(temporal)
+                with (
+                    patch.object(storage, "CARPETA_DATOS", ruta),
+                    patch.object(storage, "RUTA_DB", ruta / "prueba.db"),
+                    patch.object(fidelity_nav, "consultar_proveedor", return_value=nav("2024-06-06", 101.0, "EODHD")),
+                ):
+                    storage.guardar_fidelity_nav(nav(fecha_guardada, 105.0, "Otro proveedor"))
+                    resultado = fidelity_nav.obtener_fidelity(corte=CORTE_ABIERTO)
+                self.assertEqual(resultado["ultimo_valor"], esperado)
+                self.assertEqual(resultado["estado_dato"], estado)
+
     def test_solo_compara_precios_del_mismo_proveedor(self):
         def nav(fecha, valor, proveedor, consulta):
             return {
@@ -680,8 +766,8 @@ class PruebasFidelityCache(TestCase):
             with patch.object(storage, "CARPETA_DATOS", ruta), patch.object(storage, "RUTA_DB", ruta / "prueba.db"):
                 storage.guardar_fidelity_nav(nav("2026-12-01", 14.483, "Otro proveedor", "2026-12-02"))
                 actual = {
-                    **nav("2026-12-29", 14.77, "FT Markets", "2026-12-30"),
-                    "historial_nav": [nav("2026-12-01", 14.48, "FT Markets", "2026-12-30")],
+                    **nav("2026-12-29", 14.77, "EODHD", "2026-12-30"),
+                    "historial_nav": [nav("2026-12-01", 14.48, "EODHD", "2026-12-30")],
                 }
                 with patch.object(fidelity_nav, "consultar_proveedor", return_value=actual):
                     resultado = fidelity_nav.obtener_fidelity(corte=instante("2026-12-30T12:00:00Z"))
@@ -750,14 +836,14 @@ class PruebasInformeMercado(TestCase):
                     "ultimo_valor": 122.0,
                     "divisa": "EUR",
                     "fecha_referencia": "2024-06-10",
-                    "proveedor": "FT Markets",
-                    "fuente": "https://markets.ft.com/data/funds/tearsheet/historical?s=IE00BYX5NX33:EUR",
+                    "proveedor": "EODHD",
+                    "fuente": "https://eodhd.com/financial-summary/IE00BYX5NX33.EUFUND",
                     "variacion": None,
                     "variacion_semanal": None,
                     "variacion_mensual": None,
                     "confirmacion_emisor": False,
                     "alerta_anomalia": False,
-                    "tipo_dato": "NAV diario de Fidelity consultado en FT Markets",
+                    "tipo_dato": "NAV diario de Fidelity consultado en EODHD",
                 }
             ))
             for nombre in ("obtener_historial_msci", "obtener_impacto_empresas", "contrastar_noticias",
