@@ -16,9 +16,9 @@ button, input { font: inherit; color: inherit; background: none; border: 0; }
 button { cursor: pointer; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 2px solid var(--hielo); outline-offset: 3px; }
-ol { list-style: none; }
+ol, ul { list-style: none; }
 svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-h1, h2 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; font-weight: 650; letter-spacing: -.025em; line-height: 1.1; }
+h2, .valor strong { font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; font-weight: 650; letter-spacing: -.025em; line-height: 1.1; }
 h3 { font-size: .95rem; font-weight: 600; }
 .suave { color: var(--suave); }
 dd, .hora, time { font-variant-numeric: tabular-nums; }
@@ -45,7 +45,7 @@ body:not([data-vista=inicio]) #globo { opacity: 0; transform: scale(.94); }
 .ventana button:hover { background: rgba(120, 185, 255, .14); color: var(--texto); }
 .ventana #cerrar:hover { background: var(--baja); color: #fff; }
 .ventana svg { width: 1.25rem; height: 1.25rem; }
-.grande, [data-modo=maximizada] .normal { display: none; } [data-modo=maximizada] .grande { display: inline; }
+.grande, body:not([data-modo=normal]) .normal { display: none; } body:not([data-modo=normal]) .grande { display: inline; }
 .bordes i { app-region: no-drag; position: fixed; z-index: 9; }
 .bordes :is([data-zona=n], [data-zona=s]) { left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
 .bordes :is([data-zona=o], [data-zona=e]) { top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
@@ -81,21 +81,30 @@ main { position: fixed; inset: 4.2rem 2.2rem 1.8rem 9.2rem; z-index: 2; }
 h2 { font-size: 1.85rem; }
 
 /* INICIO */
-#inicio { align-items: flex-end; justify-content: center; }
-.panel { width: 27rem; padding: 2.5rem 2.3rem 1.9rem; border-radius: 2.8rem; backdrop-filter: blur(1.4rem) saturate(1.3); border-color: rgba(170, 222, 255, .3); }
-.estado { display: flex; align-items: center; gap: .8rem; font-size: 1.15rem; }
+#inicio { align-items: flex-end; justify-content: center; gap: 1rem; }
+.panel { width: 27rem; padding: 1.6rem 2.1rem 1.5rem; border-radius: 2.2rem; backdrop-filter: blur(1.4rem) saturate(1.3); border-color: rgba(170, 222, 255, .3); }
+#fondo h2 { font: 400 1rem/1.3 "Segoe UI Variable Text", "Segoe UI", sans-serif; letter-spacing: 0; color: var(--suave); white-space: nowrap; }
+.valor { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: .5rem 0 .3rem; font-variant-numeric: tabular-nums; user-select: text; }
+.valor strong { font-size: 2.45rem; white-space: nowrap; } .valor span { color: var(--suave); white-space: nowrap; }
+[data-signo=sube] .valor span { color: var(--sube); } [data-signo=baja] .valor span { color: #ff6b74; }
+#fondo-fecha { font-size: .9rem; } .ojo { margin-top: .35rem; color: var(--ambar); font-size: .88rem; line-height: 1.35; }
+#bolsas { display: grid; grid-template-columns: 1fr 1fr; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--linea); min-height: 5.4rem; }
+#bolsas li { display: grid; grid-template-columns: auto 1fr; align-items: center; align-content: start; column-gap: .6rem; }
+#bolsas li + li { padding-left: 1.3rem; border-left: 1px solid var(--linea); }
+#bolsas :is(span, small) { grid-column: 2; } #bolsas b { font-weight: 600; } #bolsas small { color: var(--suave); font-size: .85rem; white-space: nowrap; }
+#bolsas .punto { width: .6rem; height: .6rem; background: var(--baja); } #bolsas [data-abierta=true] .punto { background: var(--sube); box-shadow: 0 0 .8rem var(--sube); }
+.estado { display: flex; align-items: center; gap: .8rem; font-size: 1.6rem; }
 .punto { flex: none; width: .72rem; height: .72rem; border-radius: 50%; background: var(--tenue); color: var(--tenue); transition: background .4s; }
 [data-bot=encendido] .estado .punto { background: var(--sube); box-shadow: 0 0 1rem var(--sube); }
 :is([data-bot=encendiendo], [data-bot=conectando], [data-bot=apagando]) .estado .punto { background: var(--ambar); box-shadow: 0 0 1rem var(--ambar); animation: latido 1s ease-in-out infinite; }
 [data-bot=fallo] .estado .punto { background: var(--baja); box-shadow: 0 0 1rem var(--baja); }
-h1 { font-size: 2.45rem; margin: .7rem 0 .5rem; }
-#bot-detalle { min-height: 2.9em; user-select: text; }
-.panel dl { margin: 1.2rem 0 1.7rem; border-top: 1px solid var(--linea); }
-.panel dl div { display: flex; justify-content: space-between; gap: 1.2rem; padding: .85rem 0; border-bottom: 1px solid var(--linea); }
+#bot-detalle { min-height: 2.9em; margin-top: .3rem; user-select: text; }
+.panel dl { margin: .5rem 0 1.3rem; border-top: 1px solid var(--linea); }
+.panel dl div { display: flex; justify-content: space-between; gap: 1.2rem; padding: .7rem 0; border-bottom: 1px solid var(--linea); }
 .panel dt { color: var(--suave); white-space: nowrap; }
 .panel dd { font-weight: 550; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .principal {
-  width: 100%; height: 4.3rem; border-radius: 2.2rem; display: flex; align-items: center; justify-content: center; gap: .8rem; font-size: 1.4rem; font-weight: 650; color: #04101f;
+  width: 100%; height: 3.8rem; border-radius: 1.9rem; display: flex; align-items: center; justify-content: center; gap: .8rem; font-size: 1.4rem; font-weight: 650; color: #04101f;
   background: linear-gradient(180deg, #fff, #cfe6ff 60%, #a9d3ff); box-shadow: 0 0 2.6rem rgba(90, 170, 255, .38), inset 0 -2px 6px rgba(40, 110, 200, .3);
   transition: transform .2s var(--salida), box-shadow .3s, filter .3s, background .3s, color .3s;
 }
@@ -105,7 +114,7 @@ h1 { font-size: 2.45rem; margin: .7rem 0 .5rem; }
 .principal:disabled { filter: saturate(.3) brightness(.55); }
 .principal[data-accion=apagar] { background: rgba(120, 185, 255, .09); color: var(--texto); border: 1px solid rgba(170, 222, 255, .36); box-shadow: inset 0 1px 0 rgba(220, 240, 255, .2); }
 .principal[data-accion=apagar]:hover:enabled { background: rgba(234, 57, 67, .2); border-color: var(--baja); }
-.nota { margin-top: 1rem; text-align: center; color: var(--tenue); font-size: .85rem; }
+.nota { margin-top: .9rem; text-align: center; color: var(--tenue); font-size: .85rem; }
 
 /* CLAUDE ACTIONS */
 .chapa { display: flex; align-items: center; gap: .55rem; padding: .35rem .95rem; border-radius: 2rem; border: 1px solid var(--linea); background: rgba(8, 20, 42, .7); font-weight: 550; }

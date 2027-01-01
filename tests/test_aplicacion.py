@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -17,6 +18,7 @@ from unittest.mock import MagicMock, AsyncMock, Mock, PropertyMock, patch
 
 from app import proceso, puente, ventana
 from app.actividad import CATEGORIAS
+from services import calendar_data, fidelity_nav
 
 
 # Un bot mínimo: usa el mismo protocolo que main.py, sin Discord.
@@ -333,6 +335,43 @@ class PruebasPuente(ConCarpeta):
             datos = self.puente(estado).inicio()
             self.assertEqual((datos["desde"] is not None, datos["usuario"]), (desde, usuario), estado)
 
+    def test_el_valor_del_fondo_lleva_fecha_fuente_y_avisos(self):
+        cambio = {"variacion": 0.25, "fecha_base": "2026-12-30", "fecha_final": "2026-12-31"}
+        guardado = {
+            "ultimo_valor": 14.6927, "fecha_referencia": "2026-12-31", "proveedor": "EODHD", "antiguedad_dias": 1,
+            "salto_descartado": False, "identidad_confirmada": True, "caducado": False, "puede_haber_otro": False,
+            "variaciones": {"diaria": cambio},
+        }
+        otro, salto, ajeno, viejo = "Puede haber uno más reciente", "Se ha descartado", "sea de tu fondo", "de hace 20 días"
+        for cambios, esperados in (
+            ({}, ()), ({"puede_haber_otro": True}, (otro,)), ({"salto_descartado": True, "puede_haber_otro": True}, (salto,)),
+            ({"identidad_confirmada": False}, (ajeno,)), ({"caducado": True, "puede_haber_otro": True, "antiguedad_dias": 20}, (viejo,)),
+            # Un salto no puede esconder que lo que se ve es de hace semanas.
+            ({"salto_descartado": True, "identidad_confirmada": False, "caducado": True, "antiguedad_dias": 20}, (salto, ajeno, viejo)),
+        ):
+            with self.subTest(cambios=cambios), patch.object(fidelity_nav, "fidelity_guardado", return_value={**guardado, **cambios}):
+                dato = self.puente().fondo()
+                self.assertEqual((dato["valor"], dato["fecha"], dato["fuente"], dato["diaria"]), (14.6927, "2026-12-31", "EODHD", cambio))
+                self.assertEqual(tuple(texto for texto in (salto, ajeno, viejo, otro) if texto in dato["aviso"]), esperados)
+                self.assertEqual(bool(dato["aviso"]), bool(esperados))
+        del guardado["variaciones"]  # Un valor antiguo no las lleva.
+        with patch.object(fidelity_nav, "fidelity_guardado", side_effect=[guardado, None]):
+            self.assertIsNone(self.puente().fondo()["diaria"])
+            self.assertIsNone(self.puente().fondo())
+
+    def test_las_bolsas_llegan_a_la_pagina_con_la_hora_de_su_proximo_cambio(self):
+        festivo = calendar_data.consultar_bolsas(datetime(2027, 1, 1, 12, tzinfo=timezone.utc))
+        with patch.object(calendar_data, "consultar_bolsas", return_value=festivo):
+            bolsas = json.loads(json.dumps(self.puente().bolsas()))
+        self.assertEqual(bolsas, [
+            {"nombre": "Nueva York", "abierta": False, "hasta": "2027-01-04T15:30:00+01:00"},
+            {"nombre": "Ámsterdam", "abierta": False, "hasta": "2027-01-04T09:00:00+01:00"},
+        ])
+
+    def test_la_ventana_se_abre_aunque_falte_un_componente_de_los_datos(self):
+        guion = "import sys; sys.modules.update(dict.fromkeys(('aiohttp', 'pandas', 'exchange_calendars'))); import app.ventana"
+        subprocess.run([sys.executable, "-c", guion], cwd=proceso.RAIZ, check=True, capture_output=True, timeout=60)
+
     def test_el_registro_une_las_lineas_de_un_mismo_mensaje(self):
         self.assertEqual(self.puente().registro()["detalle"], [])
         proceso.ruta_registro().write_text(
@@ -547,6 +586,9 @@ class PruebasPagina(TestCase):
         self.assertEqual(set(re.findall(r'data-zona="(\w+)"', self.web["index.html"])), set(ventana.ZONAS))
         for modo in ("maximizada", "completa", "normal"):
             self.assertIn(modo, self.codigo + self.web["estilo.css"])
+        self.assertIn(f"<h2>{fidelity_nav.NOMBRE}</h2>", self.web["index.html"])
+        for dato in ("valor", "fecha", "fuente", "diaria", "aviso"):
+            self.assertRegex(self.web["app.js"], rf"\bfondo\??\.{dato}\b")
 
     def test_no_carga_nada_de_internet_ni_interpreta_textos_como_codigo(self):
         politica = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', self.web["index.html"])[1]

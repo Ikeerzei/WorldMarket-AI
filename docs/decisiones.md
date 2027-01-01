@@ -122,6 +122,8 @@ Ningún dato se publica: el bot es privado y este repositorio no incluye datos d
 
 - **pywebview, desde la V0.6** (elegido por Iker el 01/01/2027). Tkinter no puede dibujar transparencias, brillos ni animaciones nítidas en 4K. Se descartó una ventana de Edge, que obliga a abrir un puerto local. La página se lee del disco: sin puertos, sin internet y sin librerías de JavaScript.
 - **El fondo de velas es decorativo** y no lleva cifras: sus movimientos son aleatorios y nunca deben parecer precios reales.
+- **Inicio enseña el valor que el bot ya guardó**, sin consultar a EODHD: abrir la ventana no puede gastar un cupo de 20 al día. A cambio, solo se renueva con `!act`, y la tarjeta avisa si ya puede haber otro. Un valor sin la identidad del fondo confirmada se muestra como antiguo, igual que en Discord.
+- **Un solo hilo de cálculo para pandas** en la ventana (`OPENBLAS_NUM_THREADS`). El horario de las bolsas lo necesita y, sin ese límite, reservaba 860 MB en lugar de 120.
 - **El historial lo escribe el bot**, no la ventana, así que también recoge lo que pasa con ella cerrada o al encenderlo desde la terminal. Un cierre brusco se anota en el siguiente encendido; hasta entonces, la ventana lo deduce porque el bot no está en marcha.
 - **Gasto de gráfica limitado:** unos 75 cuadros por segundo con la ventana delante, 20 si está detrás y ninguno minimizada.
 - **La ventana y el bot son procesos distintos**, así que cerrar la ventana no apaga el bot. Se comunican con archivos en `data/`: un bloqueo que impide tener dos bots, el estado y la orden de apagado. Se descartó un puerto local porque cualquier programa del equipo podría usarlo.

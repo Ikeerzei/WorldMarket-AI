@@ -39,7 +39,6 @@
   </div>
   <div class="ventana">
     <button id="minimizar" aria-label="Minimizar"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
-    <button id="completa" aria-label="Pantalla completa (F11)" title="Pantalla completa (F11)"><svg viewBox="0 0 24 24"><path d="M6.5 10V6.5H10M14 6.5h3.5V10M17.5 14v3.5H14M10 17.5H6.5V14"/></svg></button>
     <button id="maximizar" aria-label="Maximizar" title="Maximizar"><svg viewBox="0 0 24 24"><rect class="normal" x="6.5" y="6.5" width="11" height="11" rx="2"/><path class="grande" d="M9 9V7.5a1 1 0 0 1 1-1h6.5a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H15M7.5 9H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7.5a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1z"/></svg></button>
     <button id="cerrar" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
   </div>
@@ -54,9 +53,15 @@
 <main>
   <p id="aviso" role="alert" hidden></p>
   <section id="inicio" class="vista">
-    <div class="cristal panel">
-      <p class="estado"><i class="punto"></i><span id="bot-titulo">Consultando</span></p>
-      <h1>WorldMarket AI</h1>
+    <div class="cristal panel" id="fondo" data-signo="">
+      <h2>Fidelity MSCI World Index Fund P EUR Acc</h2>
+      <p class="valor"><strong id="fondo-valor">—</strong><span id="fondo-cambio"></span></p>
+      <p id="fondo-fecha" class="suave">Consultando</p>
+      <p id="fondo-aviso" class="ojo" hidden></p>
+      <ul id="bolsas" aria-label="Bolsas"></ul>
+    </div>
+    <div class="cristal panel" id="bot">
+      <h2 class="estado"><i class="punto"></i><span id="bot-titulo">Consultando</span></h2>
       <p id="bot-detalle" class="suave"></p>
       <dl>
         <div><dt>Tiempo encendido</dt><dd id="bot-tiempo">—</dd></div>

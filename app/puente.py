@@ -43,6 +43,20 @@ def agrupar_encendidos(eventos):
     return encendidos[::-1]
 
 
+def avisar_del_fondo(dato):
+    """Lo que hay que saber antes de fiarse del valor, o nada si está al día."""
+    avisos = []
+    if dato["salto_descartado"]:
+        avisos.append("Se ha descartado el último dato: cambiaba demasiado en un día.")
+    if not dato["identidad_confirmada"]:
+        avisos.append("No se ha podido confirmar que este valor sea de tu fondo.")
+    if dato["caducado"]:
+        avisos.append(f"Dato antiguo, de hace {dato['antiguedad_dias']} días. Para buscar otro, usa !act.")
+    elif dato["puede_haber_otro"] and not avisos:
+        avisos.append("Puede haber uno más reciente. Para buscarlo, usa !act.")
+    return " ".join(avisos)
+
+
 def _huella(ruta):
     try:
         datos = ruta.stat()
@@ -116,6 +130,25 @@ class Puente:
             with self._turno_control:
                 self._control.encender() if accion == "encender" else self._control.apagar()
         return self.inicio()
+
+    # Se cargan al usarlos: si les falta un componente, la ventana se abre igual y lo cuenta.
+
+    def fondo(self):
+        """El último valor que guardó el bot. Abrir la ventana no gasta consultas del proveedor."""
+        from services.fidelity_nav import fidelity_guardado
+
+        dato = fidelity_guardado()
+        if dato is None:
+            return None
+        return {
+            "valor": dato["ultimo_valor"], "fecha": dato["fecha_referencia"], "fuente": dato["proveedor"],
+            "diaria": dato.get("variaciones", {}).get("diaria"), "aviso": avisar_del_fondo(dato),
+        }
+
+    def bolsas(self):
+        from services.calendar_data import consultar_bolsas
+
+        return [{**bolsa, "hasta": bolsa["hasta"].isoformat()} for bolsa in consultar_bolsas()]
 
     # REGISTRO
 

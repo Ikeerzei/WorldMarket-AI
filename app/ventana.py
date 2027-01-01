@@ -6,6 +6,7 @@ porque quien cargue otra podría usar los botones que encienden y apagan el bot.
 """
 
 import ctypes
+import os
 import threading
 from ctypes import wintypes
 from pathlib import Path
@@ -23,7 +24,8 @@ ZONAS = {"o": 10, "e": 11, "n": 12, "no": 13, "ne": 14, "s": 15, "so": 16, "se":
 PULSAR_BORDE = 0xA1  # WM_NCLBUTTONDOWN
 # Lo único que la página puede pedir. Con `js_api`, pywebview dejaría llegar también a lo privado.
 PETICIONES = (
-    "inicio", "pulsar", "registro", "claude", "minimizar", "maximizar", "pantalla_completa", "modo", "cerrar", "estirar",
+    "inicio", "pulsar", "fondo", "bolsas", "registro", "claude",
+    "minimizar", "maximizar", "pantalla_completa", "modo", "cerrar", "estirar",
 )
 
 
@@ -214,6 +216,8 @@ def main():
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("WorldMarketAI.Control")
     if not unica():
         return traer_la_abierta()
+    # El horario de las bolsas usa pandas, que reserva memoria por cada núcleo: 860 MB en lugar de 120.
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     puente = PuenteVentana()
     crear(puente)
     threading.Thread(target=puente._vigilar, daemon=True).start()

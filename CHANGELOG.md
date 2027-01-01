@@ -3,11 +3,12 @@
 ## V0.6 · En desarrollo
 
 - **Aplicación nueva**, con pestañas a la izquierda, fondo de mercado en negro y azul, y nítida hasta 4K.
+- **El fondo y las bolsas, en Inicio:** último valor guardado del fondo con su fecha, su fuente y el cambio del último día, y si Nueva York y Ámsterdam están abiertas y hasta cuándo. No gasta consultas.
 - **Claude Actions** sustituye a «Claude en directo»: un flujo de nodos con las acciones, los agentes, la lista de tareas, el ritmo por minuto y el contexto en uso. Se puede filtrar por herramienta.
 - **Registro dentro de la aplicación:** historial de encendidos y apagados, con su duración y su motivo, y mensajes del bot con buscador y filtros.
 - Retirados los enlaces «Ver registro» y «Crear icono en el escritorio». Un icono ya creado sigue funcionando.
-- **Ventana completa:** se mueve, se estira por los bordes, se maximiza y se pone a pantalla completa (`F11`).
-- **Aplicación protegida:** solo puede mostrar su propia página, sin internet, y solo puede pedir diez acciones concretas a Python. Si una protección falla, se cierra en lugar de abrirse sin ella.
+- **Ventana completa:** se mueve, se estira por los bordes, se maximiza y se pone a pantalla completa con `F11`, sin un botón aparte.
+- **Aplicación protegida:** solo puede mostrar su propia página, sin internet, y solo puede pedir doce acciones concretas a Python. Si una protección falla, se cierra en lugar de abrirse sin ella.
 - **Más resistente:** unos archivos dañados ya no impiden encender el bot, una reconexión no pone a cero el tiempo encendido y el registro cuenta los cierres bruscos en cuanto se abre la ventana.
 - Nueva dependencia: `pywebview`.
 

@@ -115,7 +115,7 @@ La clave de EODHD se consigue gratis en [su registro](https://eodhd.com/register
 
 Haz doble clic en `WorldMarketAI.cmd`. La aplicación tiene tres pestañas, a la izquierda:
 
-- **Inicio:** enciende y apaga el bot, y dice desde cuándo está conectado. Puedes cerrar la ventana sin que el bot se apague.
+- **Inicio:** último valor del fondo que guardó el bot (se renueva con `!act`), si las bolsas están abiertas, y el botón para encender y apagar el bot. Puedes cerrar la ventana sin que el bot se apague.
 - **Claude Actions:** lo que hace Claude Code en este proyecto, dibujado en directo como un flujo. Solo lee los registros que ya guarda en este ordenador: no envía nada ni gasta tokens.
 - **Registro:** historial de encendidos y apagados, y los mensajes del último encendido desde la aplicación.
 

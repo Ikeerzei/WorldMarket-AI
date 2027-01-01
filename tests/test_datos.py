@@ -12,7 +12,7 @@ from database import respuestas, storage
 from services import cambio_euro, eodhd, ishares
 from services.calendar_data import AMSTERDAM, LONDRES, NUEVA_YORK, cargar_calendario, sesiones, ultima_sesion_cerrada
 from services.descarga_segura import DescargaRechazada
-from services.fidelity_nav import obtener_fidelity
+from services.fidelity_nav import fidelity_guardado, obtener_fidelity
 from services.market_data import obtener_historial_msci
 from tests.proveedores import AHORA, AYER, CLAVE, PruebaConProveedores, excel
 
@@ -360,6 +360,39 @@ class PruebasFondo(PruebaConProveedores):
         self.red.nav = {}
         with self.assertRaisesRegex(ValueError, "utilizables"), self.assertLogs("services.fidelity_nav"):
             obtener_fidelity(AHORA)
+
+    def test_lo_guardado_coincide_con_el_informe_y_no_gasta_consultas(self):
+        self.assertIsNone(fidelity_guardado(AHORA))
+        self.assertEqual(self.red.consultas, [])
+        informe = obtener_fidelity(AHORA)
+        gastadas = len(self.red.consultas)
+        self.assertEqual(fidelity_guardado(AHORA), {
+            **informe, "identidad_confirmada": True, "caducado": False, "puede_haber_otro": False,
+        })
+        for dias, estado in ((1, "actual"), (6, "actual"), (7, "antiguo")):
+            dato = fidelity_guardado(AHORA + timedelta(days=dias))
+            self.assertEqual((dato["estado_dato"], dato["fecha_referencia"], dato["puede_haber_otro"]), (estado, AYER, True))
+            self.assertEqual(dato["caducado"], estado == "antiguo")
+            self.assertEqual("variaciones" in dato, estado == "actual")
+        self.assertEqual(len(self.red.consultas), gastadas)
+
+    def test_el_fin_de_semana_no_se_espera_otro_valor(self):
+        self.red.nav |= {"2026-12-31": 14.0, "2027-01-01": 14.0}  # Jueves y viernes.
+        obtener_fidelity(instante("2027-01-02T12:00"))
+        for dia, otro in (("2027-01-03", False), ("2027-01-04", False), ("2027-01-05", True)):
+            self.assertEqual(fidelity_guardado(instante(f"{dia}T12:00"))["puede_haber_otro"], otro, dia)
+
+    def test_lo_guardado_no_es_actual_si_no_consta_que_sea_el_fondo_de_iker(self):
+        obtener_fidelity(AHORA)
+        self.red.ficha_fondo["Currency"] = "USD"
+        with self.assertLogs("services.fidelity_nav", "WARNING"):
+            obtener_fidelity(AHORA + timedelta(days=31))
+        self.assertEqual(fidelity_guardado(AHORA)["estado_dato"], "antiguo")
+        with storage.conectar() as conexion:
+            conexion.execute("DELETE FROM respuestas WHERE clave LIKE 'eodhd:ficha:%'")
+        dato = fidelity_guardado(AHORA)
+        self.assertEqual((dato["estado_dato"], dato["identidad_confirmada"], dato["caducado"]), ("antiguo", False, False))
+        self.assertNotIn("variaciones", dato)
 
 
 class PruebasPlazos(TestCase):

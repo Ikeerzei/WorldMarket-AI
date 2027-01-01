@@ -64,6 +64,14 @@ def _comprobar_identidad(corte):
 
 # VALORES
 
+def _ultimo_laborable(hoy):
+    """Último día anterior a `hoy` del que puede haber un valor."""
+    dia = hoy - timedelta(days=1)
+    while dia.weekday() > 4:
+        dia -= timedelta(days=1)
+    return dia.isoformat()
+
+
 def _consultar_valores(corte, hoy):
     def descargar():
         desde = (hoy - timedelta(days=DIAS_HISTORICO)).isoformat()
@@ -73,11 +81,8 @@ def _consultar_valores(corte, hoy):
             raise RespuestaInservible("EODHD no contiene valores del fondo utilizables")
         return valores
 
-    esperada = hoy - timedelta(days=1)
-    while esperada.weekday() > 4:
-        esperada -= timedelta(days=1)
     return con_respaldo(
-        CLAVE, descargar, fecha=eodhd.fecha_final, esperada=esperada.isoformat(), ahora=corte, espera=ESPERA,
+        CLAVE, descargar, fecha=eodhd.fecha_final, esperada=_ultimo_laborable(hoy), ahora=corte, espera=ESPERA,
     )
 
 
@@ -104,12 +109,16 @@ def _cambio(valores, antes, despues):
     return abs(valores[despues] / valores[antes] - 1) * 100
 
 
+def _dia_en_madrid(corte):
+    if corte.utcoffset() is None:
+        raise ValueError("El corte financiero debe incluir zona horaria")
+    return corte.astimezone(ZONA_HORARIA).date()
+
+
 def obtener_fidelity(corte=None):
     """Último valor del fondo y su evolución, o el último bueno marcado como antiguo."""
     corte = corte or datetime.now(timezone.utc)
-    if corte.utcoffset() is None:
-        raise ValueError("El corte financiero debe incluir zona horaria")
-    hoy = corte.astimezone(ZONA_HORARIA).date()
+    hoy = _dia_en_madrid(corte)
 
     try:
         _comprobar_identidad(corte)
@@ -121,7 +130,27 @@ def obtener_fidelity(corte=None):
         if guardados is None:
             raise
         (filas, consultado), fiable = guardados, False
+    return _describir(filas, consultado, fiable, hoy)
 
+
+def fidelity_guardado(corte=None):
+    """Lo mismo con lo que ya guardó el bot, sin consultar a nadie. None si no hay nada guardado.
+
+    Añade por qué puede no servir: identidad sin confirmar, demasiado tiempo o que ya haya otro.
+    """
+    hoy = _dia_en_madrid(corte or datetime.now(timezone.utc))
+    guardados, ficha = ultima_respuesta(CLAVE), ultima_respuesta(CLAVE_FICHA)
+    if guardados is None:
+        return None
+    confirmada = ficha is not None and _motivo_de_rechazo(ficha[0]) is None
+    dato = _describir(*guardados, confirmada, hoy)
+    return {
+        **dato, "identidad_confirmada": confirmada, "caducado": dato["antiguedad_dias"] > MAX_DIAS,
+        "puede_haber_otro": dato["fecha_referencia"] < _ultimo_laborable(hoy),
+    }
+
+
+def _describir(filas, consultado, fiable, hoy):
     recibidos = {dia: valor for dia, valor, _ in filas if dia <= hoy.isoformat()}
     valores = _sin_saltos(recibidos)
     if not valores:

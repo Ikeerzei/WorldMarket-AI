@@ -65,6 +65,34 @@
     poner($("bot-tiempo"), desde ? tiempo((Date.now() - desde) / 1000, true) : "—");
   }, 250);
 
+  // Las cifras van como en los informes de Discord: coma decimal y el signo menos de verdad.
+  const numero = (valor, minimo, maximo, signo = "auto") => valor.toLocaleString("es-ES", {
+    minimumFractionDigits: minimo, maximumFractionDigits: maximo, signDisplay: signo,
+  }).replace("-", "−");
+  const fecha = iso => iso.split("-").reverse().join("/");
+  function pintarFondo(fondo) {
+    const diaria = fondo?.diaria, cambio = diaria ? Math.round(diaria.variacion * 100) : 0;
+    $("fondo").dataset.signo = cambio > 0 ? "sube" : cambio < 0 ? "baja" : "";
+    poner($("fondo-valor"), fondo ? `${numero(fondo.valor, 2, 4)} €` : "—");
+    poner($("fondo-cambio"), diaria ? `${numero(diaria.variacion, 2, 2, "exceptZero")} % desde el ${fecha(diaria.fecha_base).slice(0, 5)}` : "");
+    poner($("fondo-fecha"), fondo ? `Valor del ${fecha(fondo.fecha)} · Fuente: ${fondo.fuente}` : "No hay ningún valor guardado que se pueda leer.");
+    const aviso = fondo ? fondo.aviso : "Se guarda al usar !act en Discord.";
+    $("fondo-aviso").hidden = !aviso; poner($("fondo-aviso"), aviso);
+  }
+  function pintarBolsas(bolsas) {
+    const hoy = new Date(), manana = new Date(); manana.setDate(hoy.getDate() + 1);
+    $("bolsas").replaceChildren(...bolsas.map(({ nombre, abierta, hasta }) => {
+      const li = document.createElement("li"), punto = document.createElement("i"), titulo = document.createElement("b");
+      const estado = document.createElement("span"), cambia = document.createElement("small"), cuando = new Date(hasta);
+      const que = cuando.toDateString() === hoy.toDateString() ? "hoy" : cuando.toDateString() === manana.toDateString() ? "mañana"
+        : cuando.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
+      li.dataset.abierta = abierta; punto.className = "punto"; titulo.textContent = nombre;
+      estado.textContent = abierta ? "Abierta" : "Cerrada"; cambia.textContent = `${abierta ? "Cierra" : "Abre"} ${que}, ${hora(cuando)}`;
+      li.append(punto, titulo, estado, cambia);
+      return li;
+    }));
+  }
+
   // REGISTRO
 
   function pintarEncendidos() {
@@ -122,7 +150,7 @@
   // VENTANA
 
   // Mover y el doble clic en la cabecera los hace Windows, gracias a `app-region` en el estilo.
-  for (const [boton, accion] of [["minimizar", "minimizar"], ["maximizar", "maximizar"], ["completa", "pantalla_completa"], ["cerrar", "cerrar"]]) {
+  for (const [boton, accion] of [["minimizar", "minimizar"], ["maximizar", "maximizar"], ["cerrar", "cerrar"]]) {
     $(boton).addEventListener("click", () => api()[accion]());
   }
   addEventListener("keydown", async evento => {
@@ -136,7 +164,7 @@
   async function verModo() {
     if (!window.pywebview?.api) return;
     const modo = cuerpo.dataset.modo = await api().modo();
-    $("maximizar").title = modo === "maximizada" ? "Restaurar" : "Maximizar";
+    $("maximizar").title = { maximizada: "Restaurar", completa: "Salir de pantalla completa" }[modo] || "Maximizar";
     $("maximizar").setAttribute("aria-label", $("maximizar").title);
   }
   addEventListener("resize", () => { clearTimeout(cambio); cambio = setTimeout(verModo, 120); });
@@ -162,12 +190,23 @@
       await intentar(async () => Flujo.recibir(await api().claude()), "No se puede leer la actividad de Claude.");
     } finally { ocupado = false; }
   }
+  // Aparte de las demás: la primera vez, el horario de las bolsas tarda un par de segundos en cargarse.
+  let mirando = false;
+  async function consultarMercado() {
+    if (mirando || !window.pywebview?.api) return;
+    mirando = true;
+    try {
+      await intentar(async () => pintarFondo(await api().fondo()), "No se puede leer el valor del fondo.");
+      await intentar(async () => pintarBolsas(await api().bolsas()), "No se puede consultar el horario de las bolsas.");
+    } finally { mirando = false; }
+  }
   let turno = 0;
   setInterval(() => {
     turno++;
-    const cada = document.hidden || Mercado.pausado ? 20 : cuerpo.dataset.vista === "claude" ? 1 : 3;
+    const parada = document.hidden || Mercado.pausado, cada = parada ? 20 : cuerpo.dataset.vista === "claude" ? 1 : 3;
     if (turno % cada === 0) consultar();
+    if (turno % (parada ? 50 : 12) === 0) consultarMercado();
   }, 400);
-  const empezar = () => { verModo(); consultar(); };
+  const empezar = () => { verModo(); consultar(); consultarMercado(); };
   window.pywebview?.api ? empezar() : addEventListener("pywebviewready", empezar);
 })();
