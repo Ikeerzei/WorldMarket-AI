@@ -3,9 +3,9 @@ import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-import requests
-
 from bs4 import BeautifulSoup
+
+from services.descarga_segura import descargar_pagina
 
 
 # CONFIGURACIÓN GENERAL
@@ -53,19 +53,16 @@ PATRON_MESES = "|".join(
 # DESCARGAR PÁGINA OFICIAL
 
 def descargar_texto(url):
-    respuesta = requests.get(
+    contenido = descargar_pagina(
         url,
-        timeout=(5, 15),
-        headers={
-            "User-Agent": "WorldMarketAI/0.4",
+        cabeceras={
+            "User-Agent": "WorldMarketAI/0.5",
             "Accept-Language": "en-US,en;q=0.9"
         }
     )
 
-    respuesta.raise_for_status()
-
     pagina = BeautifulSoup(
-        respuesta.content,
+        contenido,
         "html.parser"
     )
 

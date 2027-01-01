@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 
-import requests
+from services.descarga_segura import descargar_pagina
 
 
 # CONFIGURACION GENERAL
@@ -62,6 +62,8 @@ MAX_DIAS_COMPOSICION = 7
 MIN_POSICIONES = 500
 
 MAX_BYTES = 15 * 1024 * 1024
+
+MAX_SEGUNDOS = 30
 
 NS = "{urn:schemas-microsoft-com:office:spreadsheet}"
 
@@ -581,11 +583,12 @@ def obtener_composicion():
 
     for url in URLS_COMPOSICION:
         try:
-            respuesta = requests.get(
+            descarga = descargar_pagina(
                 url,
-                timeout=(5, 25),
-                headers={
-                    "User-Agent": "WorldMarketAI/0.4",
+                tiempo=MAX_SEGUNDOS,
+                maximo=MAX_BYTES,
+                cabeceras={
+                    "User-Agent": "WorldMarketAI/0.5",
                     "Accept": (
                         "application/vnd.ms-excel,"
                         "text/csv,application/xml,*/*"
@@ -594,9 +597,7 @@ def obtener_composicion():
                 }
             )
 
-            respuesta.raise_for_status()
-
-            contenido = respuesta.content.decode(
+            contenido = descarga.decode(
                 "utf-8-sig"
             )
 
@@ -631,7 +632,6 @@ def obtener_composicion():
             return resultado
 
         except (
-            requests.RequestException,
             ValueError,
             csv.Error,
             ET.ParseError

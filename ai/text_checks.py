@@ -21,6 +21,17 @@ CONSEJO = re.compile(
     r"(?:buen|mal) momento para (?:comprar|vender|entrar|invertir|salir))\b",
     re.IGNORECASE,
 )
+# El bot no predice hacia dónde irá la bolsa. Prolongar una subida o una bajada es predecirla; que
+# una materia prima o un coste siga subiendo, en cambio, es un riesgo que sí se puede explicar.
+PREDICCION = re.compile(
+    r"\b(?:seguir|continuar)(?:[aá]n?|[ií]an?)? (?:\w+mente )?"
+    r"(?:subiendo|bajando|cayendo|creciendo|ganando|perdiendo|avanzando|al alza|a la baja)\b",
+    re.IGNORECASE,
+)
+OTRO_PRECIO = re.compile(
+    r"\b(?:petr[oó]leo|crudo|gas|energ[ií]a|precios?|inflaci[oó]n|tipos|costes?|costos?|desempleo|empleo|salarios?|deuda)\b",
+    re.IGNORECASE,
+)
 DESMENTIDO = re.compile(r"\b(?:desm[ie]\w+|nieg\w+|neg[oó]|rechaz\w+|descart\w+|no|sin|fals\w+)\b", re.IGNORECASE)
 # El modelo a veces habla de sus propios datos en lugar de hablar del mercado.
 COMENTARIO_INTERNO = re.compile(
@@ -37,8 +48,9 @@ ADVERSO = re.compile(
     re.IGNORECASE,
 )
 ALIVIO = re.compile(
-    r"\b(?:pausa|menos|fin|final|freno|frenar|alivi\w+|sin|tregua|alej\w+|evit\w+|ignor\w+|"
-    r"pese|pesar|bajada|resist\w+|acuerdo|modera\w+)\b",
+    r"\b(?:pausa|menos|fin|final|freno|frenar|alivi\w+|tregua|alej\w+|evit\w+|ignor\w+|"
+    r"pese|pesar|bajada|resist\w+|acuerdo|modera\w+|"
+    r"sin (?:\w+ ){0,2}(?:subidas?|guerras?|conflictos?|ataques?|aranceles|sanciones|restricciones|recesi[oó]n|crisis|recortes?))\b",
     re.IGNORECASE,
 )
 FAVORABLE = re.compile(
@@ -78,6 +90,8 @@ CITA_INTERNA = re.compile(
 )
 VOCABULARIO = (
     (re.compile(r"\bHormuz\b"), "Ormuz"),
+    # El modelo deforma a menudo esta palabra: «los inversos», «los inversños».
+    (re.compile(r"\b([Ll]os) invers(?!or(?:es)?\b|ionistas\b)\w*"), r"\1 inversores"),
     (re.compile(r"\bEE\.?\s?UU\b\.?"), "EE. UU."),
     (re.compile(r"\bReserva Federal \((?:la )?Fed\)"), "Reserva Federal"),
     (re.compile(r"\b(?:El|La) Fed\b"), "La Reserva Federal"),
@@ -198,6 +212,13 @@ def pulir(texto):
         texto = patron.sub(sustituto, texto)
     texto = re.sub(r"\s+([,.;:])", r"\1", texto).replace("UU..", "UU.").strip(" ,;")
     return texto[:1].upper() + texto[1:]
+
+
+def quitar_predicciones(texto):
+    """Elimina las frases que prolongan hacia el futuro una subida o una bajada de la bolsa."""
+    return " ".join(
+        frase for frase in separar_frases(texto) if not PREDICCION.search(frase) or OTRO_PRECIO.search(frase)
+    )
 
 
 def quitar_ordenes(texto):

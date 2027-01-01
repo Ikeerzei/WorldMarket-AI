@@ -6,7 +6,7 @@ import statistics
 from unittest import TestCase
 from unittest.mock import patch
 
-import numpy as np
+import pandas as pd
 
 from analysis import quant_forecast
 from analysis.quant_forecast import comparar_direccion, estimar_movimiento_normal
@@ -100,18 +100,15 @@ class PruebasMovimientoNormal(TestCase):
 
     def test_el_rango_coincide_con_un_calculo_independiente(self):
         datos, sesiones = historico()
-        precios = np.array(datos["precios"])
-        diarios = np.diff(np.log(precios))
-        varianza, desviaciones = diarios[0] ** 2, [np.nan, abs(diarios[0])]
-        for movimiento in diarios[1:]:
-            varianza = 0.94 * varianza + 0.06 * movimiento ** 2
-            desviaciones.append(math.sqrt(varianza))
-        desviaciones = np.array(desviaciones)
+        logaritmos = pd.Series(datos["precios"]).map(math.log)
+        varianzas = (logaritmos.diff().iloc[1:] ** 2).ewm(alpha=0.06, adjust=False).mean()
+        desviaciones = varianzas.map(math.sqrt).reindex(logaritmos.index)
         with patch.object(quant_forecast, "_motivo_para_no_publicar", return_value=None):
             plazos = estimar_movimiento_normal(datos, sesiones)["plazos"]
         for nombre, plazo in (("semana", 5), ("mes", 20)):
-            tipificados = np.log(precios[60 + plazo:] / precios[60:-plazo]) / desviaciones[60:-plazo]
-            esperado = np.expm1(np.quantile(tipificados, [0.1, 0.9]) * desviaciones[-1]) * 100
+            tipificados = (logaritmos.shift(-plazo) - logaritmos) / desviaciones
+            limites = tipificados.iloc[60:-plazo].quantile([0.1, 0.9]) * desviaciones.iloc[-1]
+            esperado = [100 * math.expm1(limite) for limite in limites]
             with self.subTest(plazo=nombre):
                 self.assertEqual(plazos[nombre]["sesiones"], plazo)
                 self.assertAlmostEqual(plazos[nombre]["inferior_pct"], esperado[0], places=8)

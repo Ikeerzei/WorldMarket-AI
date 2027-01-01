@@ -12,6 +12,7 @@ import aiohttp
 MAX_BYTES = 1_000_000
 MAX_REDIRECCIONES = 3
 TIMEOUT_CONSULTA = 20
+TIMEOUT_LECTURA = 5
 REDIRECCIONES = {301, 302, 303, 307, 308}
 
 
@@ -85,27 +86,28 @@ def url_https_publica(url):
         return False
 
 
-async def _bytes_respuesta(respuesta, deadline):
+async def _bytes_respuesta(respuesta, deadline, maximo):
     longitud = respuesta.headers.get("Content-Length")
     if longitud is not None:
         if not longitud.isascii() or not longitud.isdigit():
             raise DescargaRechazada("Longitud de la respuesta inválida")
-        if int(longitud) > MAX_BYTES:
+        if int(longitud) > maximo:
             raise DescargaRechazada("La respuesta supera el tamaño permitido")
 
     contenido = bytearray()
     async for bloque in respuesta.content.iter_chunked(64 * 1024):
         if asyncio.get_running_loop().time() >= deadline:
             raise DescargaRechazada("Tiempo total de la descarga excedido")
-        if len(contenido) + len(bloque) > MAX_BYTES:
+        if len(contenido) + len(bloque) > maximo:
             raise DescargaRechazada("La respuesta supera el tamaño permitido")
         contenido.extend(bloque)
     return bytes(contenido)
 
 
-async def descargar(session, url, *, deadline, agente=None):
+async def descargar(session, url, *, deadline, cabeceras=None, maximo=None, lectura=None):
     """Devuelve los bytes de una URL publica; solo sigue redirecciones del mismo sitio."""
-    cabeceras = {"User-Agent": agente} if agente else None
+    maximo = maximo or MAX_BYTES
+    lectura = lectura or TIMEOUT_LECTURA
     if not url_https_publica(url):
         raise DescargaRechazada("URL no permitida")
     host_original = urlsplit(url).hostname.lower().rstrip(".")
@@ -115,7 +117,7 @@ async def descargar(session, url, *, deadline, agente=None):
         restante = deadline - asyncio.get_running_loop().time()
         if restante <= 0:
             raise DescargaRechazada("Tiempo total de la descarga excedido")
-        timeout = aiohttp.ClientTimeout(total=min(TIMEOUT_CONSULTA, restante), connect=min(5, restante), sock_read=min(5, restante))
+        timeout = aiohttp.ClientTimeout(total=restante, connect=min(5, restante), sock_read=min(lectura, restante))
         async with session.get(actual, timeout=timeout, allow_redirects=False, headers=cabeceras) as respuesta:
             if respuesta.status in REDIRECCIONES:
                 try:
@@ -133,17 +135,27 @@ async def descargar(session, url, *, deadline, agente=None):
                 raise DescargaRechazada("Redirección no permitida")
             if respuesta.status >= 400:
                 raise DescargaRechazada(f"Respuesta HTTP no válida ({respuesta.status})", respuesta.status)
-            return await _bytes_respuesta(respuesta, deadline)
+            return await _bytes_respuesta(respuesta, deadline, maximo)
     raise DescargaRechazada("Demasiadas redirecciones")
 
 
-async def _descargar_pagina(url):
+async def _descargar_pagina(url, tiempo, cabeceras, maximo):
     conector = aiohttp.TCPConnector(resolver=crear_resolver_publico())
     async with aiohttp.ClientSession(connector=conector) as session:
-        deadline = asyncio.get_running_loop().time() + TIMEOUT_CONSULTA
-        return await descargar(session, url, deadline=deadline)
+        deadline = asyncio.get_running_loop().time() + tiempo
+        return await descargar(session, url, deadline=deadline, cabeceras=cabeceras, maximo=maximo, lectura=tiempo)
 
 
-def descargar_pagina(url):
-    """Version sincronica para una sola pagina; se ejecuta en un hilo sin event loop."""
-    return asyncio.run(_descargar_pagina(url))
+def descargar_pagina(url, *, cabeceras=None, maximo=None, tiempo=None):
+    """Version sincronica para una sola pagina; se ejecuta en un hilo sin event loop.
+
+    Todo fallo llega como DescargaRechazada, sin la direccion, que puede llevar una clave.
+    """
+    try:
+        return asyncio.run(_descargar_pagina(url, tiempo or TIMEOUT_CONSULTA, cabeceras, maximo))
+    except DescargaRechazada:
+        raise
+    except TimeoutError:
+        raise DescargaRechazada("Tiempo de espera agotado") from None
+    except (aiohttp.ClientError, OSError) as error:
+        raise DescargaRechazada(f"No se pudo conectar ({type(error).__name__})") from None

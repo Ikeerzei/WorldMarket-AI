@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from ai import market_analysis, radar_analysis
 from ai.prompt_evidence import resumen_para_modelo
-from ai.text_checks import motivo_de_rechazo, pulir, quitar_ordenes, separar_frases
+from ai.text_checks import motivo_de_rechazo, pulir, quitar_ordenes, quitar_predicciones, separar_frases
 
 
 HECHOS = {"BOLSA": "La bolsa mundial sube ligeramente en la última semana."}
@@ -135,6 +135,14 @@ class PruebasAnalisisMercado(TestCase):
         self.assertIsNone(analisis["en_contra"])
         self.assertEqual(len(analisis["descartes"]), 4)
 
+    def test_una_prediccion_no_llega_al_informe(self):
+        analisis, _ = self.analizar([noticia()], Redactar=borrador(
+            en_contra={"fuente": "A", "texto": "Financiarse costaría más. La bolsa podría seguir bajando."},
+            a_favor={"fuente": "A", "texto": "La bolsa mundial podría seguir subiendo."},
+        ))
+        self.assertEqual(analisis["en_contra"]["texto"], "Financiarse costaría más.")
+        self.assertIsNone(analisis["a_favor"])
+
     def test_solo_redacta_las_noticias_importantes_y_de_temas_distintos(self):
         noticias = [
             noticia(1), noticia(2, "Fed officials speak"), noticia(3, "Tariffs rise", "Geopolitica"),
@@ -196,6 +204,8 @@ class PruebasTextos(TestCase):
             ("Una subida de tipos podría ayudar a la bolsa", {"tipo": "efecto", "papel": "a_favor"}, "ayuda algo adverso"),
             ("Una reducción de la producción de petróleo podría ayudar", {"tipo": "efecto", "papel": "a_favor"}, "ayuda algo adverso"),
             ("Una pausa en las subidas de tipos podría ayudar", {"tipo": "efecto", "papel": "a_favor"}, None),
+            ("Un año sin más subidas de tipos podría ayudar", {"tipo": "efecto", "papel": "a_favor"}, None),
+            ("Una energía más cara podría ayudar sin perder clientes", {"tipo": "efecto", "papel": "a_favor"}, "ayuda algo adverso"),
             ("Una posible bajada de tipos podría ayudar a la bolsa", {"tipo": "efecto", "papel": "a_favor"}, "sentido de los tipos"),
             ("Si bajan los tipos, financiarse cuesta menos", {"tipo": "efecto", "papel": "motivo A"}, None),
             ("Una bajada de tipos podría dañar la bolsa", {"tipo": "efecto", "papel": "en_contra"}, "riesgo algo favorable"),
@@ -266,7 +276,20 @@ class PruebasTextos(TestCase):
         self.assertEqual(pulir("Puede ayudar a las empresas. Sale de la noticia B."), "Puede ayudar a las empresas.")
         self.assertEqual(pulir("Según la agenda económica, habrá datos."), "Según la agenda económica, habrá datos.")
         self.assertEqual(pulir("La Reserva Federal (Fed) decide."), "La Reserva Federal decide.")
+        self.assertEqual(pulir("Los inversos dudan y los inversños esperan."), "Los inversores dudan y los inversores esperan.")
+        self.assertEqual(pulir("Los inversores y los inversionistas esperan."), "Los inversores y los inversionistas esperan.")
         self.assertEqual(pulir("La Fed vigila Hormuz y EE.UU. responde"), "La Reserva Federal vigila Ormuz y EE. UU. responde")
+
+    def test_quita_las_frases_que_predicen_la_direccion(self):
+        for texto, esperado in (
+            ("Las empresas resisten. Podría seguir subiendo si la economía sigue fuerte.", "Las empresas resisten."),
+            ("La bolsa continuará claramente al alza.", ""),
+            ("La bolsa sigue subiendo esta semana.", "La bolsa sigue subiendo esta semana."),
+            ("El petróleo podría seguir subiendo y encarecer la energía.",) * 2,
+            ("Los inversores podrían seguir atentos a los tipos.",) * 2,
+        ):
+            with self.subTest(texto=texto):
+                self.assertEqual(quitar_predicciones(texto), esperado)
 
     def test_separa_frases_sin_romper_cifras_ni_abreviaturas(self):
         self.assertEqual(

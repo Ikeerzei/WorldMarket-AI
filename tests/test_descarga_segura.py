@@ -1,12 +1,17 @@
 """Limites de la descarga de una pagina externa y su efecto en el NAV."""
 
+import json
 import threading
+import traceback
 from contextlib import ExitStack
+from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import TestCase
 from unittest.mock import patch
 
-from services import descarga_segura, fidelity_nav, market_data
+from services import (
+    central_bank_calendar, descarga_segura, economic_calendar, fidelity_nav, holdings_data, market_data,
+)
 from tests.test_mercado import CORTE_ABIERTO
 
 
@@ -46,6 +51,10 @@ class _Servidor(BaseHTTPRequestHandler):
                 self.wfile.write(b"x" * (descarga_segura.MAX_BYTES + 1))
             except OSError:
                 pass  # El cliente corta al llegar al limite.
+        elif ruta == "/cabeceras":
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps(dict(self.headers)).encode())
         elif ruta == "/lenta":
             self.server.soltar.wait(5)
         else:
@@ -110,16 +119,64 @@ class DescargaPaginaTests(TestCase):
             patch.object(descarga_segura, "url_https_publica", return_value=True),
             patch.object(descarga_segura, "crear_resolver_publico",
                          lambda: descarga_segura.ResolverPublico(ResolverPrivado())),
-            self.assertRaises(descarga_segura.aiohttp.ClientError) as fallo,
+            self.assertRaisesRegex(descarga_segura.DescargaRechazada, "No se pudo conectar") as fallo,
         ):
             descarga_segura.descargar_pagina(url)
-        self.assertIn("no pública", str(fallo.exception.__cause__))
+        self.assertIn("no pública", str(fallo.exception.__context__.__cause__))
         self.assertEqual(_Servidor.rutas, [])
+
+    def test_un_fallo_de_red_no_muestra_la_direccion(self):
+        for error in (OSError, descarga_segura.aiohttp.InvalidURL, descarga_segura.aiohttp.ClientConnectionError):
+            with (
+                self.subTest(error=error.__name__),
+                patch.object(descarga_segura, "descargar", side_effect=error("https://x.example/?api_token=secreta")),
+                self.assertRaises(descarga_segura.DescargaRechazada) as fallo,
+            ):
+                descarga_segura.descargar_pagina(self.base + "/nav")
+            self.assertNotIn("secreta", "".join(traceback.format_exception(fallo.exception)))
 
     def test_corta_una_respuesta_lenta(self):
         with patch.object(descarga_segura, "TIMEOUT_CONSULTA", .2):
-            with self.assertRaises(TimeoutError):
+            with self.assertRaisesRegex(descarga_segura.DescargaRechazada, "^Tiempo de espera agotado$"):
                 descarga_segura.descargar_pagina(self.base + "/lenta")
+        with self.assertRaisesRegex(descarga_segura.DescargaRechazada, "^Tiempo de espera agotado$"):
+            descarga_segura.descargar_pagina(self.base + "/lenta", tiempo=.2)
+
+    def test_envia_las_cabeceras_y_respeta_el_maximo_de_cada_fuente(self):
+        cabeceras = {"User-Agent": "Prueba/1", "Accept": "text/csv"}
+        recibidas = json.loads(descarga_segura.descargar_pagina(self.base + "/cabeceras", cabeceras=cabeceras))
+        self.assertEqual({clave: recibidas[clave] for clave in cabeceras}, cabeceras)
+        tamano = descarga_segura.MAX_BYTES + 1
+        self.assertEqual(len(descarga_segura.descargar_pagina(self.base + "/enorme", maximo=tamano)), tamano)
+        with self.assertRaisesRegex(descarga_segura.DescargaRechazada, "tamaño"):
+            descarga_segura.descargar_pagina(self.base + "/nav", maximo=5)
+
+    def test_los_calendarios_y_la_composicion_usan_la_descarga_protegida(self):
+        ahora = CORTE_ABIERTO
+        limite = ahora + timedelta(days=30)
+        consultas = {
+            "bancos centrales": lambda: central_bank_calendar.descargar_texto(self.base + "/otro-sitio"),
+            "ICS": lambda: economic_calendar.descargar_ics("BEA", ahora, limite),
+            "BLS": lambda: economic_calendar.descargar_mes_bls(2024, 6, ahora, limite),
+        }
+        with (
+            patch.dict(economic_calendar.FUENTES_ECONOMICAS["BEA"], url=self.base + "/otro-sitio"),
+            patch.object(economic_calendar, "descargar_pagina", side_effect=lambda url, **opciones: (
+                descarga_segura.descargar_pagina(self.base + "/otro-sitio", **opciones)
+            )),
+        ):
+            for nombre, consultar in consultas.items():
+                with self.subTest(fuente=nombre), self.assertRaisesRegex(descarga_segura.DescargaRechazada, "Redirección"):
+                    consultar()
+        with (
+            patch.object(holdings_data, "leer_cache", return_value=None),
+            patch.object(holdings_data, "URLS_COMPOSICION", [self.base + "/otro-sitio", self.base + "/caida"]),
+            self.assertLogs(holdings_data.logger, "WARNING") as registro,
+            self.assertRaises(RuntimeError),
+        ):
+            holdings_data.obtener_composicion()
+        self.assertIn("Redirección no permitida", registro.output[0])
+        self.assertIn("503", registro.output[1])
 
     def test_nav_usa_la_descarga_protegida_y_recupera_el_ultimo_guardado(self):
         guardado = {"fecha_referencia": "2024-06-07", "ultimo_valor": 100.0, "proveedor": "EODHD"}

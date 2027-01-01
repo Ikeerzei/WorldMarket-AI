@@ -13,7 +13,7 @@ Cada paso termina validado y con su propio commit en `v0.5-dev`. V0.5 se publica
 | 5. Datos de mercado y radar | Hecho (01/01/2027) | Sesiones ausentes de IWDA | Casos corregidos, con pruebas y ejecución real |
 | 6. Predicciones | Hecho (01/01/2027): se estima cuánto se mueve la bolsa, no hacia dónde | Comparar con «siempre sube» y replantear el horizonte mensual | Evaluación fuera de muestra reproducible |
 | 7. Rediseño de Discord | `!act` aprobado en ordenador e `!intact` probado. Falta que Iker confirme OPEN o CLOSED en vivo, la aplicación de encendido y el móvil | Informes claros, fáciles y profesionales, pensados para móvil | Diseño aprobado por Iker y comprobado en Discord |
-| 8. Pruebas finales y publicación | Pendiente | Discord, proveedores, integración continua, seguridad y rendimiento. Los calendarios y la composición de iShares aún no usan `descarga_segura.py`. Revisar las condiciones de uso del resto de fuentes, empezando por Yahoo. Poner al día el README. | Todo validado y fusión en `main` autorizada por Iker |
+| 8. Pruebas finales y publicación | Pendiente | Discord, proveedores, integración continua, seguridad y rendimiento. Hecho: todas las descargas protegidas, condiciones de uso revisadas, sin secretos en el historial ni vulnerabilidades conocidas. | Todo validado y fusión en `main` autorizada por Iker |
 
 ## Después de V0.5
 

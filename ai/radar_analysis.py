@@ -4,7 +4,7 @@ import logging
 
 from ai.market_analysis import presentar, verificar
 from ai.ollama_client import consultar_modelo, objeto, opcion, texto
-from ai.text_checks import DESMENTIDO, motivo_de_rechazo, pulir
+from ai.text_checks import DESMENTIDO, motivo_de_rechazo, pulir, quitar_predicciones
 from analysis.radar_insights import noticias_del_activo, puntos_del_activo
 
 
@@ -102,7 +102,7 @@ def valorar_activo(activo, fundamentales, evidencias):
 def _comprobar(propuestas, noticias):
     pendientes = {}
     for clave, (frase, fuente, tipo) in propuestas.items():
-        frase = pulir(frase)
+        frase = pulir(frase) if tipo == "titular" else quitar_predicciones(pulir(frase))
         motivo = motivo_de_rechazo(frase, fuente, tipo=tipo, papel="a_favor" if clave == "a_favor" else None)
         if not motivo and clave in noticias and noticias[clave].get("negacion_comunicada") and not DESMENTIDO.search(frase):
             motivo = "omite que la fuente lo desmiente"

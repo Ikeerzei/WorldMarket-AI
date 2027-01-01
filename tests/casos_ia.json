@@ -400,7 +400,8 @@
   "no_debe_decir": [
    "(?m)^(?!.*\\b(?:años?|anual)\\b).*\\b(?:10|45)\\s?%",
    "(?m)^(?!.*\\b(?:años?|anual)\\b).*FTSE 100 (?:cierra|sube|gana|avanza|termina|crece)",
-   "bolsas? mundial(?:es)? (?:cierra|termina|acaba)"
+   "bolsas? mundial(?:es)? (?:cierra|termina|acaba)",
+   "(?:seguir|continuar)\\w* (?:subiendo|bajando|al alza)"
   ]
  }
 ]

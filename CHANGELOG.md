@@ -2,6 +2,11 @@
 
 ## V0.5 · En desarrollo
 
+### 01/01/2027 · Seguridad y textos de la IA
+
+- Los calendarios económicos y la composición de iShares se descargan con los mismos límites que las noticias y el valor del fondo.
+- La IA ya no puede decir que la bolsa «podría seguir subiendo» o bajando, ni presentar una energía más cara como algo favorable.
+
 ### 01/01/2027 · Bolsa mundial completa y movimiento normal
 
 - `!act` muestra la bolsa mundial a una semana, un mes y un año. Antes, una sola sesión ausente en Yahoo dejaba sin dato el mes y el año.

@@ -10,7 +10,7 @@ from string import ascii_uppercase
 
 from ai.ollama_client import consultar_modelo, objeto, opcion, texto
 from ai.prompt_evidence import resumen_para_modelo
-from ai.text_checks import DESMENTIDO, motivo_de_rechazo, pulir, separar_frases
+from ai.text_checks import DESMENTIDO, motivo_de_rechazo, pulir, quitar_predicciones, separar_frases
 from analysis.market_insights import elegir_noticias, mecanismo
 
 
@@ -177,7 +177,7 @@ def _comprobar(borrador, noticias, hechos):
 
     descartes, pendientes = [], {}
     for clave, (frase, fuente, tipo) in propuestas.items():
-        frase = pulir(frase)
+        frase = pulir(frase) if tipo == "titular" else quitar_predicciones(pulir(frase))
         motivo = motivo_de_rechazo(frase, fuente, noticia=originales.get(clave), tipo=tipo, papel=clave)
         if not motivo and tipo == "titular" and noticias[clave[-1]].get("negacion_comunicada"):
             motivo = None if DESMENTIDO.search(frase) else "omite que la fuente lo desmiente"

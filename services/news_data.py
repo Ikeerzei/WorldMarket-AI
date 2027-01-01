@@ -23,6 +23,7 @@ MAX_TITULO = 300
 MAX_RESUMEN = 1_500
 MAX_TIEMPO_FEED = 20
 MAX_TIEMPO_RECOLECCION = 30
+CABECERAS = {"User-Agent": "WorldMarketAI/0.5"}
 
 
 class _TextoHTMLSeguro(HTMLParser):
@@ -236,7 +237,7 @@ def limpiar_texto(texto):
 async def consultar_fuente(session, nombre, configuracion, *, deadline):
     noticias = []
     try:
-        contenido = await descargar(session, configuracion["url"], deadline=deadline, agente="WorldMarketAI/0.1")
+        contenido = await descargar(session, configuracion["url"], deadline=deadline, cabeceras=CABECERAS)
         canal = feedparser.parse(contenido)
         if canal.get("bozo") or not canal.get("version"):
             raise ValueError("Feed vacío o malformado")

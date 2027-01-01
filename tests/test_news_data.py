@@ -137,14 +137,14 @@ class RSSAsyncTransportTests(IsolatedAsyncioTestCase):
             news_data.MAX_TIEMPO_RECOLECCION = old
 
     async def test_http_errors_and_individual_timeout_are_reported(self):
-        old = descarga_segura.TIMEOUT_CONSULTA
-        descarga_segura.TIMEOUT_CONSULTA = .05
+        old = news_data.MAX_TIEMPO_FEED
+        news_data.MAX_TIEMPO_FEED = .05
         try:
             with patch.dict(news_data.FUENTES, self.feeds({"slow":"slow","http":"error"}), clear=True):
                 result = await news_data.obtener_noticias_async(7, datetime(2024,6,10,12,tzinfo=timezone.utc))
             self.assertTrue(all(source["estado"] == "Error" for source in result["estado_fuentes"]))
         finally:
-            descarga_segura.TIMEOUT_CONSULTA = old
+            news_data.MAX_TIEMPO_FEED = old
 
     async def test_redirect_size_and_private_url_rejected(self):
         resolver = _ResolverDNSFalso(["127.0.0.1"])

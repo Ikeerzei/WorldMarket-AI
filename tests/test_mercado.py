@@ -10,7 +10,6 @@ from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
 
-import aiohttp
 import pandas as pd
 
 from services import calendar_data, market_data
@@ -372,8 +371,7 @@ class PruebasMercado(TestCase):
             (rechazo("Respuesta HTTP no válida (402)", 402), "agotado las consultas"),
             (rechazo("Respuesta HTTP no válida (403)", 403), "no incluye este fondo"),
             (rechazo("Respuesta HTTP no válida (500)", 500), r"\(500\)"),
-            (OSError(f"https://eodhd.com/?api_token={clave}"), "no responde"),
-            (aiohttp.InvalidURL(f"https://eodhd.com/?api_token={clave}"), "no responde"),
+            (rechazo("Tiempo de espera agotado"), "no responde: Tiempo"),
             ([b"<html>"], "no es JSON"),
             ([b'{"error": "x"}'], "formato inesperado"),
         )

@@ -53,7 +53,7 @@ Reglas actuales:
 - **Selección por reglas**, no por la IA: tema, relevancia, fecha, tipo de fuente y duplicados.
 - **Agrupación prudente:** misma categoría, títulos parecidos y menos de 48 horas. Solo compara el lote consultado y no demuestra que las fuentes sean independientes.
 - **Reacción del mercado:** se describe como coincidencia temporal, nunca como causa.
-- Los límites de red (HTTPS, 1 MB, 100 entradas, tiempo, redirecciones y direcciones públicas) protegen al equipo y no se relajan para recuperar una fuente.
+- Los límites de red (HTTPS, 1 MB, 100 entradas, tiempo, redirecciones y direcciones públicas) protegen al equipo y no se relajan para recuperar una fuente. Las demás descargas propias, como los calendarios o la composición de iShares (hasta 15 MB), usan la misma protección. Yahoo queda fuera porque la descarga la hace `yfinance`.
 
 | Fuentes | Consideración |
 | --- | --- |
@@ -63,6 +63,21 @@ Reglas actuales:
 | Financial Times (RSS) | Retirada: requiere licencia |
 | Associated Press, SEC EDGAR, API de BLS | Estudiadas y no integradas |
 
+## Condiciones de uso de las fuentes
+
+Revisadas el 01/01/2027, pensando en un bot privado, de un solo usuario y sin ánimo de lucro.
+
+| Fuente | Qué se ha leído |
+| --- | --- |
+| EODHD | Permite guardar y analizar los datos para uso personal. No permite mostrarlos a otras personas |
+| FT Markets | Prohíbe la consulta automática. Retirada |
+| **Yahoo Finance** | **Prohíbe la consulta automática sin permiso previo, también para uso personal** ([apartado 2.4](https://legal.yahoo.com/ie/en/yahoo/terms/otos/index.html)). El bot la usa mediante `yfinance` para IWDA, las empresas y el radar |
+| CNBC, The Guardian, Investing.com | Se leen por sus canales RSS, pensados para lectores automáticos. Sus condiciones completas no se han podido leer |
+| iShares / BlackRock | No se han podido leer |
+| Bancos centrales, BLS, BEA, BIS | Organismos públicos; sin revisar en detalle |
+
+**Pendiente de Iker: qué hacer con Yahoo.** Sin él no hay bolsa mundial, empresas ni `!intact`. Las opciones son mantenerlo sabiendo que incumple sus condiciones, pagar una fuente que lo permita (EODHD cuesta desde 19,99 € al mes solo con precios y los fundamentales van aparte) o reducir el bot al fondo y las noticias.
+
 ## Inteligencia artificial
 
 - **Tres peticiones cortas en `!act`** en lugar de una larga: clasificar las noticias, redactar solo lo que se muestra y verificar cada frase. Antes una sola petición generaba apartados que nadie veía, tardaba unos 40 segundos y el modelo confundía las fuentes.
@@ -70,7 +85,7 @@ Reglas actuales:
 - **Sin cifras que copiar.** El modelo lee «sube de forma clara», no un porcentaje. Las cifras visibles las pone siempre Python.
 - **Contexto económico propio.** Cada tema lleva una frase escrita por nosotros (`MECANISMOS`). Guía al modelo y sustituye su explicación si se rechaza.
 - **Doble comprobación.** Primero reglas de Python: cifras y su periodo, nombres, sentido de los tipos de interés, desmentidos, causas, consejos y papel favorable o adverso. Después, el propio modelo compara cada frase con su fuente. Reduce los errores; no garantiza que no quede ninguno.
-- **Sin previsión de dirección.** `!act` muestra qué ayuda y qué riesgo vigilar, no si la bolsa subirá: el modelo no ha demostrado saberlo.
+- **Sin previsión de dirección.** `!act` muestra qué ayuda y qué riesgo vigilar, no si la bolsa subirá: el modelo no ha demostrado saberlo. Si escribe que la bolsa «podría seguir subiendo», esa frase se quita.
 - **Contexto de 8192 tokens y `truncate: false`.** Cabe entero en la GPU de 8 GB. Si algo no cupiera, la petición falla y se ve; antes Ollama recortaba en silencio.
 
 - **`!intact` parte de puntos decididos por Python.** Antes el modelo recibía las cifras de la empresa, rellenaba nueve apartados y casi siempre respondía «evidencia insuficiente». Ahora Python pone en palabras lo que hay a favor y en contra, el modelo lo redacta en tres frases. Si se rechaza la de «a favor» o la del riesgo, se muestra el punto original; sin un motivo fiable, no se publica la valoración. Se retiraron el horizonte y la confianza: eran opiniones del modelo sin respaldo.

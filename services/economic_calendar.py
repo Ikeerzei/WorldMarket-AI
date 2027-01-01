@@ -5,8 +5,6 @@ from datetime import datetime, date, timezone, timedelta
 from zoneinfo import ZoneInfo
 from concurrent.futures import ThreadPoolExecutor
 
-import requests
-
 from bs4 import BeautifulSoup
 
 from services.central_bank_calendar import (
@@ -15,6 +13,7 @@ from services.central_bank_calendar import (
     URL_FED,
     URL_BCE
 )
+from services.descarga_segura import descargar_pagina
 
 
 # CONFIGURACION GENERAL
@@ -208,19 +207,16 @@ def descargar_ics(
 
     configuracion = FUENTES_ECONOMICAS[organismo]
 
-    respuesta = requests.get(
+    contenido = descargar_pagina(
         configuracion["url"],
-        timeout=(5, 15),
-        headers={
-            "User-Agent": "WorldMarketAI/0.4",
+        cabeceras={
+            "User-Agent": "WorldMarketAI/0.5",
             "Accept": "text/calendar,*/*"
         }
     )
 
-    respuesta.raise_for_status()
-
     calendario = Calendar.from_ical(
-        respuesta.content
+        contenido
     )
 
     componentes = calendario.walk("VEVENT")
@@ -441,20 +437,17 @@ def descargar_mes_bls(
         f"{anio}/{mes:02d}_sched_list.htm"
     )
 
-    respuesta = requests.get(
+    contenido = descargar_pagina(
         url,
-        timeout=(5, 15),
-        headers={
-            "User-Agent": "WorldMarketAI/0.4",
+        cabeceras={
+            "User-Agent": "WorldMarketAI/0.5",
             "Accept": "text/html",
             "Accept-Language": "en-US,en;q=0.9"
         }
     )
 
-    respuesta.raise_for_status()
-
     filas = extraer_filas_bls(
-        respuesta.content
+        contenido
     )
 
     eventos = []
@@ -550,7 +543,6 @@ def obtener_eventos_bls_html(
             eventos.extend(resultado)
 
         except (
-            requests.RequestException,
             ValueError,
             TypeError
         ) as error:
@@ -620,7 +612,6 @@ def descargar_calendario(
             )
 
         except (
-            requests.RequestException,
             ValueError,
             TypeError
         ) as error:

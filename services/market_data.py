@@ -235,9 +235,7 @@ def _consultar_eodhd(ruta, **parametros):
     try:
         contenido = descargar_pagina(f"{EODHD_API}/{ruta}?{consulta}")
     except DescargaRechazada as error:
-        raise ValueError(EODHD_ERRORES.get(error.estado_http, f"EODHD: {error}")) from None
-    except Exception as error:
-        raise ValueError(f"EODHD no responde ({type(error).__name__})") from None
+        raise ValueError(EODHD_ERRORES.get(error.estado_http, f"EODHD no responde: {error}")) from None
 
     try:
         datos = json.loads(contenido)
