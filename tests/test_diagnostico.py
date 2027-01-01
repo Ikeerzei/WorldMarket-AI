@@ -1,17 +1,14 @@
 """Comprobaciones generales del proyecto con datos simulados."""
 
 import importlib
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
-from zoneinfo import ZoneInfo
 
 
 RAIZ = Path(__file__).resolve().parent.parent
 CARPETAS = ("ai", "analysis", "app", "database", "services", "tests", "tools", "ui")
-ZONA_HORARIA = ZoneInfo("Europe/Madrid")
 
 
 class PruebasDiagnostico(TestCase):
@@ -31,25 +28,6 @@ class PruebasDiagnostico(TestCase):
             bot = importlib.import_module("main").bot
         self.assertEqual({comando.name for comando in bot.commands}, {"act", "intact", "ayuda"})
         self.assertIs(bot.get_command("help"), bot.get_command("ayuda"))
-
-    def test_calculos(self):
-        from analysis.trends import calcular_variacion
-        from analysis.company_analysis import (
-            calcular_rendimiento_eur
-        )
-
-        variacion = calcular_variacion(100, 110)
-
-        assert abs(variacion - 10) < 0.0001
-
-        rendimiento = calcular_rendimiento_eur({
-            "precio_anterior": 100,
-            "precio_actual": 110,
-            "eur_por_divisa_anterior": 0.90,
-            "eur_por_divisa_actual": 0.90
-        })
-
-        assert abs(rendimiento - 10) < 0.0001
 
     def test_noticias(self):
         from analysis.news_analysis import (
@@ -123,10 +101,6 @@ class PruebasDiagnostico(TestCase):
             "CNBC Economy"
         )
 
-        assert obtener_grupo(
-            "BLS - Inflacion USA"
-        ) == "BLS"
-
         assert clasificar_fuente({
             "fuente": "Reserva Federal"
         }) == "Publicacion institucional"
@@ -147,7 +121,7 @@ class PruebasDiagnostico(TestCase):
 
         otra = {
             **noticia,
-            "fuente": "Financial Times",
+            "fuente": "The Guardian Business",
             "enlace": "https://example.com/noticia2"
         }
 
@@ -161,35 +135,6 @@ class PruebasDiagnostico(TestCase):
         assert resultado["posibles_copias"] == 1
 
         assert resultado["confirmacion_independiente"] is False
-
-    def test_calendario(self):
-        from services.calendar_data import (
-            obtener_calendario_mercado
-        )
-
-        # Sábado: el mercado debe estar cerrado
-
-        momento = datetime(
-            2026, 12, 12, 12, 0,
-            tzinfo=timezone.utc
-        )
-
-        resultado = obtener_calendario_mercado(
-            "XAMS",
-            ahora=momento
-        )
-
-        assert resultado["abierto"] is False
-
-        apertura = datetime.fromisoformat(
-            resultado["proxima_apertura"]
-        )
-
-        assert apertura.weekday() == 0
-
-        assert apertura.date() == date(
-            2026, 12, 14
-        )
 
     def test_calendario_economico(self):
         from services.economic_calendar import (
@@ -232,189 +177,6 @@ class PruebasDiagnostico(TestCase):
         assert resultado["eventos"][0]["organismo"] == "BLS"
 
         assert resultado["eventos"][1]["organismo"] == "FED"
-
-    def test_oportunidades(self):
-        from analysis.opportunities import analizar_activo
-
-        hoy = datetime.now(
-            ZONA_HORARIA
-        ).date()
-
-        fechas = []
-
-        for i in range(400):
-            fecha = hoy - timedelta(days=i)
-
-            if fecha.weekday() < 5:
-                fechas.append(fecha.isoformat())
-
-        fechas = sorted(fechas)[-260:]
-
-        precios = {
-            fecha: 100 + i * 0.2
-            for i, fecha in enumerate(fechas)
-        }
-
-        referencia = {
-            fecha: 100 + i * 0.1
-            for i, fecha in enumerate(fechas)
-        }
-
-        cambios = {
-            fecha: 1.10
-            for fecha in fechas
-        }
-
-        with patch(
-            "analysis.opportunities.obtener_cierres",
-            return_value=precios
-        ):
-            resultado = analizar_activo(
-                "TEST",
-                ("Empresa de prueba", "Accion", "USD"),
-                referencia,
-                cambios
-            )
-
-        assert resultado["rendimiento_semana"] > 0
-
-        assert resultado["rendimiento_mes"] > 0
-
-        assert resultado["rendimiento_trimestre"] > 0
-
-        assert resultado["rendimiento_anual"] > 0
-
-        assert resultado["divisa_rendimientos"] == "EUR"
-
-        assert resultado["divisa"] == "USD"
-
-        assert resultado["ultimo_precio_historico"] == (
-            precios[fechas[-1]]
-        )
-
-    def test_radar(self):
-        from database import storage
-
-        from database.daily_radar import (
-            guardar_radar,
-            consultar_radar
-        )
-
-        with TemporaryDirectory() as carpeta:
-            ruta = Path(carpeta)
-
-            with patch.object(
-                storage, "CARPETA_DATOS", ruta
-            ), patch.object(
-                storage, "RUTA_DB", ruta / "test.db"
-            ):
-                fecha = "2026-01-01"
-
-                guardar_radar(
-                    fecha,
-                    {"activo": "EMPRESA_A"}
-                )
-
-                guardar_radar(
-                    fecha,
-                    {"activo": "EMPRESA_B"}
-                )
-
-                resultado = consultar_radar(fecha)
-
-                assert resultado["activo"] == "EMPRESA_A"
-
-    def test_radar_diario(self):
-        from database import storage
-        from database import daily_radar
-
-        ahora = datetime(2026, 1, 1, 12, tzinfo=ZONA_HORARIA)
-        hoy = ahora.date().isoformat()
-
-        informe = {
-            "fecha_generacion": ahora.isoformat(),
-            "oportunidades": {
-                "destacado": None,
-                "activos_analizados": 13,
-                "activos_totales": 13,
-                "errores": [],
-                "evaluaciones_pendientes": []
-            },
-            "fundamentales": None,
-            "analisis_ia": None,
-            "evidencias": [],
-            "errores": []
-        }
-
-        with TemporaryDirectory() as carpeta:
-            ruta = Path(carpeta)
-
-            with (
-                patch.object(storage, "CARPETA_DATOS", ruta),
-                patch.object(storage, "RUTA_DB", ruta / "test.db"),
-                patch.object(daily_radar, "datetime", wraps=datetime) as reloj,
-            ):
-                reloj.now.return_value = ahora
-
-                # SIMULAR UN INFORME INCOMPLETO
-
-                incompleto = {
-                    **informe,
-                    "oportunidades": {
-                        **informe["oportunidades"],
-                        "activos_analizados": 5
-                    }
-                }
-
-                with patch.object(
-                    daily_radar,
-                    "generar_informe",
-                    return_value=incompleto
-                ):
-                    try:
-                        daily_radar.obtener_radar_diario()
-
-                    except RuntimeError:
-                        pass
-
-                    else:
-                        raise AssertionError(
-                            "Se ha aceptado un radar incompleto"
-                        )
-
-                assert daily_radar.consultar_radar(hoy) is None
-
-                # SIMULAR UNA COPIA ALMACENADA NO VÁLIDA
-
-                daily_radar.guardar_radar(
-                    hoy,
-                    {"contenido": "invalido"}
-                )
-
-                # GENERAR UN INFORME VÁLIDO
-
-                with patch.object(
-                    daily_radar,
-                    "generar_informe",
-                    return_value=informe
-                ) as generar:
-                    primero = (
-                        daily_radar.obtener_radar_diario()
-                    )
-
-                    segundo = (
-                        daily_radar.obtener_radar_diario()
-                    )
-
-                    assert primero["desde_cache"] is False
-
-                    assert segundo["desde_cache"] is True
-
-                    assert generar.call_count == 1
-
-                    assert primero["oportunidades"] == (
-                        segundo["oportunidades"]
-                    )
 
     def test_embeds(self):
         import discord

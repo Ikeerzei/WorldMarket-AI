@@ -67,6 +67,9 @@ FAVORABLE = re.compile(
 FRUSTRADO = re.compile(
     r"\b(?:no|sin|retras\w+|aplaz\w+|cancel\w+|fracas\w+|romp\w+|rot[ao]|fin|final|menos|incumpl\w+|duda\w*)\b", re.IGNORECASE
 )
+# Una frase que habla de la noticia concreta y no de lo que suele ocurrir.
+SOBRE_LA_NOTICIA = re.compile(r"(?:esto|eso|ello)\b")
+
 # El sentido de un movimiento de tipos debe coincidir con el de la noticia. No basta con que
 # aparezca «lower» o «cut»: puede referirse a los bonos o a la producción de petróleo.
 _TIPOS = r"(?:\w+ ){0,3}(?:rates?|borrowing costs|tipos)"
@@ -273,12 +276,14 @@ def motivo_de_rechazo(texto, fuente, *, noticia=None, tipo="titular", papel=None
         return f"da una variación sin decir que es de: {periodo}"
     escrito, original = _sin_acentos(texto), _sin_acentos(fuente)
     # Al explicar una noticia se puede hablar de ambos casos: «si suben… y si bajan…». Lo que se
-    # presenta como ayuda o riesgo de hoy, en cambio, debe ir en el mismo sentido que la noticia.
-    if tipo != "efecto" or papel in ("a_favor", "en_contra"):
-        publicado = _sin_acentos(noticia or fuente).casefold()
-        for afirmado, respaldo in SENTIDO_TIPOS:
-            if afirmado.search(escrito.casefold()) and not respaldo.search(publicado):
-                return "cambia el sentido de los tipos de interés"
+    # presenta como ayuda o riesgo de hoy, o como efecto de «esto», debe ir en el sentido de la noticia.
+    del_caso = escrito.casefold()
+    if tipo == "efecto" and papel not in ("a_favor", "en_contra"):
+        del_caso = " ".join(frase for frase in re.split(r"(?<=[.!?])\s+", del_caso) if SOBRE_LA_NOTICIA.match(frase))
+    publicado = _sin_acentos(noticia or fuente).casefold()
+    for afirmado, respaldo in SENTIDO_TIPOS:
+        if afirmado.search(del_caso) and not respaldo.search(publicado):
+            return "cambia el sentido de los tipos de interés"
     for entidad in ENTIDADES:
         encontrada = entidad.search(escrito) or entidad.search(escrito.casefold())
         if encontrada and not (entidad.search(original) or entidad.search(original.casefold())):

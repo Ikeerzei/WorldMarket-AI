@@ -24,6 +24,8 @@ MAX_RESUMEN = 1_500
 MAX_TIEMPO_FEED = 20
 MAX_TIEMPO_RECOLECCION = 30
 CABECERAS = {"User-Agent": "WorldMarketAI/0.5"}
+MALFORMADO = "Feed vacío o malformado"
+SIN_NOTICIAS = "Ninguna noticia con título, enlace y fecha"
 
 
 class _TextoHTMLSeguro(HTMLParser):
@@ -55,7 +57,7 @@ class _TextoHTMLSeguro(HTMLParser):
 
 
 def _parse_fecha_feed(texto, estructurada):
-    """Return an aware UTC datetime; a textual naive timestamp is invalid."""
+    """Fecha en UTC, o None. Una hora sin zona no vale: habría que adivinar cuál es."""
     if isinstance(texto, str) and texto.strip():
         valor = texto.strip()
         try:
@@ -81,7 +83,7 @@ def _error_seguro(error):
         return "Tiempo de espera agotado al consultar la fuente"
     if isinstance(error, aiohttp.ClientError):
         return "No se pudo consultar la fuente"
-    if isinstance(error, DescargaRechazada) or str(error) == "Feed vacío o malformado":
+    if isinstance(error, DescargaRechazada) or str(error) in (MALFORMADO, SIN_NOTICIAS):
         return str(error)
     return "No se pudo procesar el feed"
 
@@ -89,127 +91,31 @@ def _error_seguro(error):
 # FUENTES DE INFORMACIÓN
 
 FUENTES = {
-    "Reserva Federal": {
-        "url": "https://www.federalreserve.gov/feeds/press_all.xml",
-        "tipo": "Institucional"
-    },
-    "Banco Central Europeo": {
-        "url": "https://www.ecb.europa.eu/rss/press.html",
-        "tipo": "Institucional"
-    },
-    "Blog del BCE": {
-        "url": "https://www.ecb.europa.eu/rss/blog.html",
-        "tipo": "Analisis institucional"
-    },
-    "CNBC World": {
-        "url": "https://www.cnbc.com/id/100727362/device/rss/rss.html",
-        "tipo": "Medio financiero"
-    },
-    "CNBC Economy": {
-        "url": "https://www.cnbc.com/id/20910258/device/rss/rss.html",
-        "tipo": "Medio financiero"
-    },
-    "CNBC Technology": {
-        "url": "https://www.cnbc.com/id/19854910/device/rss/rss.html",
-        "tipo": "Medio financiero"
-    },
-    "CNBC Earnings": {
-        "url": "https://www.cnbc.com/id/15839135/device/rss/rss.html",
-        "tipo": "Medio financiero"
-    },
-    "CNBC Asia": {
-        "url": "https://www.cnbc.com/id/19832390/device/rss/rss.html",
-        "tipo": "Medio financiero"
-    },
-    "CNBC Europe": {
-        "url": "https://www.cnbc.com/id/19794221/device/rss/rss.html",
-        "tipo": "Medio financiero"
-    },
-    "CNBC Investing": {
-        "url": "https://www.cnbc.com/id/15839069/device/rss/rss.html",
-        "tipo": "Medio financiero"
-    }
+    # Bancos centrales y organismos oficiales.
+    "Reserva Federal": {"url": "https://www.federalreserve.gov/feeds/press_all.xml", "tipo": "Institucional"},
+    "Banco Central Europeo": {"url": "https://www.ecb.europa.eu/rss/press.html", "tipo": "Institucional"},
+    "Blog del BCE": {"url": "https://www.ecb.europa.eu/rss/blog.html", "tipo": "Analisis institucional"},
+    "Bank of England": {"url": "https://www.bankofengland.co.uk/rss/news", "tipo": "Institucional"},
+    "Bank of Japan": {"url": "https://www.boj.or.jp/en/rss/whatsnew.xml", "tipo": "Institucional"},
+    "Bank of Canada": {"url": "https://www.bankofcanada.ca/content_type/press-releases/feed/", "tipo": "Institucional"},
+    "BIS": {"url": "https://www.bis.org/doclist/all_pressrels.rss", "tipo": "Institucional"},
+    "BEA": {"url": "https://apps.bea.gov/rss/rss.xml", "tipo": "Institucional"},
+    # Medios financieros.
+    "CNBC World": {"url": "https://www.cnbc.com/id/100727362/device/rss/rss.html", "tipo": "Medio financiero"},
+    "CNBC Economy": {"url": "https://www.cnbc.com/id/20910258/device/rss/rss.html", "tipo": "Medio financiero"},
+    "CNBC Technology": {"url": "https://www.cnbc.com/id/19854910/device/rss/rss.html", "tipo": "Medio financiero"},
+    "CNBC Earnings": {"url": "https://www.cnbc.com/id/15839135/device/rss/rss.html", "tipo": "Medio financiero"},
+    "CNBC Asia": {"url": "https://www.cnbc.com/id/19832390/device/rss/rss.html", "tipo": "Medio financiero"},
+    "CNBC Europe": {"url": "https://www.cnbc.com/id/19794221/device/rss/rss.html", "tipo": "Medio financiero"},
+    "CNBC Investing": {"url": "https://www.cnbc.com/id/15839069/device/rss/rss.html", "tipo": "Medio financiero"},
+    "The Guardian Business": {"url": "https://www.theguardian.com/business/rss", "tipo": "Medio financiero"},
+    # Opinión y análisis. El feed completo de Damodaran supera el límite de tamaño: se piden solo los resúmenes.
+    "Aswath Damodaran": {"url": "https://aswathdamodaran.blogspot.com/feeds/posts/summary?alt=rss&max-results=10", "tipo": "Analisis independiente"},
+    "A Wealth of Common Sense": {"url": "https://awealthofcommonsense.com/feed/", "tipo": "Analisis independiente"},
+    "Icaria Capital": {"url": "https://icariacap.substack.com/feed", "tipo": "Analisis independiente"},
 }
 
-# FUENTES MACROECONÓMICAS ADICIONALES
 
-FUENTES.update({
-    "BLS - Inflacion USA": {
-        "url": "https://www.bls.gov/feed/cpi.rss",
-        "tipo": "Institucional"
-    },
-    "BLS - Empleo USA": {
-        "url": "https://www.bls.gov/feed/empsit.rss",
-        "tipo": "Institucional"
-    }
-})
-
-# FUENTES INTERNACIONALES ADICIONALES
-
-FUENTES.update({
-    "Bank of England": {
-        "url": "https://www.bankofengland.co.uk/rss/news",
-        "tipo": "Institucional"
-    },
-    "Bank of Japan": {
-        "url": "https://www.boj.or.jp/en/rss/whatsnew.xml",
-        "tipo": "Institucional"
-    },
-    "BLS": {
-        "url": "https://www.bls.gov/feed/bls_latest.rss",
-        "tipo": "Institucional"
-    },
-    "The Guardian Business": {
-        "url": "https://www.theguardian.com/business/rss",
-        "tipo": "Medio financiero"
-    },
-    "Investing Stock Markets": {
-        "url": "https://www.investing.com/rss/news_25.rss",
-        "tipo": "Medio financiero"
-    },
-    "Investing Economic Indicators": {
-        "url": "https://www.investing.com/rss/news_95.rss",
-        "tipo": "Medio financiero"
-    },
-    "Aswath Damodaran": {
-        "url": "https://aswathdamodaran.blogspot.com/feeds/posts/default",
-        "tipo": "Analisis independiente"
-    }
-})
-
-
-# NUEVAS FUENTES DE INVESTIGACIÓN GLOBAL
-
-FUENTES.update({
-    "Bank of Canada": {
-        "url": "https://www.bankofcanada.ca/content_type/press-releases/feed/",
-        "tipo": "Institucional"
-    },
-    "Reserve Bank of Australia": {
-        "url": "https://www.rba.gov.au/rss/rss-cb-media-releases.xml",
-        "tipo": "Institucional"
-    },
-    "BIS": {
-        "url": "https://www.bis.org/doclist/all_pressrels.rss",
-        "tipo": "Institucional"
-    },
-    "A Wealth of Common Sense": {
-        "url": "https://awealthofcommonsense.com/feed/",
-        "tipo": "Analisis independiente"
-    }
-})
-# FUENTES ESPAÑOLAS DE ANÁLISIS PROFESIONAL
-
-FUENTES.update({
-    "Icaria Capital": {
-        "url": "https://icariacap.substack.com/feed",
-        "tipo": "Analisis independiente"
-    },
-    "Attitude Small Caps": {
-        "url": "https://attitudesmallcaps.substack.com/feed",
-        "tipo": "Analisis independiente"
-    }
-})
 # LIMPIAR TEXTOS
 
 def limpiar_texto(texto):
@@ -240,24 +146,23 @@ async def consultar_fuente(session, nombre, configuracion, *, deadline):
         contenido = await descargar(session, configuracion["url"], deadline=deadline, cabeceras=CABECERAS)
         canal = feedparser.parse(contenido)
         if canal.get("bozo") or not canal.get("version"):
-            raise ValueError("Feed vacío o malformado")
+            raise ValueError(MALFORMADO)
+        # RSS 1.0 solo tiene una fecha, la de publicación, y feedparser la llama «updated».
+        fecha = "updated" if canal.version == "rss10" else "published"
         for entrada in canal.entries[:MAX_ENTRADAS_FEED]:
-            entrada_real = dict(entrada)
-            publicado = _parse_fecha_feed(entrada_real.get("published"), entrada_real.get("published_parsed"))
-            actualizado = _parse_fecha_feed(entrada_real.get("updated"), entrada_real.get("updated_parsed"))
+            publicado = _parse_fecha_feed(entrada.get(fecha), entrada.get(f"{fecha}_parsed"))
             titulo = limpiar_texto(entrada.get("title", ""))
             resumen = limpiar_texto(entrada.get("summary", ""))
-            enlace = entrada.get("link", "")
-            if not titulo or len(titulo) > MAX_TITULO or not url_https_publica(enlace):
+            enlace = re.sub(r"^http://", "https://", entrada.get("link", ""))
+            if publicado is None or not titulo or len(titulo) > MAX_TITULO or not url_https_publica(enlace):
                 continue
-            noticia = {
+            noticias.append({
                 "titulo": titulo, "resumen": resumen[:MAX_RESUMEN], "fuente": nombre,
-                "tipo_fuente": configuracion["tipo"], "enlace": enlace,
-                "fecha_publicacion": publicado.isoformat() if publicado else None,
-            }
-            if actualizado is not None:
-                noticia["fecha_actualizacion"] = actualizado.isoformat()
-            noticias.append(noticia)
+                "tipo_fuente": configuracion["tipo"], "enlace": enlace, "fecha_publicacion": publicado.isoformat(),
+            })
+        if canal.entries and not noticias:
+            # Responder no basta: una fuente que nunca aporta nada debe verse como un fallo.
+            raise ValueError(SIN_NOTICIAS)
         return {"fuente": nombre, "estado": "Correcto", "noticias": noticias}
     except asyncio.CancelledError:
         raise
@@ -338,12 +243,7 @@ async def obtener_noticias_async(dias=7, corte=None):
         })
 
         for noticia in resultado["noticias"]:
-            fecha = noticia["fecha_publicacion"]
-            if not fecha:
-                continue
-            fecha = datetime.fromisoformat(fecha)
-            if fecha.tzinfo is None or fecha.utcoffset() is None:
-                continue
+            fecha = datetime.fromisoformat(noticia["fecha_publicacion"])
 
             # DIFERENCIAR NOTICIAS Y ANÁLISIS PROFESIONALES
 

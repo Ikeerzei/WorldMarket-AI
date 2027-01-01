@@ -10,6 +10,7 @@ from analysis.market_insights import (
     dia,
     elegir_noticias,
     empresas_destacadas,
+    enumerar,
     mecanismo,
     proximos_eventos,
     publicaciones_aptas,
@@ -41,10 +42,10 @@ SERVICIOS_OPCIONALES = {
     "Movimiento normal": "Movimiento normal de la bolsa no disponible",
     "Inteligencia artificial": "IA no disponible",
 }
-SERVICIOS_INTERNOS = {"Calendario bursatil", "MSCI World ETF", "Guardar historial", "Guardar noticias", "Guardar informe"}
+SERVICIOS_INTERNOS = {"Guardar noticias", "Guardar informe"}
 ISIN_FONDO = "IE00BYX5NX33"
 
-MEDIOS = {"CNBC": "CNBC", "The Guardian": "The Guardian", "Investing": "Investing.com", "BLS": "BLS"}
+MEDIOS = {"CNBC": "CNBC", "The Guardian": "The Guardian"}
 
 
 def _medio(fuente):
@@ -59,10 +60,8 @@ def _nav_valido(fidelity):
         numero_valido(fidelity.get("ultimo_valor"))
         and fidelity["ultimo_valor"] > 0
         and fidelity.get("divisa") == "EUR"
-        and fidelity.get("isin_esperado") == ISIN_FONDO
-        and fidelity.get("identificador_contrastado") is True
-        and fidelity.get("alerta_anomalia") is not True
-        and fidelity.get("estado_dato") in ("actual", "cache_antigua")
+        and fidelity.get("isin") == ISIN_FONDO
+        and fidelity.get("estado_dato") in ("actual", "antiguo")
         and fecha_visible(fidelity.get("fecha_referencia")) is not None
     )
 
@@ -70,39 +69,35 @@ def _nav_valido(fidelity):
 def _evolucion_fondo(fidelity):
     if fidelity.get("estado_dato") != "actual":
         return []
-    ultima = datetime.fromisoformat(fidelity["fecha_referencia"]).date()
-    lineas = []
-    for plazo, campo, campo_base in (
-        ("Último día", "variacion", "fecha_base"),
-        ("Última semana", "variacion_semanal", "variacion_semanal_fecha_base"),
-        ("Último mes", "variacion_mensual", "variacion_mensual_fecha_base"),
-    ):
-        base = dia(fidelity.get(campo_base))
-        if numero_valido(fidelity.get(campo)) and base and base < ultima:
-            lineas.append(linea_variacion(plazo, fidelity[campo], base))
-    return lineas
+    return _lineas(fidelity.get("variaciones") or {}, (
+        ("Último día", "diaria"), ("Última semana", "semanal"), ("Último mes", "mensual"),
+    ))
+
+
+def _lineas(variaciones, plazos):
+    return [
+        linea_variacion(nombre, variaciones[plazo]["variacion"], dia(variaciones[plazo]["fecha_base"]))
+        for nombre, plazo in plazos if plazo in variaciones
+    ]
 
 
 def _bolsa_mundial(informe, corte):
     tendencias = informe.get("tendencias") or {}
     vigentes, final, esperada = bolsa_vigente(tendencias)
-    lineas = [
-        linea_variacion(plazo, vigentes[periodo]["variacion"], dia(vigentes[periodo]["fecha_base"]))
-        for plazo, periodo in (("Última semana", "semanal"), ("Último mes", "mensual"), ("Último año", "anual"))
-        if periodo in vigentes
-    ]
+    lineas = _lineas(vigentes, (("Última semana", "semanal"), ("Último mes", "mensual"), ("Último año", "anual")))
     if vigentes and final < esperada:
         lineas.append(f"⚠️ Datos hasta el {final:%d/%m}: el proveedor va con retraso")
     if oscilaciones := comparar_volatilidad(tendencias):
         lineas.append(f"Oscilaciones {oscilaciones}")
     sesion, suman, restan = empresas_destacadas(informe.get("empresas"), corte)
     empresas = [
-        f"{etiqueta} {', '.join(nombres)}" for etiqueta, nombres in (("suben", suman), ("bajan", restan)) if nombres
+        f"{verbo}{'n' if len(nombres) > 1 else ''} {enumerar(nombres)}"
+        for verbo, nombres in (("sube", suman), ("baja", restan)) if nombres
     ]
     if empresas:
         lineas.append(texto_seguro(f"Sesión del {sesion:%d/%m}: {'; '.join(empresas)}", 300))
     if lineas:
-        lineas.append("*Referencia: ETF IWDA, que sigue el mismo índice*")
+        lineas.append("*Referencia: valor oficial del ETF IWDA, que sigue el mismo índice, en euros con el cambio del BCE*")
     return lineas
 
 
@@ -119,13 +114,17 @@ def _movimiento_normal(informe):
     base = dia((informe.get("movimiento_normal") or {}).get("fecha_base"))
     if not lineas or base is None:
         return []
-    return [*lineas, f"*Desde el cierre del {base:%d/%m}. Reúne 8 de cada 10 resultados pasados; no indica si subirá o bajará.*"]
+    return [
+        *lineas,
+        f"*En dólares, la moneda del índice, desde el {base:%d/%m}. Reúne 8 de cada 10 resultados pasados; "
+        "no indica si subirá o bajará.*",
+    ]
 
 
 def _tarjeta_datos(informe, corte):
     fidelity = informe.get("fidelity") or {}
     valido = _nav_valido(fidelity)
-    antiguo = fidelity.get("estado_dato") == "cache_antigua"
+    antiguo = fidelity.get("estado_dato") == "antiguo"
     if valido:
         publicado = fecha_visible(fidelity["fecha_referencia"])
         lineas = [
@@ -136,15 +135,13 @@ def _tarjeta_datos(informe, corte):
         if antiguo:
             dias = fidelity.get("antiguedad_dias")
             lineas.append(f"⚠️ Este valor es de hace {dias} {'día' if dias == 1 else 'días'}: no hay uno más reciente fiable.")
-        if fidelity.get("alerta_anomalia_bloqueada") is True:
+        if fidelity.get("salto_descartado"):
             lineas.append("⚠️ Se ha descartado el último dato recibido por una variación anómala.")
-    elif fidelity.get("estado_dato") == "anomalia_bloqueada":
-        lineas = ["## Valor no disponible", "El dato recibido tiene una variación anómala y no hay otro guardado."]
     else:
         lineas = ["## Valor no disponible", "El proveedor no ha entregado un valor con la identidad del fondo comprobada."]
 
     evolucion = _evolucion_fondo(fidelity) if valido else []
-    variacion = fidelity.get("variacion") if evolucion else None
+    variacion = (fidelity["variaciones"].get("diaria") or {}).get("variacion") if evolucion else None
     enlace = fidelity.get("fuente") if valido else None
     tarjeta = discord.Embed(
         title=FONDO,
@@ -262,11 +259,11 @@ def _calidad(informe, corte):
     if not vigentes:
         avisos.append("Bolsa mundial: sin datos recientes comparables")
     elif final < esperada:
-        avisos.append(f"Bolsa mundial: datos de Yahoo hasta el {final:%d/%m}")
+        avisos.append(f"Bolsa mundial: datos hasta el {final:%d/%m}")
     elif "mensual" not in vigentes:
-        avisos.append("Bolsa mundial: sin dato mensual, faltan precios en Yahoo")
+        avisos.append("Bolsa mundial: sin dato mensual, faltan valores en iShares")
     else:
-        correctos.append("Bolsa mundial: datos de Yahoo al día")
+        correctos.append("Bolsa mundial: datos de iShares al día")
     agenda = (informe.get("calendario_economico") or {}).get("estado_fuentes") or []
     sin_agenda = [fuente.get("fuente") for fuente in agenda if fuente.get("estado") != "OK"]
     if "Calendario economico" in fallidos or (agenda and len(sin_agenda) == len(agenda)):

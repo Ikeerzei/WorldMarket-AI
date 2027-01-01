@@ -40,11 +40,8 @@ GRUPOS_FUENTES = {
     "Bank of England": "BOE",
     "Bank of Japan": "BOJ",
     "Bank of Canada": "BOC",
-    "Reserve Bank of Australia": "RBA",
     "BIS": "BIS",
-    "BLS": "BLS",
-    "BLS - Inflacion USA": "BLS",
-    "BLS - Empleo USA": "BLS",
+    "BEA": "BEA",
     # MEDIOS FINANCIEROS
     "CNBC World": "CNBC",
     "CNBC Economy": "CNBC",
@@ -53,15 +50,11 @@ GRUPOS_FUENTES = {
     "CNBC Asia": "CNBC",
     "CNBC Europe": "CNBC",
     "CNBC Investing": "CNBC",
-    "Financial Times": "Financial Times",
     "The Guardian Business": "The Guardian",
-    "Investing Stock Markets": "Investing",
-    "Investing Economic Indicators": "Investing",
     # INVERSORES Y ANALISTAS
     "Aswath Damodaran": "Damodaran",
     "A Wealth of Common Sense": "Ben Carlson",
-    "Icaria Capital": "Icaria Capital",
-    "Attitude Small Caps": "Attitude Gestion"
+    "Icaria Capital": "Icaria Capital"
 }
 
 
@@ -73,25 +66,21 @@ GRUPOS_INSTITUCIONALES = {
     "BOE",
     "BOJ",
     "BOC",
-    "RBA",
     "BIS",
-    "BLS"
+    "BEA"
 }
 
 
 GRUPOS_FINANCIEROS = {
     "CNBC",
-    "Financial Times",
-    "The Guardian",
-    "Investing"
+    "The Guardian"
 }
 
 
 GRUPOS_ANALISTAS = {
     "Damodaran",
     "Ben Carlson",
-    "Icaria Capital",
-    "Attitude Gestion"
+    "Icaria Capital"
 }
 
 
@@ -530,13 +519,11 @@ def evaluar_evidencia(noticia, noticias):
 
 # CONTRASTAR LAS NOTICIAS PRIORITARIAS
 
-def contrastar_noticias(dias=7, limite=50, *, corte=None, historial=None, cierres_xams=None):
+def contrastar_noticias(dias=7, limite=50, *, corte=None):
     datos = analizar_noticias(
         dias=dias,
         limite=limite,
         corte=corte,
-        historial=historial,
-        cierres_xams=cierres_xams,
     )
 
     noticias = datos["noticias_analizadas"]

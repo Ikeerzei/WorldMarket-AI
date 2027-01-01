@@ -35,7 +35,7 @@ MECANISMOS = {
 }
 
 # Variación (%) a partir de la cual un movimiento deja de ser «casi nulo», «leve» o «claro».
-UMBRALES = {"sesion": (0.15, 0.75, 1.5), "semana": (0.3, 1.5, 3), "mes": (0.5, 3, 6)}
+UMBRALES = {"semana": (0.3, 1.5, 3), "mes": (0.5, 3, 6)}
 
 
 def numero(valor):
@@ -176,7 +176,7 @@ def bolsa_vigente(tendencias):
         periodo: datos
         for periodo, datos in ((tendencias or {}).get("rentabilidades") or {}).items()
         if numero(datos.get("variacion")) and dia(datos.get("fecha_base")) and dia(datos.get("fecha_final"))
-        and esperada and timedelta(0) <= esperada - dia(datos["fecha_final"]) <= MAX_RETRASO_BOLSA
+        and esperada and esperada - dia(datos["fecha_final"]) <= MAX_RETRASO_BOLSA
     }
     finales = {dia(datos["fecha_final"]) for datos in vigentes.values()}
     return vigentes, max(finales, default=None), esperada
@@ -200,29 +200,11 @@ def empresas_destacadas(empresas, corte, maximo=3):
     if sesion is None or corte is None or not timedelta(0) <= corte.date() - sesion <= VENTANA_NOTICIAS:
         return None, [], []
 
-    def nombres(clave, signo):
-        return [
-            nombre_empresa(empresa["nombre"])
-            for empresa in (empresas or {}).get(clave) or []
-            if numero(empresa.get("contribucion_pp")) and empresa["contribucion_pp"] * signo > 0
-        ]
-    suman, restan = nombres("mayores_subidas", 1), nombres("mayores_bajadas", -1)
-    return sesion, list(dict.fromkeys(suman))[:maximo], list(dict.fromkeys(restan))[:maximo]
+    suman, restan = ([empresa["nombre"] for empresa in empresas[clave][:maximo]] for clave in ("mayores_subidas", "mayores_bajadas"))
+    return sesion, suman, restan
 
 
-NOMBRES_EMPRESAS = {
-    "NVIDIA": "Nvidia", "APPLE": "Apple", "MICROSOFT": "Microsoft", "AMAZON": "Amazon", "ALPHABET": "Alphabet",
-    "META": "Meta", "BROADCOM": "Broadcom", "TESLA": "Tesla", "JPMORGAN": "JPMorgan", "VISA": "Visa",
-    "BERKSHIRE": "Berkshire Hathaway",
-}
-
-
-def nombre_empresa(nombre):
-    clave = nombre.upper().replace(".", " ").split()[0]
-    return NOMBRES_EMPRESAS.get(clave, nombre.title())
-
-
-def _enumerar(nombres):
+def enumerar(nombres):
     return nombres[0] if len(nombres) == 1 else f"{', '.join(nombres[:-1])} y {nombres[-1]}"
 
 
@@ -241,11 +223,11 @@ def hechos_en_palabras(informe, eventos):
     ]
     frases = []
     if movimientos:
-        frases.append(f"La bolsa mundial {_enumerar(movimientos)}.")
+        frases.append(f"La bolsa mundial {enumerar(movimientos)}.")
     if oscilaciones := comparar_volatilidad(tendencias):
         frases.append(f"Sus oscilaciones recientes son {oscilaciones}.")
     if frases:
         hechos["BOLSA"] = " ".join(frases)
     if eventos:
-        hechos["AGENDA"] = f"Próximas citas económicas: {_enumerar([evento['nombre'] for evento in eventos])}."
+        hechos["AGENDA"] = f"Próximas citas económicas: {enumerar([evento['nombre'] for evento in eventos])}."
     return hechos

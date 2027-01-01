@@ -3,8 +3,6 @@ from datetime import datetime
 from unittest import TestCase
 from unittest.mock import patch
 
-import pandas as pd
-
 from analysis.market_insights import (
     MECANISMOS,
     bolsa_vigente,
@@ -17,9 +15,8 @@ from analysis.market_insights import (
     publicaciones_aptas,
 )
 from analysis.news_analysis import TEMATICAS, analizar_noticia
-from analysis.trends import analizar_tendencias, calcular_rentabilidades_iwda
-from services.calendar_data import cargar_calendario
-from services.market_data import obtener_historial_msci
+from analysis.trends import analizar_tendencias
+from services.calendar_data import LONDRES, sesiones
 
 
 CORTE = "2024-06-10T12:00:00+00:00"
@@ -175,8 +172,10 @@ class PruebasHechosEnPalabras(TestCase):
             return bolsa_vigente({"ultima_sesion_esperada": "2026-12-29", "rentabilidades": {"semanal": datos}})[0]
 
         self.assertEqual(list(vigentes()), ["semanal"])
-        self.assertEqual(list(vigentes(fecha_final="2026-12-28")), ["semanal"])
-        for cambios in ({"fecha_final": "2026-12-23"}, {"fecha_final": "2026-12-30"}, {"fecha_final": None},
+        # Puede ir un poco atrasada, o adelantada si el valor más reciente ya ha salido.
+        for final in ("2026-12-25", "2026-12-30"):
+            self.assertEqual(list(vigentes(fecha_final=final)), ["semanal"])
+        for cambios in ({"fecha_final": "2026-12-24"}, {"fecha_final": None},
                         {"fecha_base": None}, {"variacion": float("nan")}):
             with self.subTest(cambios=cambios):
                 self.assertEqual(vigentes(**cambios), {})
@@ -187,12 +186,11 @@ class PruebasHechosEnPalabras(TestCase):
         corte = datetime.fromisoformat("2026-12-30T20:00:00+00:00")
         empresas = {
             "periodo_analizado": ["2026-12-28", "2026-12-29"],
-            "mayores_subidas": [{"nombre": "APPLE", "contribucion_pp": 0.2}, {"nombre": "ALPHABET CLASS A", "contribucion_pp": 0.1},
-                                {"nombre": "ALPHABET CLASS C", "contribucion_pp": 0.1}, {"nombre": "TESLA INC", "contribucion_pp": -0.1}],
-            "mayores_bajadas": [{"nombre": "NVIDIA CORP", "contribucion_pp": -0.3}],
+            "mayores_subidas": [{"nombre": nombre} for nombre in ("Apple", "Alphabet", "Tesla", "Visa")],
+            "mayores_bajadas": [{"nombre": "Nvidia"}],
         }
         sesion, suman, restan = empresas_destacadas(empresas, corte)
-        self.assertEqual((sesion.isoformat(), suman, restan), ("2026-12-29", ["Apple", "Alphabet"], ["Nvidia"]))
+        self.assertEqual((sesion.isoformat(), suman, restan), ("2026-12-29", ["Apple", "Alphabet", "Tesla"], ["Nvidia"]))
         self.assertEqual(empresas_destacadas(None, corte), (None, [], []))
         empresas["periodo_analizado"] = ["2026-12-10", "2026-12-11"]
         self.assertEqual(empresas_destacadas(empresas, corte), (None, [], []))
@@ -212,103 +210,39 @@ class PruebasEvidencias(TestCase):
             {"titulo": "Publicación posterior", "fuente": "Reserva Federal", "enlace": "https://example.com/b",
              "fecha_publicacion": "2024-06-10T12:01:00+00:00", "antiguedad_horas": 1},
         ]}
-        datos = servicio.preparar_evidencias(None, None, None, None, noticias, corte=datetime.fromisoformat(CORTE))
+        datos = servicio.preparar_evidencias(noticias, corte=datetime.fromisoformat(CORTE))
         self.assertEqual([noticia["titulo"] for noticia in datos], ["Publicación previa"])
 
 
-class PruebasRentabilidadesComparables(TestCase):
-    def setUp(self):
-        sesiones = cargar_calendario("XAMS").sessions_window("2024-06-07", -253)
-        self.datos = {
-            "ticker": "IWDA.AS", "divisa": "EUR", "ajustado": True,
-            "fechas": [sesion.date().isoformat() for sesion in sesiones],
-            "precios": [100.0 + numero for numero in range(len(sesiones))],
-            "fecha_inicio": sesiones[0].strftime("%d/%m/%Y"), "fecha": "07/06/2024",
-            "sesiones_disponibles": len(sesiones), "fuente": "https://example.com/iwda", "corte": CORTE,
-            "estado_identidad": "parcial",
+class PruebasTendencias(TestCase):
+    def historial(self, precios, precios_usd=None, ausentes=()):
+        dias = sesiones(LONDRES, "2023-05-01", "2024-06-07")[-len(precios):]
+        visibles = [i for i in range(len(dias)) if i - len(dias) not in ausentes]
+        return {
+            "fechas": [dias[i] for i in visibles], "precios": [precios[i] for i in visibles],
+            "precios_usd": [(precios_usd or precios)[i] for i in visibles], "sesiones": dias, "sesion_esperada": "2024-06-06",
+            "fuente": "https://example.com/iwda", "fuente_divisa": "https://example.com/bce",
         }
 
-    def test_bases_son_sesiones_xams_y_comparan_la_misma_serie_ajustada(self):
-        periodos = calcular_rentabilidades_iwda(self.datos)
-        for periodo, sesiones in (("semanal", 5), ("mensual", 20), ("anual", 252)):
-            with self.subTest(periodo=periodo):
-                dato = periodos[periodo]
-                self.assertEqual(dato["fecha_base"], self.datos["fechas"][-(sesiones + 1)])
-                self.assertEqual(dato["fecha_final"], "2024-06-07")
-                self.assertEqual(dato["sesiones"], sesiones)
-                self.assertAlmostEqual(dato["variacion"], 100 * sesiones / (352 - sesiones))
+    def test_las_rentabilidades_van_en_euros_y_las_oscilaciones_en_dolares(self):
+        euros = [100.0 + i for i in range(260)]
+        dolares = [100.0 * (1 + 0.01 * (i % 2)) for i in range(260)]
+        tendencias = analizar_tendencias(self.historial(euros, dolares))
+        semanal = tendencias["rentabilidades"]["semanal"]
+        self.assertEqual((semanal["fecha_base"], semanal["fecha_final"]), ("2024-05-31", "2024-06-07"))
+        self.assertAlmostEqual(semanal["variacion"], (359 / 354 - 1) * 100)
+        self.assertEqual(set(tendencias["rentabilidades"]), {"semanal", "mensual", "anual"})
+        self.assertAlmostEqual(tendencias["volatilidad_ultimo_ano"], 0.01 * 252 ** 0.5 * 100, delta=0.3)
+        self.assertEqual(tendencias["ultima_sesion_esperada"], "2024-06-06")
 
-    def quitar(self, *posiciones):
-        datos = dict(self.datos)
-        for clave in ("fechas", "precios"):
-            datos[clave] = [valor for i, valor in enumerate(self.datos[clave], start=-len(self.datos[clave])) if i not in posiciones]
-        return datos
-
-    def test_un_hueco_intermedio_no_cambia_la_rentabilidad_ni_sus_fechas(self):
-        self.assertEqual(calcular_rentabilidades_iwda(self.quitar(-3, -8)), calcular_rentabilidades_iwda(self.datos))
-
-    def test_si_falta_la_sesion_inicial_usa_la_anterior_y_lo_indica(self):
-        mensual = calcular_rentabilidades_iwda(self.quitar(-21))["mensual"]
-        self.assertEqual(mensual["fecha_base"], self.datos["fechas"][-22])
-        self.assertEqual(mensual["sesiones"], 21)
-        self.assertAlmostEqual(mensual["variacion"], 100 * 21 / (352 - 21))
-
-    def test_dos_sesiones_iniciales_ausentes_dejan_el_periodo_sin_publicar(self):
-        self.assertEqual(set(calcular_rentabilidades_iwda(self.quitar(-21, -22))), {"semanal", "anual"})
-
-    def test_un_historico_corto_solo_publica_los_plazos_que_cubre(self):
-        corto = {**self.datos, "fechas": self.datos["fechas"][-6:], "precios": self.datos["precios"][-6:]}
-        self.assertEqual(set(calcular_rentabilidades_iwda(corto)), {"semanal"})
-        corto = {**self.datos, "fechas": self.datos["fechas"][-5:], "precios": self.datos["precios"][-5:]}
-        self.assertEqual(calcular_rentabilidades_iwda(corto), {})
-
-    def test_el_salto_de_un_hueco_no_exagera_la_volatilidad(self):
+    def test_el_salto_de_un_hueco_no_exagera_las_oscilaciones(self):
         # Sube siempre un 1 %, sin oscilar. Contar dos sesiones como una parecería una oscilación.
-        self.datos["precios"] = [100.0 * 1.01 ** i for i in range(len(self.datos["precios"]))]
-        tendencias = analizar_tendencias(self.quitar(-8))
-        for plazo in ("anualizada", "ultimo_ano", "historica"):
-            self.assertAlmostEqual(tendencias.get(f"volatilidad_{plazo}") or 0, 0, places=6)
+        tendencias = analizar_tendencias(self.historial([100.0 * 1.01 ** i for i in range(260)], ausentes=(-8,)))
+        for plazo in ("anualizada", "ultimo_ano"):
+            self.assertAlmostEqual(tendencias[f"volatilidad_{plazo}"], 0, places=6)
 
-    def test_una_ultima_fecha_que_no_es_sesion_no_publica_rentabilidades(self):
-        datos = {**self.datos, "fechas": [*self.datos["fechas"][:-1], "2024-06-08"]}
-        self.assertEqual(calcular_rentabilidades_iwda(datos), {})
-
-    def test_otra_serie_o_sin_ajuste_no_publica_los_periodos(self):
-        self.assertEqual(calcular_rentabilidades_iwda({**self.datos, "divisa": "USD"}), {})
-        self.assertEqual(calcular_rentabilidades_iwda({**self.datos, "ajustado": False}), {})
-
-    def test_fecha_esperada_identidad_y_reserva_si_falla_el_calendario(self):
-        tendencias = analizar_tendencias(self.datos)
-        self.assertEqual(tendencias["ultima_sesion_esperada"], "2024-06-07")
-        self.assertEqual(tendencias["estado_identidad"], "parcial")
-        with patch("analysis.trends.cargar_calendario", side_effect=RuntimeError), self.assertLogs("analysis.trends"):
-            reserva = analizar_tendencias(self.datos)
-        self.assertEqual(reserva["rentabilidades"], {})
-        self.assertEqual(reserva["variacion_anual"], tendencias["variacion_anual"])
-        self.assertEqual(reserva["volatilidad_anualizada"], tendencias["volatilidad_anualizada"])
-
-    def test_un_historico_anterior_al_calendario_no_hace_fallar_el_analisis(self):
-        datos = {**self.datos, "fechas": ["2008-06-02", *self.datos["fechas"][1:]]}
-        with self.assertLogs("analysis.trends"):
-            tendencias = analizar_tendencias(datos)
+    def test_un_historico_corto_no_inventa_plazos(self):
+        tendencias = analizar_tendencias(self.historial([100.0, 101.0]))
         self.assertEqual(tendencias["rentabilidades"], {})
-        self.assertGreater(tendencias["volatilidad_anualizada"], 0)
-
-    def test_historial_normaliza_duplicados_y_excluye_precios_invalidos(self):
-        fechas = self.datos["fechas"][-26:]
-        precios = [100.0] * len(fechas)
-        precios[1] = -1.0
-        serie = pd.DataFrame(
-            {"Close": [*precios, 100.0, 101.0, 102.0]},
-            index=pd.DatetimeIndex([*fechas, fechas[0], fechas[2], "2024-06-10"]),
-        )
-        with patch("services.market_data.yf.Ticker") as ticker:
-            ticker.return_value.history.return_value = serie
-            ticker.return_value.get_history_metadata.return_value = {
-                "symbol": "IWDA.AS", "currency": "EUR", "instrumentType": "ETF",
-                "isin": "IE00B4L5Y983", "exchangeName": "AMS",
-            }
-            historial = obtener_historial_msci(datetime.fromisoformat(CORTE))
-        self.assertEqual(historial["fechas"], [fechas[0], *fechas[3:]])
-        self.assertEqual(historial["sesiones_disponibles"], 24)
-        self.assertTrue(historial["ajustado"])
+        self.assertIsNone(tendencias["volatilidad_anualizada"])
+        self.assertIsNone(tendencias["volatilidad_ultimo_ano"])

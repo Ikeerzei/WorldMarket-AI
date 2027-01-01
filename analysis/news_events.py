@@ -1,17 +1,15 @@
-"""Conservative grouping of analyzed news and observed temporal price moves.
+"""Conservative grouping of analyzed news.
 
-This module is pure: it does not fetch sources, consult a database, or infer
-causation. Event groups describe publications in the input batch only.
+This module is pure: it does not fetch sources or consult a database. Event groups
+describe publications in the input batch only.
 """
 
 from __future__ import annotations
 
-import math
 import re
 import unicodedata
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timezone
-from zoneinfo import ZoneInfo
 
 from analysis.news_language import clasificar_mencion_rumor, detectar_contradiccion_titular_cuerpo
 
@@ -19,8 +17,6 @@ from analysis.news_language import clasificar_mencion_rumor, detectar_contradicc
 MAX_HORAS_EVENTO = 48
 UMBRAL_SIMILITUD = 0.55
 MIN_TOKENS_COMUNES = 3
-ISIN_IWDA = "IE00B4L5Y983"
-ZONA_XAMS = ZoneInfo("Europe/Amsterdam")
 
 _STOPWORDS = {
     "a", "al", "de", "del", "el", "en", "la", "las", "los", "por", "para", "con", "sin", "y", "o", "que", "se", "su", "sus", "un", "una", "unos", "unas", "tras", "ante", "desde", "sobre", "entre", "como", "más", "menos",
@@ -243,89 +239,3 @@ def agrupar_eventos(noticias, limite=None) -> list[dict]:
             "limitacion": "La similitud temática no demuestra que las publicaciones describan el mismo hecho ni que sean independientes. Una coincidencia temporal con el mercado no demuestra causalidad.",
         })
     return resultado
-
-
-def medir_movimiento_observado(evento, historial, sesiones_esperadas) -> dict:
-    """Measures an XAMS close-to-close move around publication time.
-
-    `sesiones_esperadas` must map XAMS session dates to timezone-aware close
-    timestamps (or records with a `cierre` field). The function requires a
-    complete one-to-one history/calendar match. It reports temporal
-    association only; it does not estimate news impact or causality.
-    """
-    abstencion = {
-        "estado": "abstencion", "motivo_abstencion": None,
-        "fecha_cierre_antes": None, "fecha_cierre_despues": None,
-        "precio_antes": None, "precio_despues": None, "movimiento_pct": None,
-        "interpretacion": "asociacion_temporal", "causalidad": "no_establecida",
-    }
-    if not isinstance(evento, Mapping) or not isinstance(historial, Mapping):
-        return {**abstencion, "motivo_abstencion": "Evento o histórico ausente"}
-    publicacion = _fecha_aware(evento.get("fecha_publicacion"))
-    if publicacion is None:
-        return {**abstencion, "motivo_abstencion": "Fecha de publicación ausente o sin zona horaria"}
-    if (
-        historial.get("ticker") != "IWDA.AS"
-        or historial.get("divisa") != "EUR"
-        or historial.get("ajustado") is not True
-        or historial.get("isin_esperado") != ISIN_IWDA
-        or historial.get("identificador_contrastado") is not True
-        or historial.get("estado_identidad") != "confirmada"
-    ):
-        return {**abstencion, "motivo_abstencion": "Identidad, ISIN, moneda o ajuste de IWDA no confirmados"}
-    fechas = historial.get("fechas")
-    precios = historial.get("precios")
-    if not isinstance(fechas, Sequence) or isinstance(fechas, (str, bytes)) or not isinstance(precios, Sequence) or isinstance(precios, (str, bytes)) or len(fechas) != len(precios) or not fechas:
-        return {**abstencion, "motivo_abstencion": "Histórico ausente o desalineado"}
-    try:
-        fechas_parseadas = [date.fromisoformat(value) for value in fechas]
-        if any(parsed.isoformat() != original for parsed, original in zip(fechas_parseadas, fechas)):
-            raise ValueError
-    except (TypeError, ValueError):
-        return {**abstencion, "motivo_abstencion": "Fechas del histórico inválidas"}
-    if any(after <= before for before, after in zip(fechas_parseadas, fechas_parseadas[1:])):
-        return {**abstencion, "motivo_abstencion": "Fechas del histórico duplicadas o no crecientes"}
-    if any(isinstance(price, bool) or not isinstance(price, (int, float)) or not math.isfinite(price) or price <= 0 for price in precios):
-        return {**abstencion, "motivo_abstencion": "Precios del histórico inválidos"}
-    if not isinstance(sesiones_esperadas, Mapping) or not sesiones_esperadas:
-        return {**abstencion, "motivo_abstencion": "Calendario XAMS con cierres esperados ausente"}
-    cierres = {}
-    try:
-        for dia, dato in sesiones_esperadas.items():
-            parsed_day = date.fromisoformat(dia)
-            cierre_valor = dato.get("cierre") if isinstance(dato, Mapping) else dato
-            cierre = _fecha_aware(cierre_valor)
-            if parsed_day.isoformat() != dia or cierre is None or cierre.astimezone(ZONA_XAMS).date() != parsed_day:
-                raise ValueError
-            cierres[dia] = cierre
-    except (TypeError, ValueError, AttributeError):
-        return {**abstencion, "motivo_abstencion": "Calendario XAMS inválido o sin cierres con zona horaria"}
-    if sorted(cierres) != list(fechas):
-        return {**abstencion, "motivo_abstencion": "El histórico no coincide con todas las sesiones XAMS esperadas"}
-
-    cierres_ordenados = sorted(cierres.items(), key=lambda item: item[1])
-    anteriores = [(dia, cierre) for dia, cierre in cierres_ordenados if cierre < publicacion]
-    posteriores = [(dia, cierre) for dia, cierre in cierres_ordenados if cierre > publicacion]
-    coincidente = any(cierre == publicacion for _, cierre in cierres_ordenados)
-    if coincidente:
-        return {**abstencion, "motivo_abstencion": "La hora de publicación coincide con un cierre; el orden temporal no es determinable"}
-    if not anteriores:
-        return {**abstencion, "motivo_abstencion": "No hay cierre XAMS anterior a la publicación en el histórico"}
-    if not posteriores:
-        return {**abstencion, "motivo_abstencion": "Aún no existe un cierre XAMS posterior a la publicación"}
-    dia_antes, _ = anteriores[-1]
-    dia_despues, _ = posteriores[0]
-    precios_por_fecha = dict(zip(fechas, precios))
-    precio_antes, precio_despues = precios_por_fecha[dia_antes], precios_por_fecha[dia_despues]
-    movimiento = (precio_despues / precio_antes - 1) * 100
-    return {
-        **abstencion,
-        "estado": "observado",
-        "motivo_abstencion": None,
-        "fecha_cierre_antes": dia_antes,
-        "fecha_cierre_despues": dia_despues,
-        "precio_antes": precio_antes,
-        "precio_despues": precio_despues,
-        "movimiento_pct": round(movimiento, 6),
-        "limitacion": "Movimiento entre cierres ajustados contiguos a la publicación; es una asociación temporal. No demuestra reacción atribuible ni causalidad.",
-    }

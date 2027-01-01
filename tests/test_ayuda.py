@@ -211,7 +211,7 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
     async def test_responde_durante_analisis_sin_llamadas_externas(self):
         with ExitStack() as contextos:
             for destino in (
-                "main.generar_informe",
+                "main.generar_informe_mercado",
                 "main.obtener_radar_diario",
                 "ai.ollama_client._solicitar_respuesta",
                 "requests.sessions.Session.request",
@@ -221,7 +221,7 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
                 self.addCleanup(vigilado.assert_not_called)
 
             for nombre, servicio, diseno in (
-                ("act", "generar_informe", "crear_informe_mercado"),
+                ("act", "generar_informe_mercado", "crear_informe_mercado"),
                 ("intact", "obtener_radar_diario", "crear_informe_radar"),
             ):
                 iniciado = asyncio.Event()
@@ -361,7 +361,7 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
             self.assertLessEqual(longitud(texto), 6000)
 
     async def test_consultas_financieras_conservan_permiso_bloqueo_y_servicio(self):
-        for nombre, servicio in (("act", "generar_informe"), ("intact", "obtener_radar_diario")):
+        for nombre, servicio in (("act", "generar_informe_mercado"), ("intact", "obtener_radar_diario")):
             with self.subTest(comando=nombre), patch.object(self.main, servicio) as consulta:
                 envio, abrir_md = await self.invocar(f"!{nombre}", autor=99)
                 envio.assert_not_awaited()
@@ -400,7 +400,7 @@ class PruebasAyuda(IsolatedAsyncioTestCase):
             return []  # Un informe que no cabe se manda como archivo: no hay tarjetas que actualizar.
 
         with (
-            patch.object(self.main, "generar_informe", side_effect=lambda: en_curso.append(self.main.mensaje_en_curso)),
+            patch.object(self.main, "generar_informe_mercado", side_effect=lambda: en_curso.append(self.main.mensaje_en_curso)),
             patch.object(self.main, "crear_informe_mercado"),
             patch.object(commands.Context, "typing"),
             patch.object(self.main, "mercado", AsyncMock()) as mercado,

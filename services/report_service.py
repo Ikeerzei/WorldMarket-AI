@@ -6,48 +6,19 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from services.economic_calendar import obtener_calendario_economico
-from analysis.quant_forecast import estimar_movimiento_normal
-from analysis.opportunities import buscar_oportunidades_con_fundamentales
-from services.calendar_data import (
-    cargar_calendario,
-    obtener_calendario_msci,
-    sesiones_xams,
-)
-
-from analysis.news_analysis import (
-    analizar_noticia,
-    eliminar_duplicados,
-    contiene_palabra
-)
-
-from analysis.source_validation import (
-    contrastar_noticias,
-    evaluar_evidencia,
-    clasificar_fuente,
-    obtener_fecha,
-)
-
-from analysis.trends import analizar_tendencias
-
-from services.fidelity_nav import obtener_fidelity
-
-from services.market_data import (
-    obtener_msci_world,
-    obtener_historial_msci
-)
-
-from services.quotes_data import obtener_impacto_empresas
-
-from database.storage import (
-    guardar_noticias,
-    guardar_historial,
-    guardar_informe
-)
-
 from ai.market_analysis import analizar_mercado
 from ai.radar_analysis import valorar_activo
 from analysis.market_insights import hechos_en_palabras, proximos_eventos, publicaciones_aptas
+from analysis.news_analysis import analizar_noticia, contiene_palabra, eliminar_duplicados
+from analysis.opportunities import buscar_oportunidades
+from analysis.quant_forecast import estimar_movimiento_normal
+from analysis.source_validation import clasificar_fuente, contrastar_noticias, evaluar_evidencia, obtener_fecha
+from analysis.trends import analizar_tendencias
+from database.storage import guardar_informe, guardar_noticias
+from services.economic_calendar import obtener_calendario_economico
+from services.fidelity_nav import obtener_fidelity
+from services.market_data import obtener_historial_msci
+from services.quotes_data import obtener_impacto_empresas
 
 
 # CONFIGURACION GENERAL
@@ -222,7 +193,6 @@ def preparar_publicacion(
         "evento_id": noticia.get("evento_id"),
         "evento_repeticion_lote": noticia.get("evento_repeticion_lote"),
         "mecanismo_economico_posible": noticia.get("mecanismo_economico_posible"),
-        "reaccion_mercado_observada": noticia.get("reaccion_mercado_observada"),
         "fecha_evento": noticia.get("fecha_evento"),
         "estado_fecha_evento": noticia.get("estado_fecha_evento"),
         "limitacion_evento": noticia.get("limitacion_evento"),
@@ -260,112 +230,19 @@ def preparar_publicacion(
     return evidencia
 
 
-# PREPARAR EVIDENCIAS FINANCIERAS
+# PREPARAR LAS NOTICIAS DEL MERCADO
 
-def preparar_evidencias(
-    fidelity,
-    mercado,
-    tendencias,
-    empresas,
-    noticias,
-    *,
-    corte=None,
-):
-    evidencias = []
-
-    if fidelity:
-        evidencias.append({
-            "id": "FONDO",
-            "tipo": fidelity.get("tipo_dato", "Observacion diaria de Fidelity"),
-            "datos": fidelity
-        })
-
-    if mercado:
-        evidencias.append({
-            "id": "MERCADO",
-            "tipo": "Observación del ETF de referencia IWDA",
-            "datos": mercado
-        })
-
-    if tendencias:
-        evidencias.append({
-            "id": "HISTORICO",
-            "tipo": "Comportamiento historico del ETF",
-            "datos": tendencias
-        })
-
-    if empresas:
-        evidencias.append({
-            "id": "EMPRESAS",
-            "tipo": "Analisis parcial de empresas",
-            "posiciones_analizadas": (
-                empresas["posiciones_analizadas"]
-            ),
-            "posiciones_sin_datos": (
-                empresas["posiciones_sin_datos"]
-            ),
-            "cobertura_renta_variable": (
-                empresas["cobertura_renta_variable"]
-            ),
-            "contribucion_parcial_pp": (
-                empresas["contribucion_parcial_pp"]
-            ),
-            "periodo": empresas["periodo_analizado"],
-            "fecha_composicion": (
-                empresas["fecha_composicion"]
-            ),
-            "composicion_desde_cache": (
-                empresas.get("composicion_desde_cache")
-            ),
-            "antiguedad_composicion_dias": (
-                empresas.get("antiguedad_composicion_dias")
-            ),
-            "ultima_descarga_composicion": (
-                empresas.get("ultima_descarga_composicion")
-            ),
-            "aviso_composicion": (
-                empresas.get("aviso_composicion")
-            ),
-            "limitacion": (
-                "Los pesos corresponden a la fecha de "
-                "composicion del ETF de referencia. "
-                "No representan necesariamente los pesos "
-                "actuales del fondo Fidelity."
-            ),
-            "mayores_subidas": empresas["mayores_subidas"][:5],
-            "mayores_bajadas": empresas["mayores_bajadas"][:5],
-            "impacto_sectores": empresas["impacto_sectores"],
-            "fuente": empresas["fuente_composicion"],
-            "fuentes_cotizaciones": (
-                empresas["fuentes_cotizaciones"]
-            )
-        })
-
-    if noticias:
-        publicaciones = noticias["noticias_prioritarias"]
-        if corte is not None:
-            publicaciones = [
-                noticia for noticia in publicaciones
-                if (fecha := obtener_fecha(noticia.get("fecha_publicacion"))) is not None and fecha <= corte
-            ]
-        seleccionadas = seleccionar_publicaciones(
-            publicaciones,
-            MAX_NOTICIAS_MERCADO,
-            MAX_ANALISIS_MERCADO
-        )
-
-        for i, noticia in enumerate(
-            seleccionadas,
-            start=1
-        ):
-            evidencias.append(
-                preparar_publicacion(
-                    noticia,
-                    f"NOTICIA_{i}"
-                )
-            )
-
-    return evidencias
+def preparar_evidencias(noticias, *, corte=None):
+    """Las publicaciones que puede usar el informe, ninguna posterior a su corte."""
+    if not noticias:
+        return []
+    publicaciones = [
+        noticia for noticia in noticias["noticias_prioritarias"]
+        if corte is None
+        or ((fecha := obtener_fecha(noticia.get("fecha_publicacion"))) is not None and fecha <= corte)
+    ]
+    seleccionadas = seleccionar_publicaciones(publicaciones, MAX_NOTICIAS_MERCADO, MAX_ANALISIS_MERCADO)
+    return [preparar_publicacion(noticia, f"NOTICIA_{i}") for i, noticia in enumerate(seleccionadas, start=1)]
 
 
 # BUSCAR NOTICIAS ESPECIFICAS DEL ACTIVO
@@ -451,299 +328,115 @@ def preparar_noticias_activo(activo, noticias):
     ]
 
 
-# GENERAR EL INFORME COMPLETO
+# CITAS ECONOMICAS
 
-def generar_informe(incluir_oportunidades=False):
-    errores = []
+def preparar_eventos(calendario_economico):
+    return [
+        {
+            "id": f"EVENTO_{i}",
+            "tipo": "Acontecimiento economico previsto",
+            "nombre": evento["nombre"],
+            "fecha": evento["fecha"],
+            "hora_confirmada": evento.get("hora_confirmada", True),
+            "impacto_potencial": evento["impacto"],
+            "organismo": evento["organismo"],
+            "enlace": evento["fuente"],
+        }
+        for i, evento in enumerate((calendario_economico or {}).get("eventos", []), start=1)
+    ]
 
-    corte = datetime.now(timezone.utc)
-    inicio = corte.astimezone(ZONA_HORARIA).isoformat()
 
-    # Fijar la sesión XAMS antes de interpretar el ETF, aunque la inferencia cruce el cierre.
-    calendario = ejecutar_servicio(
-        "Calendario bursatil",
-        lambda: obtener_calendario_msci(ahora=corte),
-        errores
+# GENERAR LOS INFORMES
+
+def _consultar_noticias(corte, errores):
+    """Noticias de la semana, contrastadas entre sí y guardadas."""
+    noticias = ejecutar_servicio(
+        "Investigacion financiera", lambda: contrastar_noticias(dias=7, limite=50, corte=corte), errores,
     )
-
-    # OBTENER VALOR DEL FONDO
-
-    fidelity = ejecutar_servicio(
-        "Fidelity",
-        lambda: obtener_fidelity(corte=corte),
-        errores
-    )
-
-    # OBTENER EVOLUCION DEL MERCADO
-
-    mercado = ejecutar_servicio(
-        "MSCI World ETF",
-        lambda: obtener_msci_world(corte=corte, calendario=calendario),
-        errores
-    )
-
-    # OBTENER HISTORIAL FINANCIERO
-
-    historial = ejecutar_servicio(
-        "Historial financiero",
-        lambda: obtener_historial_msci(corte=corte),
-        errores
-    )
-
-    tendencias = None
-
-    if historial:
-        tendencias = ejecutar_servicio(
-            "Analisis historico",
-            lambda: analizar_tendencias(historial),
-            errores
-        )
-
-        ejecutar_servicio(
-            "Guardar historial",
-            lambda: guardar_historial(historial),
-            errores
-        )
-
-    # ANALIZAR EMPRESAS
-
-    empresas = ejecutar_servicio(
-        "Analisis de empresas",
-        obtener_impacto_empresas,
-        errores
-    )
-
-    # CONSULTAS SIMULTANEAS
-
-    cierres_xams_noticias = {}
-    if historial and historial.get("fechas"):
-        try:
-            calendario_eventos = cargar_calendario("XAMS")
-            cierres_xams_noticias = {
-                sesion.date().isoformat(): calendario_eventos.session_open_close(sesion)[1].isoformat()
-                for sesion in calendario_eventos.sessions_in_range(
-                    historial["fechas"][0], historial["fechas"][-1]
-                )
-            }
-        except Exception as error:
-            logger.warning("No se pudo preparar el calendario XAMS para noticias: %s", type(error).__name__)
-
-    errores_noticias = []
-    errores_calendario = []
-
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        consulta_noticias = executor.submit(
-            ejecutar_servicio,
-            "Investigacion financiera",
-            lambda: contrastar_noticias(
-                dias=7,
-                limite=50,
-                corte=corte,
-                historial=historial if not incluir_oportunidades else None,
-                cierres_xams=cierres_xams_noticias if not incluir_oportunidades else None,
-            ),
-            errores_noticias
-        )
-
-        consulta_calendario = executor.submit(
-            ejecutar_servicio,
-            "Calendario economico",
-            obtener_calendario_economico,
-            errores_calendario
-        )
-
-        noticias = consulta_noticias.result()
-
-        calendario_economico = (
-            consulta_calendario.result()
-        )
-
-    errores.extend(errores_noticias)
-
-    errores.extend(errores_calendario)
-
-    # ALMACENAR NOTICIAS
-
     if noticias:
-        ejecutar_servicio(
-            "Guardar noticias",
-            lambda: guardar_noticias(
-                noticias["noticias_analizadas"]
-            ),
-            errores
-        )
+        ejecutar_servicio("Guardar noticias", lambda: guardar_noticias(noticias["noticias_analizadas"]), errores)
+    return noticias
 
-    # RADAR DE OPORTUNIDADES
 
-    oportunidades = None
-
-    if incluir_oportunidades:
-        oportunidades = ejecutar_servicio(
-            "Radar de oportunidades",
-            buscar_oportunidades_con_fundamentales,
-            errores
-        )
-
-    # RANGO DE MOVIMIENTO NORMAL
-
-    movimiento_normal = None
-
-    if historial and not incluir_oportunidades:
-        def calcular_movimiento_normal():
-            sesiones = sesiones_xams(cargar_calendario("XAMS"), historial["fechas"][0], historial["fechas"][-1])
-            return estimar_movimiento_normal(historial, [sesion.date().isoformat() for sesion in sesiones])
-
-        movimiento_normal = ejecutar_servicio("Movimiento normal", calcular_movimiento_normal, errores)
-
-    # PREPARAR EVIDENCIAS
-
-    evidencias = preparar_evidencias(
-        fidelity,
-        mercado,
-        tendencias,
-        empresas,
-        noticias,
-        corte=None if incluir_oportunidades else corte,
-    )
-
-    # EVIDENCIAS DEL ACTIVO DESTACADO
-
-    fundamentales = None
-
-    if oportunidades and oportunidades["destacado"]:
-        activo = oportunidades["destacado"]
-
-        evidencias.append({
-            "id": "RADAR",
-            "tipo": "Analisis cuantitativo del activo",
-            "datos": {
-                clave: valor
-                for clave, valor in activo.items()
-                if clave != "fundamentales"
-            },
-            "activos_analizados": (
-                oportunidades["activos_analizados"]
-            ),
-            "activos_totales": (
-                oportunidades["activos_totales"]
-            ),
-            "limitacion": (
-                "Seleccion historica provisional. "
-                "No demuestra rentabilidad futura."
-            )
-        })
-
-        # NOTICIAS DEL ACTIVO
-
-        if noticias:
-            relacionadas = ejecutar_servicio(
-                "Noticias del activo",
-                lambda: preparar_noticias_activo(
-                    activo,
-                    noticias
-                ),
-                errores
-            )
-
-            evidencias.extend(relacionadas or [])
-
-        # DATOS FUNDAMENTALES
-
-        fundamentales = oportunidades.get(
-            "fundamentales_destacado"
-        )
-
-        if fundamentales:
-            evidencias.append({
-                "id": "FUNDAMENTALES_ACTIVO",
-                "tipo": "Informacion financiera empresarial",
-                "datos": fundamentales
-            })
-
-    # ACONTECIMIENTOS ECONOMICOS
-
-    if calendario_economico:
-        for i, evento in enumerate(
-            calendario_economico.get("eventos", []),
-            start=1
-        ):
-            evidencias.append({
-                "id": f"EVENTO_{i}",
-                "tipo": "Acontecimiento economico previsto",
-                "nombre": evento["nombre"],
-                "fecha": evento["fecha"],
-                "hora_confirmada": evento.get(
-                    "hora_confirmada", True
-                ),
-                "categoria": evento["categoria"],
-                "impacto_potencial": evento["impacto"],
-                "organismo": evento["organismo"],
-                "enlace": evento["fuente"],
-                "limitacion": (
-                    "Fecha prevista sujeta a cambios. "
-                    "El resultado del acontecimiento "
-                    "todavia no se conoce. "
-                    "No implica una direccion futura "
-                    "del mercado. Si no hay hora "
-                    "confirmada y es hoy, podria "
-                    "haber ocurrido."
-                )
-            })
-
-    # INTERPRETAR CON LA IA
-
-    if incluir_oportunidades:
-        destacado = (oportunidades or {}).get("destacado")
-        interpretar = (lambda: valorar_activo(destacado, fundamentales, evidencias)) if destacado else None
-    else:
-        hechos = hechos_en_palabras({"tendencias": tendencias}, proximos_eventos(evidencias, corte))
-        publicaciones = publicaciones_aptas(evidencias, corte)
-        interpretar = (lambda: analizar_mercado(publicaciones, hechos)) if publicaciones or hechos else None
-
-    resultado_ia = ejecutar_servicio("Inteligencia artificial", interpretar, errores) if interpretar else None
-
-    # CONSTRUIR INFORME
-
+def _cerrar(tipo, informe, corte, noticias, errores):
+    """Añade lo común a ambos informes y lo guarda."""
     informe = {
-        "inicio_consulta": inicio,
         "corte": corte.isoformat(),
-        "fecha_generacion": datetime.now(
-            ZONA_HORARIA
-        ).isoformat(),
+        "fecha_generacion": datetime.now(ZONA_HORARIA).isoformat(),
+        **informe,
+        "estado_fuentes": noticias["estado_fuentes"] if noticias else [],
+        "errores": errores,
+    }
+    informe["id_informe"] = ejecutar_servicio("Guardar informe", lambda: guardar_informe(tipo, informe), errores)
+    return informe
+
+
+def generar_informe_mercado():
+    """Los datos de `!act`. Si un servicio falla, el informe sigue y el fallo queda en `errores`."""
+    errores = []
+    corte = datetime.now(timezone.utc)
+
+    fidelity = ejecutar_servicio("Fidelity", lambda: obtener_fidelity(corte), errores)
+    historial = ejecutar_servicio("Historial financiero", lambda: obtener_historial_msci(corte), errores)
+    tendencias = movimiento_normal = None
+    if historial:
+        tendencias = ejecutar_servicio("Analisis historico", lambda: analizar_tendencias(historial), errores)
+        movimiento_normal = ejecutar_servicio("Movimiento normal", lambda: estimar_movimiento_normal(historial), errores)
+    empresas = ejecutar_servicio("Analisis de empresas", lambda: obtener_impacto_empresas(corte), errores)
+
+    with ThreadPoolExecutor(max_workers=2) as ejecutor:
+        consulta_noticias = ejecutor.submit(_consultar_noticias, corte, errores)
+        consulta_calendario = ejecutor.submit(
+            ejecutar_servicio, "Calendario economico", obtener_calendario_economico, errores,
+        )
+        noticias, calendario_economico = consulta_noticias.result(), consulta_calendario.result()
+
+    evidencias = preparar_evidencias(noticias, corte=corte) + preparar_eventos(calendario_economico)
+    hechos = hechos_en_palabras({"tendencias": tendencias}, proximos_eventos(evidencias, corte))
+    publicaciones = publicaciones_aptas(evidencias, corte)
+    analisis = ejecutar_servicio(
+        "Inteligencia artificial", lambda: analizar_mercado(publicaciones, hechos), errores,
+    ) if publicaciones or hechos else None
+
+    return _cerrar("act", {
         "fidelity": fidelity,
-        "mercado": mercado,
-        "calendario": {
-            clave: valor for clave, valor in calendario.items() if clave != "sesiones_programadas"
-        } if calendario is not None else None,
-        "calendario_economico": calendario_economico,
         "tendencias": tendencias,
         "movimiento_normal": movimiento_normal,
         "empresas": empresas,
-        "oportunidades": oportunidades,
-        "fundamentales": fundamentales,
-        "noticias_recopiladas": (
-            noticias["total_recopiladas"]
-            if noticias else None
-        ),
-        "estado_fuentes": (
-            noticias["estado_fuentes"]
-            if noticias else []
-        ),
+        "calendario_economico": calendario_economico,
         "evidencias": evidencias,
-        "total_evidencias": len(evidencias),
-        "analisis_ia": resultado_ia,
-        "errores": errores
-    }
+        "analisis_ia": analisis,
+    }, corte, noticias, errores)
 
-    # ALMACENAR EL INFORME
 
-    informe["id_informe"] = ejecutar_servicio(
-        "Guardar informe",
-        lambda: guardar_informe(
-            "intact" if incluir_oportunidades else "act",
-            informe
-        ),
-        errores
-    )
+def generar_informe_radar():
+    """Los datos de `!intact`: la empresa que destaca hoy, sus cuentas, sus noticias y la lectura de la IA."""
+    errores = []
+    corte = datetime.now(timezone.utc)
 
-    return informe
+    oportunidades = ejecutar_servicio("Radar de oportunidades", lambda: buscar_oportunidades(corte), errores)
+    destacado = (oportunidades or {}).get("destacado")
+    noticias, evidencias, analisis = None, [], None
+    if destacado:
+        noticias = _consultar_noticias(corte, errores)
+        evidencias = [
+            {"id": "RADAR", "tipo": "Comportamiento en bolsa", "datos": {
+                clave: valor for clave, valor in destacado.items() if clave != "fundamentales"
+            }},
+            {"id": "FUNDAMENTALES_ACTIVO", "tipo": "Cuentas de la empresa", "datos": destacado["fundamentales"]},
+        ]
+        if noticias:
+            evidencias += ejecutar_servicio(
+                "Noticias del activo", lambda: preparar_noticias_activo(destacado, noticias), errores,
+            ) or []
+        analisis = ejecutar_servicio(
+            "Inteligencia artificial",
+            lambda: valorar_activo(destacado, destacado["fundamentales"], evidencias), errores,
+        )
+
+    return _cerrar("intact", {
+        "oportunidades": oportunidades,
+        "fundamentales": destacado["fundamentales"] if destacado else None,
+        "evidencias": evidencias,
+        "analisis_ia": analisis,
+    }, corte, noticias, errores)

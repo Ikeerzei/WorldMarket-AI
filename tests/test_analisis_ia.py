@@ -208,6 +208,8 @@ class PruebasTextos(TestCase):
             ("Una energía más cara podría ayudar sin perder clientes", {"tipo": "efecto", "papel": "a_favor"}, "ayuda algo adverso"),
             ("Una posible bajada de tipos podría ayudar a la bolsa", {"tipo": "efecto", "papel": "a_favor"}, "sentido de los tipos"),
             ("Si bajan los tipos, financiarse cuesta menos", {"tipo": "efecto", "papel": "motivo A"}, None),
+            ("Si bajan los tipos, mejora. Esto podría ayudar si los tipos bajan", {"tipo": "efecto", "papel": "motivo A"}, "sentido de los tipos"),
+            ("Invertir cuesta más. Esto podría pesar si los tipos suben", {"tipo": "efecto", "papel": "motivo A"}, None),
             ("Una bajada de tipos podría dañar la bolsa", {"tipo": "efecto", "papel": "en_contra"}, "riesgo algo favorable"),
             ("Sin un acuerdo comercial sufrirían las empresas", {"tipo": "efecto", "papel": "en_contra"}, None),
             ("Si los tipos bajan, puede ayudar a las empresas", {"tipo": "efecto", "papel": "a_favor"}, "sentido de los tipos"),

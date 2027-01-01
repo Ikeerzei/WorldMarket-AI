@@ -1,324 +1,147 @@
-"""Gestion del NAV de Fidelity y recuperacion de la ultima observacion valida."""
+"""Valor liquidativo diario del fondo de Iker, desde la API de EODHD.
+
+El histórico de la API solo trae fechas y precios, así que el ISIN, la clase y la divisa se
+comprueban aparte. Si algo no cuadra, se muestra el último valor bueno como antiguo.
+"""
 
 import logging
-import math
-from copy import deepcopy
-from datetime import datetime, timedelta, timezone
+import re
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from database.storage import (
-    guardar_fidelity_nav,
-    obtener_ultimo_fidelity_nav,
-    obtener_historial_fidelity_nav,
-)
-from services.market_data import (
-    FIDELITY_ISIN,
-    obtener_fidelity as consultar_proveedor,
-)
+from analysis.plazos import variaciones
+from database.respuestas import RespuestaInservible, con_respaldo, ultima_respuesta
+from services import eodhd
+
+
+ISIN = "IE00BYX5NX33"
+NOMBRE = "Fidelity MSCI World Index Fund P EUR Acc"
+CLASE = {"FIDELITY", "MSCI", "WORLD", "INDEX", "P", "EUR", "ACC"}
+SIMBOLO = f"{ISIN}.EUFUND"
+CLAVE, CLAVE_FICHA = f"eodhd:{ISIN}", f"eodhd:ficha:{ISIN}"
+
+ZONA_HORARIA = ZoneInfo("Europe/Madrid")
+MAX_DIAS = 7  # Cubre fines de semana y festivos.
+CAMBIO_ANOMALO = 20.0  # En un día. Es una alerta, no una prueba de error.
+DIAS_HISTORICO = 45  # Cubre la variación mensual y sus puentes.
+
+# El fondo publica un valor al día, a una hora que no se conoce. Preguntar como mucho cada seis
+# horas lo recoge el mismo día sin acercarse al límite del proveedor.
+ESPERA = timedelta(hours=6)
+RENOVAR_FICHA = timedelta(days=30)
 
 logger = logging.getLogger(__name__)
-ZONA_HORARIA = ZoneInfo("Europe/Madrid")
-
-# El fondo publica un valor al día, a una hora que no se conoce. Repetir la consulta cada
-# seis horas lo recoge el mismo día sin acercarse al límite diario del proveedor.
-VIGENCIA_CONSULTA = timedelta(hours=6)
-_ultima_consulta = None
 
 
-def _restar_variacion(datos):
-    datos["valor_anterior"] = None
-    datos["variacion"] = None
-    datos["variacion_motivo"] = "No se calcula variacion para un NAV recuperado de cache."
-    datos["fecha_anterior"] = None
-    datos["fecha_base"] = None
-    datos["tipo_variacion"] = None
+# IDENTIDAD
 
-    for periodo in ("semanal", "mensual"):
-        datos[f"variacion_{periodo}"] = None
-        datos[f"variacion_{periodo}_fecha_base"] = None
-        datos[f"variacion_{periodo}_fecha_final"] = None
-
-    return datos
+def _motivo_de_rechazo(ficha):
+    if ficha.get("ISIN") != ISIN:
+        return "EODHD no confirma el ISIN de Fidelity"
+    palabras = set(re.findall(r"[A-Z0-9]+", str(ficha.get("Name")).upper()))
+    if not CLASE <= palabras or "HEDGED" in palabras:
+        return "EODHD no confirma la clase exacta del fondo"
+    if ficha.get("Currency") != "EUR":
+        return "EODHD no confirma que el valor esté en euros"
+    return None
 
 
-def _calcular_variaciones_periodo(historial, fecha_final, dias):
-    """Calcula una variacion frente a una observacion anterior comparable."""
+def _comprobar_identidad(corte):
+    """Lanza un error si la ficha del fondo no es la esperada. Si lo es, vale un mes."""
+    def descargar():
+        ficha = next((
+            fila for fila in eodhd.consultar(f"search/{ISIN}") if fila.get("Code") == ISIN and fila.get("Exchange") == "EUFUND"
+        ), {})
+        caduca = corte if _motivo_de_rechazo(ficha) else corte + RENOVAR_FICHA
+        return {**{clave: ficha.get(clave) for clave in ("ISIN", "Name", "Currency")}, "caduca": caduca.isoformat()}
 
-    objetivo = fecha_final - timedelta(days=dias)
+    ficha, _ = con_respaldo(
+        CLAVE_FICHA, descargar, fecha=lambda ficha: ficha["caduca"], esperada=corte.isoformat(), ahora=corte,
+    )
+    if motivo := _motivo_de_rechazo(ficha):
+        raise ValueError(motivo)
 
-    candidatos = []
 
-    for observacion in historial:
-        try:
-            fecha = datetime.fromisoformat(
-                observacion["fecha_referencia"]
-            ).date()
-            precio = observacion["ultimo_valor"]
-        except (KeyError, TypeError, ValueError):
-            continue
+# VALORES
 
-        if (
-            fecha <= objetivo
-            and isinstance(precio, (int, float))
-            and not isinstance(precio, bool)
-            and precio > 0
-        ):
-            candidatos.append((fecha, float(precio)))
+def _consultar_valores(corte, hoy):
+    def descargar():
+        desde = (hoy - timedelta(days=DIAS_HISTORICO)).isoformat()
+        filas = eodhd.consultar(f"eod/{SIMBOLO}", **{"from": desde, "to": hoy.isoformat()})
+        valores = eodhd.leer_precios(filas, hasta=hoy.isoformat())
+        if not valores:
+            raise RespuestaInservible("EODHD no contiene valores del fondo utilizables")
+        return valores
 
-    if not candidatos:
-        return None
-
-    fecha_base, precio_base = max(candidatos, key=lambda item: item[0])
-
-    # Evitar comparaciones con referencias demasiado alejadas del periodo.
-    if (objetivo - fecha_base).days > 4:
-        return None
-
-    observacion_final = next(
-        (
-            item for item in historial
-            if item.get("fecha_referencia") == fecha_final.isoformat()
-        ),
-        None,
+    esperada = hoy - timedelta(days=1)
+    while esperada.weekday() > 4:
+        esperada -= timedelta(days=1)
+    return con_respaldo(
+        CLAVE, descargar, fecha=eodhd.fecha_final, esperada=esperada.isoformat(), ahora=corte, espera=ESPERA,
     )
 
-    if not observacion_final:
-        return None
 
-    precio_final = observacion_final.get("ultimo_valor")
+def _sin_saltos(valores):
+    """Quita los valores que se apartan de golpe del resto: no se usan hasta que se confirmen.
 
-    if (
-        isinstance(precio_final, bool)
-        or not isinstance(precio_final, (int, float))
-        or precio_final <= 0
-    ):
-        return None
+    Un cambio anómalo parte la serie en tramos. Vale el más largo, y los que siguen a su altura.
+    """
+    tramos = []
+    for dia in valores:
+        if not tramos or _cambio(valores, tramos[-1][-1], dia) >= CAMBIO_ANOMALO:
+            tramos.append([])
+        tramos[-1].append(dia)
+    bueno = max(tramos, key=len, default=[])
 
-    variacion = (float(precio_final) / precio_base - 1) * 100
+    def a_su_altura(tramo):
+        antes, despues = (tramo[-1], bueno[0]) if tramo[0] < bueno[0] else (bueno[-1], tramo[0])
+        return tramo is bueno or _cambio(valores, antes, despues) < CAMBIO_ANOMALO
 
-    if not math.isfinite(variacion):
-        return None
-
-    return {
-        "variacion": variacion,
-        "fecha_base": fecha_base.isoformat(),
-        "fecha_final": fecha_final.isoformat(),
-    }
+    return {dia: valores[dia] for tramo in tramos if a_su_altura(tramo) for dia in tramo}
 
 
-def _incorporar_variaciones(datos):
-    """Añade variaciones semanal y mensual usando solo el historico Fidelity."""
-
-    if (
-        datos.get("estado_dato") != "actual"
-        or datos.get("isin_esperado") != FIDELITY_ISIN
-        or datos.get("identificador_contrastado") is not True
-        or datos.get("alerta_anomalia") is True
-    ):
-        return datos
-
-    try:
-        fecha_final = datetime.fromisoformat(
-            datos["fecha_referencia"]
-        ).date()
-
-        # Cada proveedor redondea a su manera: solo son comparables los precios del mismo.
-        historial = [
-            observacion
-            for observacion in obtener_historial_fidelity_nav(
-                FIDELITY_ISIN,
-                fecha_desde=(fecha_final - timedelta(days=40)).isoformat(),
-            )
-            if observacion.get("proveedor") == datos.get("proveedor")
-        ]
-
-    except Exception as error:
-        logger.warning(
-            "No se pudo consultar el historico NAV de Fidelity: %s",
-            type(error).__name__,
-        )
-        return datos
-
-    for periodo, dias in (("semanal", 7), ("mensual", 28)):
-        resultado = _calcular_variaciones_periodo(
-            historial,
-            fecha_final,
-            dias,
-        )
-
-        if resultado is None:
-            datos[f"variacion_{periodo}"] = None
-            datos[f"variacion_{periodo}_fecha_base"] = None
-            datos[f"variacion_{periodo}_fecha_final"] = None
-            continue
-
-        datos[f"variacion_{periodo}"] = resultado["variacion"]
-        datos[f"variacion_{periodo}_fecha_base"] = resultado["fecha_base"]
-        datos[f"variacion_{periodo}_fecha_final"] = resultado["fecha_final"]
-
-    return datos
-
-
-def _guardar_observaciones(datos):
-    """Guarda el historico diario y la observacion actual validada."""
-
-    if (
-        datos.get("isin_esperado") != FIDELITY_ISIN
-        or datos.get("identificador_contrastado") is not True
-        or datos.get("estado_dato") != "actual"
-        or datos.get("alerta_anomalia") is True
-    ):
-        return
-
-    observaciones = datos.get("historial_nav") or []
-
-    for observacion in observaciones:
-        try:
-            guardar_fidelity_nav(observacion)
-        except Exception as error:
-            logger.warning(
-                "No se pudo guardar una observacion historica de Fidelity: %s",
-                type(error).__name__,
-            )
-
-    try:
-        guardar_fidelity_nav(datos)
-    except Exception as error:
-        logger.error(
-            "No se pudo persistir el NAV actual de Fidelity: %s",
-            type(error).__name__,
-        )
-
-
-def _hay_guardado_mas_reciente(dato, instante_corte):
-    """Evita retroceder si el proveedor va más atrasado que el último NAV guardado."""
-
-    if not dato.get("fecha_referencia"):
-        return False
-
-    try:
-        guardado = obtener_ultimo_fidelity_nav(FIDELITY_ISIN)
-    except Exception as error:
-        logger.warning(
-            "No se pudo consultar el ultimo NAV guardado: %s",
-            type(error).__name__,
-        )
-        return False
-
-    hoy = instante_corte.astimezone(ZONA_HORARIA).date().isoformat()
-    return bool(guardado) and dato["fecha_referencia"] < guardado["fecha_referencia"] <= hoy
-
-
-def _consultar_o_reutilizar(instante_corte):
-    """Reutiliza la última respuesta correcta mientras sea del mismo día y esté vigente."""
-
-    global _ultima_consulta
-
-    if _ultima_consulta is not None:
-        instante, dato = _ultima_consulta
-        mismo_dia = (
-            instante.astimezone(ZONA_HORARIA).date()
-            == instante_corte.astimezone(ZONA_HORARIA).date()
-        )
-        if mismo_dia and timedelta(0) <= instante_corte - instante < VIGENCIA_CONSULTA:
-            return deepcopy(dato)
-
-    dato = consultar_proveedor(corte=instante_corte)
-
-    if dato.get("identificador_contrastado") is True and dato.get("alerta_anomalia") is not True:
-        _ultima_consulta = (instante_corte, deepcopy(dato))
-
-    return dato
+def _cambio(valores, antes, despues):
+    return abs(valores[despues] / valores[antes] - 1) * 100
 
 
 def obtener_fidelity(corte=None):
-    """Devuelve un NAV validado o el ultimo dato guardado marcado como antiguo."""
-
-    instante_corte = corte or datetime.now(timezone.utc)
-
-    if instante_corte.utcoffset() is None:
+    """Último valor del fondo y su evolución, o el último bueno marcado como antiguo."""
+    corte = corte or datetime.now(timezone.utc)
+    if corte.utcoffset() is None:
         raise ValueError("El corte financiero debe incluir zona horaria")
+    hoy = corte.astimezone(ZONA_HORARIA).date()
 
     try:
-        dato = _consultar_o_reutilizar(instante_corte)
+        _comprobar_identidad(corte)
+        filas, consultado = _consultar_valores(corte, hoy)
+        fiable = True
+    except ValueError as error:
+        logger.warning("Valor actual del fondo no disponible: %s", error)
+        guardados = ultima_respuesta(CLAVE)
+        if guardados is None:
+            raise
+        (filas, consultado), fiable = guardados, False
 
-    except Exception as error:
-        logger.warning(
-            "NAV actual de Fidelity no disponible: %s",
-            # Los ValueError del proveedor son motivos nuestros, sin clave ni texto externo.
-            error if isinstance(error, ValueError) else type(error).__name__,
-        )
-        return _obtener_cache(instante_corte)
+    recibidos = {dia: valor for dia, valor, _ in filas if dia <= hoy.isoformat()}
+    valores = _sin_saltos(recibidos)
+    if not valores:
+        raise ValueError("No hay ningún valor del fondo utilizable")
 
-    if dato.get("alerta_anomalia") is True:
-        motivo = (
-            "La variacion diaria supera el umbral heuristico del 20 %; "
-            "valor pendiente de revision."
-        )
-        logger.warning(motivo)
-
-        try:
-            return _obtener_cache(instante_corte, motivo=motivo)
-
-        except ValueError:
-            return {
-                "isin_esperado": FIDELITY_ISIN,
-                "instrumento": "Fidelity MSCI World Index Fund P EUR Acc",
-                "proveedor": dato.get("proveedor"),
-                "fuente": dato.get("fuente"),
-                "divisa": "EUR",
-                "estado_dato": "anomalia_bloqueada",
-                "alerta_anomalia": True,
-                "tipo_dato": "NAV pendiente de revision por variacion anomala",
-                "limitacion": motivo,
-            }
-
-    if dato.get("identificador_contrastado") is True:
-        _guardar_observaciones(dato)
-        if _hay_guardado_mas_reciente(dato, instante_corte):
-            return _obtener_cache(instante_corte)
-        dato = _incorporar_variaciones(dato)
-
-    return dato
-
-
-def _obtener_cache(instante_corte, *, motivo=None):
-    anterior = obtener_ultimo_fidelity_nav(FIDELITY_ISIN)
-
-    if not anterior:
-        raise ValueError(
-            "El proveedor no entrego un NAV utilizable y no hay ninguno valido guardado"
-        )
-
-    fecha = datetime.fromisoformat(
-        anterior["fecha_referencia"]
-    ).date()
-
-    hoy = instante_corte.astimezone(ZONA_HORARIA).date()
-    antiguedad = (hoy - fecha).days
-
-    if antiguedad < 0:
-        raise ValueError(
-            "El ultimo NAV guardado es posterior al corte solicitado"
-        )
-
-    anterior.update({
-        "estado_dato": "cache_antigua",
+    ultima = max(valores)
+    salto = ultima != max(recibidos)
+    if salto:
+        logger.warning("El último valor del fondo cambia un %.0f %% o más en un día: se descarta", CAMBIO_ANOMALO)
+    antiguedad = (hoy - date.fromisoformat(ultima)).days
+    actual = fiable and not salto and antiguedad <= MAX_DIAS
+    dato = {
+        "instrumento": NOMBRE, "isin": ISIN, "divisa": "EUR", "proveedor": "EODHD", "fuente": eodhd.pagina(SIMBOLO),
+        "fecha_consulta": consultado.isoformat(),
+        "ultimo_valor": valores[ultima],
+        "fecha_referencia": ultima,
         "antiguedad_dias": antiguedad,
-        "estado": (
-            f"Ultimo NAV que supero las validaciones internas; "
-            f"fecha del NAV {fecha.isoformat()}, {antiguedad} dias naturales"
-        ),
-        "tipo_dato": "Ultima observacion validada de Fidelity recuperada de SQLite",
-        "fecha_consulta_actual": instante_corte.isoformat(),
-        "alerta_anomalia_bloqueada": motivo is not None,
-        "motivo_recuperacion": motivo,
-        "limitacion": (
-            f"{motivo or 'El proveedor actual no entrego una observacion utilizable.'} "
-            "Se conserva el ultimo NAV validado, sin presentarlo como actual; "
-            "la fecha de valoracion del emisor y el retraso del proveedor original "
-            "no estan confirmados."
-        ),
-    })
-
-    return _restar_variacion(anterior)
+        "estado_dato": "actual" if actual else "antiguo",
+        "salto_descartado": salto,
+    }
+    if actual:
+        dato["variaciones"] = variaciones(valores, ("diaria", "semanal", "mensual"))
+    return dato

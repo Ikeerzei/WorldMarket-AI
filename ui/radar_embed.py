@@ -1,10 +1,11 @@
-"""Presentación de `!intact`: el activo, la lectura de la IA y la empresa en cifras."""
+"""Presentación de `!intact`: la acción, la lectura de la IA y la empresa en cifras."""
 
 import discord
 
 from analysis.market_insights import dia
 from analysis.radar_insights import noticias_del_activo, puntos_del_activo, que_seguir
 from analysis.source_validation import url_publica_valida
+from services.empresas import EMPRESAS
 from ui.formato import (
     AMARILLO,
     COLOR_ACTUALIDAD,
@@ -43,7 +44,7 @@ def _decimal(valor):
 # TARJETA 1: EL ACTIVO
 
 def _motivos(activo, radar):
-    lineas = [f"• Elegido entre {radar.get('activos_totales', '?')} activos por su comportamiento y sus cuentas"]
+    lineas = [f"• Elegida entre {radar['activos_analizados']} de las mayores empresas del mundo por cómo va en bolsa y por sus cuentas"]
     ventaja = activo.get("rendimiento_relativo")
     if numero_valido(ventaja) and ventaja > 0:
         lineas.append(f"• En tres meses ha rendido **{_decimal(ventaja)} puntos** más que la bolsa mundial")
@@ -87,11 +88,6 @@ def _tarjeta_activo(activo, radar):
 
 # TARJETA 2: INTERPRETACIÓN DE LA IA
 
-def _escrito(texto):
-    """Los radares guardados con el diseño anterior usan «No determinado» cuando falta un texto."""
-    return texto if isinstance(texto, str) and texto.strip() and texto != "No determinado" else None
-
-
 def _tarjeta_ia(entrada, a_favor, en_contra):
     tarjeta = discord.Embed(title="🧠 Lectura de la IA", color=COLOR_IA)
     if entrada is None:
@@ -104,11 +100,11 @@ def _tarjeta_ia(entrada, a_favor, en_contra):
         valoracion = entrada.get("valoracion")
         marca = VALORACIONES.get(valoracion)
         titular = f"{marca} **{valoracion}**" if marca else "⚪ **Sin una conclusión clara**"
-        motivo = _escrito(entrada.get("motivo"))
+        motivo = entrada.get("motivo")
         tarjeta.description = f"{titular}\n{texto_seguro(motivo, 400)}" if motivo else titular
         tarjeta.set_footer(text="Interpretación automática de los datos. No es una predicción.")
     for clave, nombre, puntos in (("a_favor", "🟢 A favor", a_favor), ("riesgo", "🔴 Riesgo principal", en_contra)):
-        if frase := _escrito(entrada.get(clave)) or next(iter(puntos), None):
+        if frase := entrada.get(clave) or next(iter(puntos), None):
             tarjeta.add_field(name=nombre, value=texto_seguro(frase, 320), inline=False)
     tarjeta.add_field(name="👀 Qué seguir de cerca", value=que_seguir(en_contra), inline=False)
     return tarjeta
@@ -127,12 +123,9 @@ def _cifras(metricas, divisa):
     if numero_valido(margen) and moneda:
         verbo = "gana" if margen >= 0 else "pierde"
         lineas.append(f"💰 De cada 100 {moneda} que ingresa, {verbo} **{abs(margen):.0f} {moneda}**")
-    actual, previsto = metricas.get("per_actual"), metricas.get("per_estimado")
-    if numero_valido(actual) and actual > 0:
-        linea = f"🏷️ Su precio equivale a **{actual:.0f} veces** su beneficio anual (PER)"
-        if numero_valido(previsto) and previsto > 0:
-            linea += f"; {previsto:.0f} con el beneficio previsto"
-        lineas.append(linea)
+    per = metricas.get("per_actual")
+    if numero_valido(per) and per > 0:
+        lineas.append(f"🏷️ Su precio equivale a **{per:.0f} veces** su beneficio del último año (PER)")
     if divisa:
         efectivo, deuda, libre = (metricas.get(c) for c in ("efectivo_total", "deuda_total", "flujo_caja_libre"))
         if numero_valido(efectivo) and numero_valido(deuda):
@@ -147,25 +140,24 @@ def _cifras(metricas, divisa):
 
 def _calidad(informe, radar, fundamentales):
     correctos, avisos = [], []
-    analizados, totales = radar.get("activos_analizados", 0), radar.get("activos_totales", 0)
-    (correctos if analizados and analizados == totales else avisos).append(
-        f"Radar: {analizados} de {totales} activos analizados"
+    analizados, totales = radar.get("activos_analizados", 0), len(EMPRESAS)
+    (correctos if analizados == totales else avisos).append(
+        f"Radar: {analizados} de {totales} empresas analizadas"
     )
     if fundamentales:
-        cobertura, cierre = fundamentales.get("cobertura_datos_pct"), dia(fundamentales.get("ultimo_trimestre_declarado"))
-        completas = numero_valido(cobertura) and cobertura >= 100
-        cuentas = "Cuentas: " + ("completas" if completas else "faltan algunas cifras")
-        (correctos if completas else avisos).append(cuentas + (f", hasta el {cierre:%d/%m/%Y}" if cierre else ""))
-        avisos.append("Cifras de Yahoo Finance, sin contrastar con los informes oficiales")
+        cierre = dia(fundamentales["ultimo_trimestre_declarado"])
+        correctos.append(f"Cuentas: las oficiales presentadas a la SEC, hasta el {cierre:%d/%m/%Y}")
+        if fundamentales["datos_no_disponibles"]:
+            avisos.append("Cuentas: faltan algunas cifras")
     fallidos = {error.get("servicio") for error in informe.get("errores") or []} - {"Inteligencia artificial"}
     if sin_datos := radar.get("empresas_sin_datos"):
         avisos.append(f"Sin evaluar por falta de cifras: {', '.join(sin_datos)}")
     if "Noticias del activo" in fallidos:
         avisos.append("Noticias: no se han podido consultar")
-    elif "estado_fuentes" in informe:  # Los radares guardados con el diseño anterior no lo incluyen.
+    elif radar.get("destacado"):  # Sin una empresa destacada no se buscan noticias.
         suficientes, texto = calidad_noticias(informe)
         (correctos if suficientes else avisos).append(texto)
-    if fallidos - {"Investigacion financiera", "Noticias del activo"}:
+    if fallidos - {"Radar de oportunidades", "Investigacion financiera", "Noticias del activo"}:
         avisos.append("Algún servicio auxiliar no ha respondido")
     if radar.get("destacado") and not informe.get("analisis_ia"):
         avisos.append("IA no disponible")
@@ -201,14 +193,14 @@ def crear_informe_radar(informe):
     radar = informe.get("oportunidades") or {}
     activo = radar.get("destacado")
     if not activo:
-        tarjeta = discord.Embed(title="🎯 Hoy no destaca ningún activo", color=GRIS)
+        tarjeta = discord.Embed(title="🎯 Hoy no destaca ninguna empresa", color=GRIS)
         tarjeta.description = (
-            "Ninguno reúne a la vez un buen comportamiento en bolsa y unas cuentas sólidas.\n"
+            "Ninguna reúne a la vez un buen comportamiento en bolsa y unas cuentas sólidas.\n"
             "Es un resultado normal: no todos los días hay una oportunidad clara."
         )
-        if not radar:
+        if radar.get("activos_analizados", 0) < len(EMPRESAS):
             tarjeta.title, tarjeta.color = "⚠️ Radar incompleto", AMARILLO
-            tarjeta.description = "No se han podido analizar los activos. No significa que no haya oportunidades."
+            tarjeta.description = "No se han podido analizar todas las empresas. No significa que no haya oportunidades."
         tarjeta.set_author(name=TITULO)
         return [_cerrar(tarjeta, informe, radar)]
 

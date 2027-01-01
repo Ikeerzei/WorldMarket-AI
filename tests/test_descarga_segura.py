@@ -1,18 +1,22 @@
-"""Limites de la descarga de una pagina externa y su efecto en el NAV."""
+"""Límites de la descarga de una página externa, comunes a todos los proveedores."""
 
 import json
+import tempfile
 import threading
 import traceback
 from contextlib import ExitStack
 from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
 
+from database import respuestas, storage
 from services import (
-    central_bank_calendar, descarga_segura, economic_calendar, fidelity_nav, holdings_data, market_data,
+    cambio_euro, central_bank_calendar, descarga_segura, economic_calendar, eodhd, fundamentals_data, ishares,
 )
-from tests.test_mercado import CORTE_ABIERTO
+from services.empresas import EMPRESAS
+from tests.proveedores import AHORA
 
 
 class _Servidor(BaseHTTPRequestHandler):
@@ -151,59 +155,49 @@ class DescargaPaginaTests(TestCase):
         with self.assertRaisesRegex(descarga_segura.DescargaRechazada, "tamaño"):
             descarga_segura.descargar_pagina(self.base + "/nav", maximo=5)
 
-    def test_los_calendarios_y_la_composicion_usan_la_descarga_protegida(self):
-        ahora = CORTE_ABIERTO
-        limite = ahora + timedelta(days=30)
+    def test_todos_los_proveedores_usan_la_descarga_protegida(self):
+        limite, otro_sitio = AHORA + timedelta(days=30), self.base + "/otro-sitio"
         consultas = {
-            "bancos centrales": lambda: central_bank_calendar.descargar_texto(self.base + "/otro-sitio"),
-            "ICS": lambda: economic_calendar.descargar_ics("BEA", ahora, limite),
-            "BLS": lambda: economic_calendar.descargar_mes_bls(2024, 6, ahora, limite),
+            "bancos centrales": lambda: central_bank_calendar.descargar_texto(otro_sitio),
+            "ICS": lambda: economic_calendar.descargar_ics("BEA", AHORA, limite),
+            "BLS": lambda: economic_calendar.descargar_mes_bls(2024, 6, AHORA, limite),
+            "iShares": lambda: ishares.obtener_fondo(AHORA),
+            "BCE": lambda: cambio_euro.obtener_cambios(AHORA),
+            "EODHD": lambda: eodhd.obtener_cierres("V", AHORA),
+            "SEC": lambda: fundamentals_data.obtener_fundamentales(EMPRESAS[0], {"2026-12-30": (1.0, 1.0)}, AHORA),
         }
         with (
-            patch.dict(economic_calendar.FUENTES_ECONOMICAS["BEA"], url=self.base + "/otro-sitio"),
+            tempfile.TemporaryDirectory() as carpeta,
+            patch.object(storage, "CARPETA_DATOS", Path(carpeta)), patch.object(storage, "RUTA_DB", Path(carpeta) / "prueba.db"),
+            patch.dict("os.environ", EODHD_API_KEY="clave-de-prueba"),
+            patch.dict(economic_calendar.FUENTES_ECONOMICAS["BEA"], url=otro_sitio),
             patch.object(economic_calendar, "descargar_pagina", side_effect=lambda url, **opciones: (
-                descarga_segura.descargar_pagina(self.base + "/otro-sitio", **opciones)
+                descarga_segura.descargar_pagina(otro_sitio, **opciones)
             )),
+            patch.object(ishares, "DOCUMENTO", otro_sitio), patch.object(cambio_euro, "URL", otro_sitio),
+            patch.object(eodhd, "API", otro_sitio), patch.object(fundamentals_data, "API", otro_sitio + "/{}"),
         ):
             for nombre, consultar in consultas.items():
-                with self.subTest(fuente=nombre), self.assertRaisesRegex(descarga_segura.DescargaRechazada, "Redirección"):
+                with self.subTest(fuente=nombre), self.assertRaisesRegex(ValueError, "Redirección") as fallo:
                     consultar()
-        with (
-            patch.object(holdings_data, "leer_cache", return_value=None),
-            patch.object(holdings_data, "URLS_COMPOSICION", [self.base + "/otro-sitio", self.base + "/caida"]),
-            self.assertLogs(holdings_data.logger, "WARNING") as registro,
-            self.assertRaises(RuntimeError),
-        ):
-            holdings_data.obtener_composicion()
-        self.assertIn("Redirección no permitida", registro.output[0])
-        self.assertIn("503", registro.output[1])
+                self.assertNotIn("clave-de-prueba", "".join(traceback.format_exception(fallo.exception)))
 
-    def test_la_composicion_tiene_su_propio_limite_de_tamano_y_tiempo(self):
-        rechazo = descarga_segura.DescargaRechazada("sin conexión")
-        with (
-            patch.object(holdings_data, "leer_cache", return_value=None),
-            patch.object(holdings_data, "descargar_pagina", side_effect=rechazo) as descargar,
-            self.assertLogs(holdings_data.logger, "WARNING"),
-            self.assertRaises(RuntimeError),
-        ):
-            holdings_data.obtener_composicion()
-        for llamada in descargar.call_args_list:
-            self.assertEqual((llamada.kwargs["maximo"], llamada.kwargs["tiempo"]), (15 * 1024 * 1024, 30))
-
-    def test_nav_usa_la_descarga_protegida_y_recupera_el_ultimo_guardado(self):
-        guardado = {"fecha_referencia": "2024-06-07", "ultimo_valor": 100.0, "proveedor": "EODHD"}
-        for ruta, motivo in {"/otro-sitio": "Redirección", "/enorme": "tamaño", "/caida": "503", "/nav": "JSON"}.items():
+    def test_los_documentos_grandes_tienen_su_propio_limite_y_se_identifican(self):
+        casos = (
+            (ishares, 15, lambda: ishares.obtener_fondo(AHORA)),
+            (fundamentals_data, 30, lambda: fundamentals_data.obtener_fundamentales(EMPRESAS[0], {}, AHORA)),
+        )
+        for modulo, megas, consultar in casos:
             with (
-                self.subTest(ruta=ruta),
-                patch.dict("os.environ", EODHD_API_KEY="clave-de-prueba"),
-                patch.object(market_data, "EODHD_API", self.base + ruta),
-                patch.object(fidelity_nav, "obtener_ultimo_fidelity_nav", return_value=dict(guardado)),
-                self.assertLogs(fidelity_nav.logger, "WARNING") as registro,
+                self.subTest(modulo=modulo.__name__), patch.object(respuestas, "_leer", return_value=None),
+                patch.object(modulo, "descargar_pagina", side_effect=descarga_segura.DescargaRechazada("x")) as descargar,
+                self.assertRaises(ValueError),
             ):
-                dato = fidelity_nav.obtener_fidelity(corte=CORTE_ABIERTO)
-                self.assertEqual(dato["estado_dato"], "cache_antigua")
-                self.assertIsNone(dato["variacion"])
-                self.assertIn(motivo, registro.output[0])
+                consultar()
+            opciones = descargar.call_args.kwargs
+            self.assertEqual(opciones["maximo"], megas * 1024 * 1024)
+            self.assertLessEqual(opciones["tiempo"], 40)
+            self.assertEqual(opciones["cabeceras"]["User-Agent"], "WorldMarketAI/0.5")
 
 
 class DescargaPublicaTests(TestCase):
@@ -211,4 +205,5 @@ class DescargaPublicaTests(TestCase):
         for url in ("http://eodhd.com/", "https://127.0.0.1/", "https://localhost/", "https://u@eodhd.com/"):
             with self.subTest(url=url), self.assertRaises(descarga_segura.DescargaRechazada):
                 descarga_segura.descargar_pagina(url)
-        self.assertTrue(descarga_segura.url_https_publica(market_data.EODHD_API))
+        for url in (eodhd.API, ishares.DOCUMENTO, cambio_euro.URL, fundamentals_data.API.format(1)):
+            self.assertTrue(descarga_segura.url_https_publica(url), url)

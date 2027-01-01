@@ -19,11 +19,12 @@ from ui.report_embed import crear_informe_mercado
 
 def fondo(**cambios):
     return {
-        "ultimo_valor": 14.77, "divisa": "EUR", "isin_esperado": "IE00BYX5NX33", "identificador_contrastado": True,
-        "estado_dato": "actual", "proveedor": "EODHD", "fuente": "https://example.com/fondo",
-        "fecha_referencia": "2026-12-29", "variacion": -0.0677, "fecha_base": "2026-12-28",
-        "variacion_semanal": 1.44, "variacion_semanal_fecha_base": "2026-12-22",
-        "variacion_mensual": 2.0, "variacion_mensual_fecha_base": "2026-12-01", **cambios,
+        "ultimo_valor": 14.77, "divisa": "EUR", "isin": "IE00BYX5NX33", "estado_dato": "actual", "proveedor": "EODHD",
+        "fuente": "https://example.com/fondo", "fecha_referencia": "2026-12-29", "variaciones": {
+            "diaria": {"variacion": -0.0677, "fecha_base": "2026-12-28"},
+            "semanal": {"variacion": 1.44, "fecha_base": "2026-12-22"},
+            "mensual": {"variacion": 2.0, "fecha_base": "2026-11-27"},
+        }, **cambios,
     }
 
 
@@ -42,8 +43,8 @@ def informe(**cambios):
         "tendencias": {
             "volatilidad_anualizada": 17.8, "volatilidad_ultimo_ano": 13.2, "ultima_sesion_esperada": "2026-12-29",
             "rentabilidades": {
-                "semanal": {"variacion": 1.59, "fecha_base": "2026-12-21", "fecha_final": "2026-12-29"},
-                "mensual": {"variacion": 0.8, "fecha_base": "2026-12-01", "fecha_final": "2026-12-29"},
+                "semanal": {"variacion": 1.59, "fecha_base": "2026-12-22", "fecha_final": "2026-12-29"},
+                "mensual": {"variacion": 0.8, "fecha_base": "2026-11-27", "fecha_final": "2026-12-29"},
             },
         },
         "movimiento_normal": {"fecha_base": "2026-12-29", "plazos": {
@@ -52,15 +53,15 @@ def informe(**cambios):
         }},
         "empresas": {
             "periodo_analizado": ["2026-12-28", "2026-12-29"],
-            "mayores_subidas": [{"nombre": "APPLE", "contribucion_pp": 0.1}],
-            "mayores_bajadas": [{"nombre": "NVIDIA CORP", "contribucion_pp": -0.1}],
+            "mayores_subidas": [{"nombre": "Apple", "contribucion_pp": 0.1}],
+            "mayores_bajadas": [{"nombre": "Nvidia", "contribucion_pp": -0.2}, {"nombre": "Visa", "contribucion_pp": -0.1}],
         },
         "evidencias": [
             noticia(),
             {"id": "EVENTO_1", "nombre": "Empleo de Estados Unidos", "fecha": "2027-01-08T14:30:00+01:00",
              "hora_confirmada": True, "impacto_potencial": "Alto", "enlace": "https://example.com/agenda"},
         ],
-        "estado_fuentes": [{"estado": "Correcto"}] * 19 + [{"estado": "Error"}] * 6,
+        "estado_fuentes": [{"estado": "Correcto"}] * 15 + [{"estado": "Error"}] * 4,
         "analisis_ia": {
             "noticias": [{"id": "NOTICIA_1", "titular": "Titular claro", "por_que_importa": "Podría encarecer la energía."}],
             "resumen": "La bolsa mundial sube.", "a_favor": None,
@@ -90,14 +91,14 @@ class PruebasTarjetas(TestCase):
         self.assertEqual(campos(datos)["📈 Evolución del fondo"].split("\n"), [
             "🔴 Último día · **−0,07 %** (desde 28/12)",
             "🟢 Última semana · **+1,44 %** (desde 22/12)",
-            "🟢 Último mes · **+2,00 %** (desde 01/12)",
+            "🟢 Último mes · **+2,00 %** (desde 27/11)",
         ])
         self.assertEqual(campos(datos)["🌍 Bolsa mundial"].split("\n"), [
-            "🟢 Última semana · **+1,59 %** (desde 21/12)",
-            "🟢 Último mes · **+0,80 %** (desde 01/12)",
+            "🟢 Última semana · **+1,59 %** (desde 22/12)",
+            "🟢 Último mes · **+0,80 %** (desde 27/11)",
             "Oscilaciones mayores de lo habitual",
-            "Sesión del 29/12: suben Apple; bajan Nvidia",
-            "*Referencia: ETF IWDA, que sigue el mismo índice*",
+            "Sesión del 29/12: sube Apple; bajan Nvidia y Visa",
+            "*Referencia: valor oficial del ETF IWDA, que sigue el mismo índice, en euros con el cambio del BCE*",
         ])
 
     def test_el_movimiento_normal_es_un_rango_y_no_una_direccion(self):
@@ -105,7 +106,7 @@ class PruebasTarjetas(TestCase):
         self.assertEqual(campos(crear_informe_mercado(informe())[0])[nombre].split("\n"), [
             "Próxima semana · entre **−3,2 %** y **+3,4 %**",
             "Próximo mes · entre **−5,2 %** y **+7,3 %**",
-            "*Desde el cierre del 29/12. Reúne 8 de cada 10 resultados pasados; no indica si subirá o bajará.*",
+            "*En dólares, la moneda del índice, desde el 29/12. Reúne 8 de cada 10 resultados pasados; no indica si subirá o bajará.*",
         ])
         plazos = informe()["movimiento_normal"]["plazos"]
         solo_semana = {"fecha_base": "2026-12-29", "plazos": {**plazos, "mes": {"estado": "abstencion", "motivo": "no es estable"}}}
@@ -129,7 +130,7 @@ class PruebasTarjetas(TestCase):
 
         bolsa, calidad = con_final("2026-12-28")
         self.assertIn("⚠️ Datos hasta el 28/12", bolsa)
-        self.assertIn("⚠️ Bolsa mundial: datos de Yahoo hasta el 28/12", calidad)
+        self.assertIn("⚠️ Bolsa mundial: datos hasta el 28/12", calidad)
         bolsa, calidad = con_final("2026-12-04")
         self.assertNotIn("Última semana", bolsa)
         self.assertNotIn("Oscilaciones", bolsa)
@@ -172,8 +173,9 @@ class PruebasTarjetas(TestCase):
 
     def test_el_color_sigue_al_ultimo_dia_y_avisa_si_no_hay_dato_reciente(self):
         for cambios, color in (
-            ({"variacion": 0.5}, VERDE), ({"variacion": -0.5}, ROJO), ({"variacion": 0.001}, GRIS), ({"variacion": None}, GRIS),
-            ({"estado_dato": "cache_antigua", "antiguedad_dias": 9}, AMARILLO), ({"identificador_contrastado": False}, AMARILLO),
+            *(({"variaciones": {"diaria": {"variacion": variacion, "fecha_base": "2026-12-28"}}}, color)
+              for variacion, color in ((0.5, VERDE), (-0.5, ROJO), (0.001, GRIS))),
+            ({"variaciones": {}}, GRIS), ({"estado_dato": "antiguo", "antiguedad_dias": 9}, AMARILLO), ({"isin": None}, AMARILLO),
         ):
             with self.subTest(cambios=cambios):
                 self.assertEqual(crear_informe_mercado(informe(fidelity=fondo(**cambios)))[0].color.value, color)
@@ -181,9 +183,8 @@ class PruebasTarjetas(TestCase):
     def test_nunca_muestra_un_valor_sin_identidad_ni_lo_sustituye_por_iwda(self):
         mercado = {"ultimo_valor": 132.57, "divisa": "EUR", "ticker": "IWDA.AS"}
         for fidelity in (
-            {}, fondo(isin_esperado="IE00B4L5Y983"), fondo(identificador_contrastado=False), fondo(divisa="USD"),
-            fondo(alerta_anomalia=True), fondo(ultimo_valor=float("nan")), fondo(fecha_referencia=None),
-            fondo(estado_dato="pendiente"),
+            {}, fondo(isin="IE00B4L5Y983"), fondo(divisa="USD"), fondo(ultimo_valor=float("nan")), fondo(ultimo_valor=0),
+            fondo(fecha_referencia=None), fondo(estado_dato="pendiente"),
         ):
             with self.subTest(fidelity=fidelity):
                 tarjetas = crear_informe_mercado(informe(fidelity=fidelity, mercado=mercado))
@@ -192,13 +193,12 @@ class PruebasTarjetas(TestCase):
                 self.assertNotIn("14,77", todo(tarjetas))
                 self.assertNotIn("132,57", todo(tarjetas))
 
-    def test_omite_las_variaciones_sin_base_comparable(self):
-        fidelity = fondo(variacion_semanal=None, variacion_mensual_fecha_base="2026-12-29", variacion=float("inf"))
-        self.assertNotIn("📈 Evolución del fondo", campos(crear_informe_mercado(informe(fidelity=fidelity))[0]))
-        antiguo = fondo(estado_dato="cache_antigua", antiguedad_dias=9)
+    def test_un_valor_antiguo_lo_dice_y_no_lleva_evolucion(self):
+        antiguo = fondo(estado_dato="antiguo", antiguedad_dias=9, salto_descartado=True)
         tarjeta = crear_informe_mercado(informe(fidelity=antiguo))[0]
         self.assertIn("Este valor es de hace 9 días:", tarjeta.description)
-        ayer = fondo(estado_dato="cache_antigua", antiguedad_dias=1)
+        self.assertIn("descartado el último dato recibido por una variación anómala", tarjeta.description)
+        ayer = fondo(estado_dato="antiguo", antiguedad_dias=1)
         self.assertIn("Este valor es de hace 1 día:", crear_informe_mercado(informe(fidelity=ayer))[0].description)
         self.assertNotIn("📈 Evolución del fondo", campos(tarjeta))
 
@@ -234,7 +234,7 @@ class PruebasTarjetas(TestCase):
         sin_mes = informe()["tendencias"]
         sin_mes["rentabilidades"].pop("mensual")
         for cambios, nivel, texto in (
-            ({}, "buena", "✅ Noticias: responden 19 de 25 fuentes"),
+            ({}, "buena", "✅ Noticias: responden 15 de 19 fuentes"),
             ({"tendencias": sin_mes}, "aceptable", "⚠️ Bolsa mundial: sin dato mensual"),
             ({"tendencias": None, "estado_fuentes": [], "fidelity": None}, "limitada", "⚠️ Noticias: ninguna fuente ha respondido"),
         ):
@@ -264,8 +264,7 @@ class PruebasTarjetas(TestCase):
 
     def test_todos_los_servicios_del_informe_tienen_aviso(self):
         codigo = (Path(__file__).resolve().parent.parent / "services" / "report_service.py").read_text(encoding="utf-8")
-        act = codigo[codigo.index("def generar_informe("):]
-        servicios = set(re.findall(r'ejecutar_servicio(?:,|\()\s*"([^"]+)"', act))
+        servicios = set(re.findall(r'ejecutar_servicio(?:,|\()\s*"([^"]+)"', codigo))
         self.assertGreater(len(servicios), 10)
         propios = {"Fidelity", "Historial financiero", "Analisis historico", "Investigacion financiera", "Calendario economico"}
         solo_radar = {"Radar de oportunidades", "Noticias del activo"}

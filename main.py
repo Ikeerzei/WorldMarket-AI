@@ -10,7 +10,7 @@ from discord.utils import MISSING
 from dotenv import load_dotenv
 
 from app import proceso
-from services.report_service import generar_informe
+from services.report_service import generar_informe_mercado
 from database.daily_radar import obtener_radar_diario
 
 from ui.help_embed import crear_paginas_ayuda
@@ -232,7 +232,7 @@ async def ejecutar_consulta(
 async def actualizar(ctx):
     await ejecutar_consulta(
         ctx,
-        generar_informe,
+        generar_informe_mercado,
         crear_informe_mercado,
         (
             "🌍 **Analizando el MSCI World...**\n"
@@ -246,8 +246,8 @@ async def actualizar(ctx):
 @bot.command(
     name="intact",
     brief=(
-        "Revisa el radar diario y, cuando hay un activo destacado, consulta su rentabilidad "
-        "histórica, sus riesgos y su valoración."
+        "Busca entre las mayores empresas del mundo la que más destaca hoy y te cuenta cómo va en bolsa, "
+        "sus cuentas y sus riesgos."
     ),
     extras={"titulo_ayuda": "Radar de inversiones", "icono_ayuda": "🎯"}
 )

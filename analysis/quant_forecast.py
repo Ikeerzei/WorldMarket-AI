@@ -6,6 +6,9 @@ cuánto suele moverse, que sí es previsible porque los periodos agitados se agr
 Cada rango reúne 8 de cada 10 resultados pasados, ajustados a lo movida que está la bolsa. Se
 compara con el mismo rango sin ajustar y solo se publica si mejora con claridad en fechas que
 el cálculo no había visto.
+
+Se mide en dólares, la moneda del índice. En euros la mejora no es segura: el cambio de divisa
+añade movimientos que no siguen las rachas de la bolsa.
 """
 
 import bisect
@@ -13,7 +16,6 @@ import itertools
 import math
 import random
 import statistics
-from datetime import date
 
 
 HORIZONTES = {"semana": 5, "mes": 20}
@@ -29,8 +31,9 @@ MAX_AUSENTES = 0.01
 BLOQUE = 60  # Un trimestre de sesiones.
 MAX_AUSENTES_RECIENTES = 3  # En el último trimestre, que es el que fija la volatilidad actual.
 REPETICIONES = 10_000
-# La mejora debe ser de al menos un 1 % incluso en el extremo desfavorable del intervalo. Exigir
-# solo que no toque el cero dejaría la publicación a merced del azar del remuestreo.
+# Al elegir este cálculo se probaron varios, y alguno podía parecer bueno por casualidad. Por eso
+# se exige un 99 % de confianza y que, incluso en el caso desfavorable, mejore al menos un 1 %.
+CONFIANZA = 0.99
 MEJORA_MINIMA = 0.01
 SEMILLA = 2027
 
@@ -39,27 +42,15 @@ def _abstencion(motivo, **extra):
     return {"estado": "abstencion", "motivo": motivo, **extra}
 
 
-def _alinear(datos, sesiones):
-    """Coloca cada precio en su sesión. Una sesión ausente queda como None, sin inventar su precio."""
-    fechas, precios = datos.get("fechas") or [], datos.get("precios") or []
-    if datos.get("ticker") != "IWDA.AS" or datos.get("divisa") != "EUR" or datos.get("ajustado") is not True:
-        raise ValueError("Identidad, moneda o ajuste del histórico no verificados")
-    if not fechas or len(fechas) != len(precios):
-        raise ValueError("Histórico ausente o desalineado")
-    if any(anterior >= siguiente for anterior, siguiente in zip(fechas, fechas[1:])):
-        raise ValueError("Fechas duplicadas o no crecientes")
-    if any(
-        isinstance(precio, bool) or not isinstance(precio, (int, float)) or not math.isfinite(precio) or precio <= 0
-        for precio in precios
-    ):
-        raise ValueError("Precios inválidos")
-    if datos.get("corte") and date.fromisoformat(fechas[-1]) > date.fromisoformat(datos["corte"][:10]):
-        raise ValueError("El histórico contiene datos posteriores al corte")
-
-    cierres = dict(zip(fechas, precios))
-    if not sesiones or sesiones[-1] != fechas[-1] or not cierres.keys() <= set(sesiones):
-        raise ValueError("El histórico no coincide con el calendario XAMS")
-    serie = [cierres.get(sesion) for sesion in sesiones]
+def _alinear(historial):
+    """Coloca cada valor en su sesión. Una sesión sin valor queda como None: no se inventa."""
+    fechas, precios, sesiones = historial["fechas"], historial["precios_usd"], historial["sesiones"]
+    if not fechas or len(fechas) != len(precios) or sesiones[-1] != fechas[-1] or not set(fechas) <= set(sesiones):
+        raise ValueError("El histórico no coincide con el calendario de la bolsa")
+    if any(not isinstance(precio, float) or not math.isfinite(precio) or precio <= 0 for precio in precios):
+        raise ValueError("Valores incorrectos")
+    valores = dict(zip(fechas, precios))
+    serie = [valores.get(sesion) for sesion in sesiones]
     if serie.count(None) > len(serie) * MAX_AUSENTES:
         raise ValueError("Faltan demasiadas sesiones en el histórico")
     if serie[-BLOQUE:].count(None) > MAX_AUSENTES_RECIENTES:
@@ -107,7 +98,7 @@ def _error_rango(rango, observado):
 
 
 def _intervalo_diferencia(diferencias):
-    """Intervalo del 95 % de la media, remuestreando trimestres enteros.
+    """Intervalo de confianza de la media, remuestreando trimestres enteros.
 
     Los periodos evaluados se solapan y las rachas duran semanas: tomar días sueltos haría
     parecer el resultado más seguro de lo que es.
@@ -121,7 +112,8 @@ def _intervalo_diferencia(diferencias):
         inicios = (azar.randrange(cantidad) for _ in range(bloques))
         medias.append(sum(acumulado[inicio + BLOQUE] - acumulado[inicio] for inicio in inicios) / (bloques * BLOQUE))
     medias.sort()
-    return medias[int(REPETICIONES * 0.025)], medias[int(REPETICIONES * 0.975)]
+    cola = (1 - CONFIANZA) / 2
+    return medias[int(REPETICIONES * cola)], medias[int(REPETICIONES * (1 - cola))]
 
 
 def _motivo_para_no_publicar(cobertura, mejora_desfavorable, tercios_que_mejoran):
@@ -169,7 +161,7 @@ def _evaluar_plazo(serie, volatilidades, plazo):
         "cobertura_pct": 100 * cobertura,
         "cobertura_referencia_pct": 100 * statistics.fmean(rango[0] <= valor <= rango[1] for _, rango, valor in pruebas),
         "mejora_pct": 100 * (1 - statistics.fmean(errores) / error_referencia),
-        "mejora_ic95_pct": (100 * desfavorable, 100 * favorable),
+        "mejora_intervalo_pct": (100 * desfavorable, 100 * favorable),
         "tercios_que_mejoran": tercios_que_mejoran,
     })
     if motivo := _motivo_para_no_publicar(cobertura, desfavorable, tercios_que_mejoran):
@@ -179,33 +171,30 @@ def _evaluar_plazo(serie, volatilidades, plazo):
     return {**resultado, "estado": "publicable", "inferior_pct": inferior, "superior_pct": superior}
 
 
-def estimar_movimiento_normal(datos, sesiones):
-    """Rango a una semana y a un mes desde el último cierre de IWDA.
-
-    `sesiones` son las sesiones XAMS previstas entre la primera y la última fecha del histórico.
-    """
-    base = {"instrumento": "IWDA.AS", "fuente": datos.get("fuente"), "corte": datos.get("corte")}
+def estimar_movimiento_normal(historial):
+    """Rango a una semana y a un mes desde el último valor de la bolsa mundial."""
+    base = {"divisa": "USD", "fuente": historial["fuente"], "corte": historial["corte"]}
     try:
-        serie = _alinear(datos, sesiones)
-    except (TypeError, ValueError) as error:
+        serie = _alinear(historial)
+    except ValueError as error:
         return {**base, **_abstencion(str(error))}
     volatilidades = _volatilidad_diaria(serie)
     return {
         **base,
         "estado": "evaluado",
-        "fecha_base": datos["fechas"][-1],
+        "fecha_base": historial["fechas"][-1],
         "sesiones_ausentes": serie.count(None),
         "plazos": {nombre: _evaluar_plazo(serie, volatilidades, plazo) for nombre, plazo in HORIZONTES.items()},
         "limitacion": "El pasado no garantiza el futuro. IWDA es una referencia, no el fondo Fidelity.",
     }
 
 
-def comparar_direccion(datos, sesiones):
+def comparar_direccion(historial):
     """Aciertos de predecir la dirección con la frecuencia pasada frente a decir siempre «sube».
 
     Solo la usa `tools/evaluar_prevision.py`: explica por qué el bot no predice subidas ni bajadas.
     """
-    serie = _alinear(datos, sesiones)
+    serie = _alinear(historial)
     resultados = {}
     for nombre, plazo in HORIZONTES.items():
         aciertos = subidas = pruebas = 0

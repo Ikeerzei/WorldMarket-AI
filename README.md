@@ -1,49 +1,90 @@
 # 🌍 WorldMarket AI
 
-**V0.5 · versión estable, publicada el 01/01/2027**
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.5-23A55A) ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white) ![Discord](https://img.shields.io/badge/Discord-bot%20privado-5865F2?logo=discord&logoColor=white) ![IA local](https://img.shields.io/badge/IA-local%20con%20Ollama-4E5058)
 
-Bot privado de Discord, hecho en Python, que sigue un fondo del MSCI World, analiza la actualidad económica y busca oportunidades de inversión a largo plazo. Combina datos financieros, estadística, noticias e inteligencia artificial local.
+**Un bot privado de Discord que cuenta, en un minuto y en lenguaje sencillo, cómo va un fondo del MSCI World, qué mueve las bolsas y qué gran empresa destaca hoy.**
 
-Proyecto personal en evolución: las novedades se preparan en la rama `v0.5-dev` y pasan a `main` cuando están probadas. El detalle de lo que funciona está en [docs/estado.md](docs/estado.md).
+Reúne datos oficiales, estadística y noticias, y los explica una inteligencia artificial que se ejecuta en el propio ordenador. Informa y analiza: no compra, no vende y no promete saber si la bolsa subirá.
+
+## ✨ Qué ofrece
+
+- **Tu fondo, lo primero.** Último valor publicado, con su fecha, y cómo ha ido en el día, la semana y el mes.
+- **La bolsa mundial en contexto.** Semana, mes y año en euros, las empresas que más la han movido y cuánto suele oscilar en una semana.
+- **Tres noticias, no quince.** Solo las importantes, con su enlace y por qué pueden afectar a una inversión a largo plazo.
+- **Un radar diario.** Compara 11 de las mayores empresas del mundo por su comportamiento en bolsa y por las cuentas que presentan al regulador.
+- **Datos que dicen de dónde salen.** Cada informe indica su calidad y qué falta si alguna fuente no responde.
+- **IA en casa y comprobada.** Ninguna frase se muestra sin contrastarla antes con su fuente.
 
 ## 🤖 Comandos
 
-Solo responden a la cuenta propietaria del bot. Da igual escribirlos en mayúsculas o minúsculas.
-
 | Comando | Qué hace |
 | --- | --- |
-| `!act` | Informe del fondo Fidelity MSCI World P EUR Acc: último valor, evolución, estado de las bolsas, situación de la bolsa mundial y cuánto suele moverse, lectura de la IA, noticias importantes y próximas citas |
-| `!intact` | Radar diario: selecciona un activo por su comportamiento y sus cuentas, explica por qué destaca, qué tiene a favor y en contra, y resume la empresa en cifras. Conserva el primer resultado completo del día |
-| `!ayuda` / `!help` | Lista de comandos. Funciona incluso durante un análisis |
+| `!act` | Informe del día: fondo, bolsas, lectura de la IA, noticias y próximas citas económicas |
+| `!intact` | Radar: la empresa que más destaca hoy, qué tiene a favor y en contra, y sus cuentas explicadas. Se genera una vez al día |
+| `!ayuda` o `!help` | Lista de comandos. Funciona incluso durante un análisis |
 
-Los informes y el perfil del bot muestran si las bolsas de Nueva York y Ámsterdam están abiertas (**OPEN**) o cerradas (**CLOSED**), y hasta cuándo. Mientras el bot está encendido, el último mensaje de cada comando se actualiza solo.
+Solo responden a la cuenta propietaria del bot, y da igual escribirlos en mayúsculas o minúsculas.
 
-El fondo Fidelity (`IE00BYX5NX33`) es el activo que se sigue. El ETF `IWDA` se usa solo como referencia de mercado y nunca se presenta como el precio del fondo.
+Así empieza un `!act` (cifras inventadas):
+
+```text
+Fidelity MSCI World Index Fund P EUR Acc
+10,0000 €
+Último valor liquidativo publicado, del 15/06/2026
+
+🕒 Bolsas
+🟢 OPEN · Nueva York · hasta mar 16 jun, 22:00
+🔴 CLOSED · Ámsterdam · hasta mié 17 jun, 09:00
+
+📈 Evolución del fondo
+🟢 Último día · +0,20 % (desde 12/06)
+🔴 Última semana · −0,50 % (desde 08/06)
+🟢 Último mes · +1,50 % (desde 15/05)
+```
+
+Mientras el bot está encendido, el estado de las bolsas (**OPEN** o **CLOSED**) se actualiza solo en el último mensaje de cada comando y en el perfil del bot.
 
 ## 🧠 Cómo funciona
 
-1. Python consulta los proveedores y valida identidad, fechas, moneda y cifras.
-2. Selecciona las noticias importantes y calcula rentabilidades y estadísticas.
-3. Qwen3 8B, ejecutado en local con Ollama, explica las noticias y resume la situación.
-4. Cada frase se comprueba contra su fuente; lo que no está respaldado no se muestra.
+```mermaid
+flowchart LR
+    A[Fuentes oficiales<br>y noticias] --> B[Python comprueba<br>y calcula]
+    B --> C[Qwen3 8B<br>redacta en local]
+    C --> D{¿Lo respalda<br>su fuente?}
+    D -- Sí --> E[Informe en Discord]
+    D -- No --> F[Se descarta o se usa<br>un texto propio]
+    F --> E
+    B --> E
+```
 
-El bot no predice si la bolsa subirá o bajará. Solo estima entre qué valores suele moverse en una semana, y únicamente mientras esa estimación supere a una referencia sencilla.
+1. **Python manda en los números.** Comprueba identidad, fecha, moneda y coherencia de cada dato, y hace todos los cálculos.
+2. **La IA solo redacta.** No recibe las cifras de la bolsa ni del fondo: lee «sube de forma clara» y lo explica.
+3. **Todo se verifica.** Lo que no está respaldado por su fuente no se publica.
+4. **Si algo falla, se dice.** El informe continúa con lo demás y avisa de lo que falta.
 
-Si un proveedor o la IA fallan, el informe continúa e indica qué falta.
+El bot no predice si la bolsa subirá o bajará: se midió y ningún cálculo acertaba más que decir siempre «sube». Sí estima entre qué valores suele moverse en una semana, y solo mientras esa estimación supere a una referencia sencilla.
 
 ## 📊 Fuentes
 
-- **Fondo:** EODHD.
-- **Mercado y empresas:** Yahoo Finance e iShares / BlackRock.
-- **Organismos:** Reserva Federal, BCE, BLS, BEA, BIS y bancos centrales de Inglaterra, Japón, Canadá y Australia.
-- **Medios:** CNBC, The Guardian e Investing.com.
-- **Análisis:** Aswath Damodaran, A Wealth of Common Sense, Icaria Capital y Attitude Small Caps.
+| Dato | Fuente |
+| --- | --- |
+| Valor del fondo y cierres de las empresas | [EODHD](https://eodhd.com/), con clave gratuita |
+| Bolsa mundial y peso de cada empresa | [iShares](https://www.ishares.com/uk/individual/en/products/251882/), documento oficial del ETF IWDA |
+| Cambio entre euro y dólar | [Banco Central Europeo](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) |
+| Cuentas de las empresas | [SEC](https://www.sec.gov/edgar), el regulador de la bolsa de Estados Unidos |
+| Agenda económica | Reserva Federal, BCE, BLS y BEA |
+| Noticias | Reserva Federal, BCE, bancos centrales de Inglaterra, Japón y Canadá, BIS, BEA, CNBC y The Guardian |
+| Opinión y análisis | Aswath Damodaran, A Wealth of Common Sense e Icaria Capital |
 
-La disponibilidad depende de cada servicio. Que varias publicaciones coincidan no garantiza que sean ciertas.
+El fondo que se sigue es el Fidelity MSCI World Index Fund P EUR Acc (`IE00BYX5NX33`). El ETF IWDA sigue el mismo índice y solo sirve de referencia: nunca se presenta como el precio del fondo.
+
+Las condiciones de uso de cada fuente están resumidas en [docs/decisiones.md](docs/decisiones.md#condiciones-de-uso-de-las-fuentes). Los datos son para uso personal: usa el bot en un canal privado.
 
 ## ⚙️ Instalación en Windows
 
-Requiere Python 3.13 de 64 bits, Git y [Ollama](https://ollama.com/).
+Necesitas [Python 3.13](https://www.python.org/downloads/) de 64 bits, [Git](https://git-scm.com/) y [Ollama](https://ollama.com/). Para que la IA responda en segundos, una tarjeta gráfica con 8 GB.
+
+**1. Descarga el proyecto y sus dependencias**
 
 ```powershell
 git clone https://github.com/Ikeerzei/WorldMarketAI.git
@@ -54,7 +95,11 @@ ollama pull qwen3:8b
 Copy-Item .env.example .env
 ```
 
-Completa `.env` en tu equipo y no lo compartas:
+**2. Crea el bot en Discord**
+
+En el [portal de desarrolladores](https://discord.com/developers/applications), crea una aplicación, activa **Message Content Intent** e invita al bot a tu servidor con permisos para ver el canal, enviar mensajes e insertar enlaces.
+
+**3. Completa `.env`** en tu equipo y no lo compartas:
 
 ```env
 DISCORD_TOKEN=token_del_bot
@@ -64,33 +109,36 @@ OLLAMA_URL=http://127.0.0.1:11434
 OLLAMA_MODEL=qwen3:8b
 ```
 
-La clave de [EODHD](https://eodhd.com/register) sirve para consultar el valor del fondo; el plan gratuito es suficiente. Sus datos son para uso personal: usa el bot en un canal privado.
-
-En el [portal de desarrolladores de Discord](https://discord.com/developers/applications), activa **Message Content Intent**. Al invitar al bot, dale solo permisos para ver el canal, enviar mensajes e insertar enlaces.
+La clave de EODHD se consigue gratis en [su registro](https://eodhd.com/register). El plan gratuito da 20 consultas al día y el bot está ajustado para no pasar de 16 en condiciones normales.
 
 ## ▶️ Uso
 
-Haz doble clic en `WorldMarketAI.cmd` y pulsa **Encender**. La ventana indica si el bot está conectado y permite apagarlo; puedes cerrarla sin que el bot se apague. Con «Crear icono en el escritorio» se abre como cualquier otro programa.
+Haz doble clic en `WorldMarketAI.cmd` y pulsa **Encender**. Puedes cerrar la ventana sin que el bot se apague, y con «Crear icono en el escritorio» se abre como cualquier otro programa. El bot responde mientras el ordenador esté encendido.
 
-**Ver a Claude en directo** abre una vista animada de lo que hace Claude Code en este proyecto: qué está haciendo, qué agentes trabajan y por qué paso va. Solo lee los registros que Claude Code guarda en este ordenador: no envía nada ni gasta tokens.
+**Ver a Claude en directo** abre una vista animada de lo que hace Claude Code en este proyecto. Solo lee los registros que ya guarda en este ordenador: no envía nada ni gasta tokens.
 
-También funciona desde la terminal, y se detiene con `Ctrl + C`:
+Desde la terminal también funciona, y se detiene con `Ctrl + C`:
 
 ```powershell
 .\.venv\Scripts\python.exe main.py
 ```
 
-El bot solo responde con el ordenador encendido. Para liberar la memoria del modelo: `ollama stop qwen3:8b`.
+<details>
+<summary><b>🔧 Si algo no funciona</b></summary>
 
 | Problema | Qué revisar |
 | --- | --- |
 | La ventana dice que el bot no funciona | El motivo aparece debajo; «Ver registro» muestra el detalle |
 | Falta `DISCORD_TOKEN` u `OWNER_ID` | Completa ambos en `.env`. `OWNER_ID` es un número |
 | El bot no responde | Message Content Intent, permisos del canal y que escribas desde la cuenta propietaria |
-| El valor del fondo es antiguo o no está disponible | Ejecuta `.\.venv\Scripts\python.exe tools\validar_real.py nav`: indica si falta la clave, no es válida o se han agotado las consultas |
+| El valor del fondo es antiguo o no está disponible | `.\.venv\Scripts\python.exe tools\validar_real.py nav` indica si falta la clave, no es válida o se han agotado las consultas del día |
+| «Radar incompleto» o faltan empresas | Suele ser el límite diario de EODHD o una caída del proveedor. Vuelve a intentarlo más tarde |
 | «IA no disponible» | `ollama list` debe mostrar `qwen3:8b`. Si Ollama está cerrado, ábrelo |
 | La IA tarda mucho | Otros programas ocupan la memoria gráfica: cierra juegos, fondos animados o navegadores pesados |
-| Faltan noticias o datos | Algún proveedor no ha respondido; el registro indica cuál |
+
+Para liberar la memoria del modelo: `ollama stop qwen3:8b`.
+
+</details>
 
 ## 🧪 Comprobaciones
 
@@ -99,26 +147,23 @@ $env:PYTHON_DOTENV_DISABLED='1'
 .\.venv\Scripts\python.exe -m unittest discover -b -s tests -t .
 ```
 
-Las pruebas usan datos simulados y no necesitan credenciales. Para ejecutar un comando con proveedores y Qwen reales, sin Discord ni tus datos:
+Las pruebas usan proveedores simulados y no necesitan credenciales. GitHub Actions las repite en cada subida a `v0.5-dev` y `main`.
 
-```powershell
-.\.venv\Scripts\python.exe tools\validar_real.py act
-.\.venv\Scripts\python.exe tools\validar_real.py intact
-```
-
-Para medir la calidad del análisis de la IA con casos fijos: `.\.venv\Scripts\python.exe tools\evaluar_ia.py act` (o `intact`). Para repetir la evaluación del movimiento normal de la bolsa: `.\.venv\Scripts\python.exe tools\evaluar_prevision.py`.
-
-GitHub Actions repite las pruebas en cada push a `v0.5-dev` y `main`. El resultado aparece en la pestaña **Actions** del repositorio.
+| Herramienta | Para qué sirve |
+| --- | --- |
+| `tools\validar_real.py act` (o `intact`, `nav`) | Ejecuta un comando con datos y Qwen reales, sin Discord ni tus datos |
+| `tools\evaluar_ia.py act` (o `intact`) | Mide la calidad de los textos de la IA con casos fijos |
+| `tools\evaluar_prevision.py` | Mide con datos reales qué se puede prever de la bolsa |
 
 ## 📁 Estructura
 
 ```text
 main.py       Bot y comandos
 app/          Ventana para encender y apagar el bot, y vista de Claude en directo
-services/     Proveedores, calendarios y generación del informe
-analysis/     Noticias, tendencias, oportunidades y movimiento normal de la bolsa
-ai/           Preparación de evidencias, Qwen y validación de su respuesta
-database/     SQLite y radar diario
+services/     Proveedores, calendarios y generación de los informes
+analysis/     Noticias, tendencias, radar y movimiento normal de la bolsa
+ai/           Peticiones a Qwen y comprobación de sus textos
+database/     SQLite: última respuesta de cada proveedor, informes y radar diario
 ui/           Presentación en Discord
 tests/        Pruebas automáticas
 tools/        Validación con servicios reales
@@ -126,18 +171,20 @@ docs/         Estado, decisiones y hoja de ruta
 data/         Datos locales, fuera de Git
 ```
 
-Las normas de desarrollo están en [AGENTS.md](AGENTS.md), los motivos de cada decisión en [docs/decisiones.md](docs/decisiones.md), los próximos pasos en [docs/roadmap.md](docs/roadmap.md) y las versiones en [CHANGELOG.md](CHANGELOG.md).
+| Documento | Contenido |
+| --- | --- |
+| [docs/estado.md](docs/estado.md) | Qué funciona y con qué garantías |
+| [docs/decisiones.md](docs/decisiones.md) | Por qué se hizo así y qué se descartó |
+| [docs/roadmap.md](docs/roadmap.md) | Próximos pasos |
+| [CHANGELOG.md](CHANGELOG.md) | Cambios de cada versión |
+| [AGENTS.md](AGENTS.md) | Normas de desarrollo |
 
-## Aviso
+## ⚠️ Aviso
 
-WorldMarket AI es un proyecto personal de carácter tecnológico, educativo e informativo. Los datos pueden presentar retrasos, errores o limitaciones, y las previsiones no garantizan resultados futuros. No sustituye el asesoramiento financiero profesional.
+Proyecto personal de carácter tecnológico, educativo e informativo. Los datos pueden tener retrasos, errores o limitaciones, y los resultados pasados no garantizan los futuros. No es asesoramiento financiero.
 
-## Autor
+## 👤 Autor
 
-Iker Saiz Contreras
+**Iker Saiz Contreras** · estudiante de Desarrollo de Aplicaciones Multiplataforma · [GitHub](https://github.com/Ikeerzei)
 
-Estudiante de Desarrollo de Aplicaciones Multiplataforma.
-
-Proyecto personal diseñado y dirigido por su autor, desarrollado con asistencia de inteligencia artificial para la programación, arquitectura, investigación y depuración del código.
-
-GitHub: https://github.com/Ikeerzei
+Proyecto diseñado y dirigido por su autor, desarrollado con asistencia de inteligencia artificial para la programación, arquitectura, investigación y depuración del código.

@@ -36,7 +36,7 @@ def preparar(caso):
     recibidas = {"noticias": noticias, "total_noticias": len(noticias), "estado_fuentes": [], "ultima_consulta": ""}
     with patch.object(news_analysis, "obtener_noticias", return_value=recibidas):
         contrastadas = contrastar_noticias(corte=CORTE)
-    evidencias = preparar_evidencias(None, None, None, None, contrastadas, corte=CORTE)
+    evidencias = preparar_evidencias(contrastadas, corte=CORTE)
     evidencias += [
         {
             "id": f"EVENTO_{posicion}", "nombre": nombre, "impacto_potencial": impacto, "hora_confirmada": True,

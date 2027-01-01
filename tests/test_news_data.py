@@ -6,6 +6,30 @@ from unittest.mock import patch
 from aiohttp import web
 from services import descarga_segura, news_data
 
+
+def _rss(cuerpo):
+    return f"<?xml version='1.0'?><rss version='2.0'><channel><title>T</title>{cuerpo}</channel></rss>"
+
+
+FEEDS = {
+    # El formato del Banco de Canadá y del BIS: una sola fecha, `dc:date`.
+    "rss10": (
+        "<?xml version='1.0'?><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#' "
+        "xmlns='http://purl.org/rss/1.0/' xmlns:dc='http://purl.org/dc/elements/1.1/'>"
+        "<channel rdf:about='https://publisher.example.org/'><title>T</title></channel>"
+        "<item rdf:about='https://publisher.example.org/b'><title>Policy rate</title>"
+        "<link>https://publisher.example.org/b</link><dc:date>2024-06-10T09:00:00Z</dc:date></item></rdf:RDF>"
+    ),
+    # El del Banco de Japón: enlaces sin cifrar a una web que sí admite HTTPS.
+    "http": _rss("<item><title>Policy meeting</title><link>http://publisher.example.org/c</link>"
+                 "<pubDate>Mon, 10 Jun 2024 10:00:00 +0900</pubDate></item>"),
+    # El de Investing.com: no dice en qué zona horaria está la hora.
+    "sinzona": _rss("<item><title>Stocks rise</title><link>https://publisher.example.org/d</link>"
+                    "<pubDate>2024-06-10 10:00:00</pubDate></item>"),
+    "sinnoticias": _rss(""),
+}
+
+
 class RSSAsyncTransportTests(IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.active = 0
@@ -52,6 +76,8 @@ class RSSAsyncTransportTests(IsolatedAsyncioTestCase):
                 return web.Response(body=b"", content_type="application/rss+xml")
             if name == "notrss":
                 return web.Response(text="not an RSS feed", content_type="text/plain")
+            if name in FEEDS:
+                return web.Response(text=FEEDS[name], content_type="application/xml")
             body = (b"<?xml version='1.0'?><rss version='2.0'><channel><title>T</title>"
                     b"<item><title>Inflation report</title><link>https://publisher.example.org/a</link>"
                     b"<pubDate>Mon, 10 Jun 2024 10:00:00 GMT</pubDate><description>Summary</description>"
@@ -171,6 +197,19 @@ class RSSAsyncTransportTests(IsolatedAsyncioTestCase):
         self.assertEqual(estados["Valida"]["estado"], "Correcto")
         self.assertEqual(len(result["noticias"]), 1)
         self.assertEqual(self.active, 0)
+
+
+    async def test_entiende_los_formatos_de_cada_organismo_y_declara_los_que_no_aportan_nada(self):
+        fuentes = self.feeds({"Canada": "rss10", "Japon": "http", "Sin zona": "sinzona", "Sin novedades": "sinnoticias"})
+        with patch.dict(news_data.FUENTES, fuentes, clear=True):
+            result = await news_data.obtener_noticias_async(7, datetime(2024, 6, 10, 12, tzinfo=timezone.utc))
+        self.assertEqual({n["fuente"]: (n["enlace"], n["fecha_publicacion"]) for n in result["noticias"]}, {
+            "Canada": ("https://publisher.example.org/b", "2024-06-10T09:00:00+00:00"),
+            "Japon": ("https://publisher.example.org/c", "2024-06-10T01:00:00+00:00"),
+        })
+        estados = {estado["fuente"]: (estado["estado"], estado["error"]) for estado in result["estado_fuentes"]}
+        self.assertEqual(estados["Sin zona"], ("Error", "Ninguna noticia con título, enlace y fecha"))
+        self.assertEqual(estados["Sin novedades"], ("Correcto", None))
 
 
 class _ResolverDNSFalso:

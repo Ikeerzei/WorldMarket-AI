@@ -403,12 +403,6 @@ def obtener_grupo_publicacion(fuente):
     if fuente.startswith("cnbc"):
         return "CNBC"
 
-    if fuente.startswith("investing"):
-        return "Investing"
-
-    if fuente.startswith("bls"):
-        return "BLS"
-
     if fuente in {
         "banco central europeo",
         "blog del bce"
@@ -731,8 +725,6 @@ def analizar_noticias(
     limite=50,
     alias_activo=None,
     corte=None,
-    historial=None,
-    cierres_xams=None,
 ):
     ahora = corte or datetime.now(timezone.utc)
     if ahora.tzinfo is None or ahora.utcoffset() is None:
@@ -783,13 +775,11 @@ def analizar_noticias(
     ]
 
     # Agrupar publicaciones del mismo asunto sin tratarlas como confirmacion.
-    from analysis.news_events import agrupar_eventos, medir_movimiento_observado
+    from analysis.news_events import agrupar_eventos
 
     eventos = agrupar_eventos(candidatas)
     por_enlace = {noticia.get("enlace"): noticia for noticia in candidatas if noticia.get("enlace")}
     for evento in eventos:
-        reaccion = medir_movimiento_observado(evento, historial, cierres_xams)
-        evento["reaccion_mercado_observada"] = reaccion
         fecha_evento = evento.get("fecha_evento")
         evento["estado_fecha_evento"] = (
             "Fecha proporcionada por una fuente; sin contraste independiente"
@@ -806,7 +796,6 @@ def analizar_noticias(
                 "estado_verificacion": evento["descripcion_estado_informativo"],
                 "diversidad_fuentes": len(evento["fuentes"]),
                 "mecanismo_economico_posible": evento["mecanismo_economico"],
-                "reaccion_mercado_observada": reaccion,
                 "fecha_evento": fecha_evento,
                 "fecha_evento_verificada": False,
                 "estado_fecha_evento": evento["estado_fecha_evento"],

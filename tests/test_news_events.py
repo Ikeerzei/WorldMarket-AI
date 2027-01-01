@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from unittest import TestCase
 
-from analysis.news_events import agrupar_eventos, medir_movimiento_observado, _mecanismo
+from analysis.news_events import agrupar_eventos, _mecanismo
 
 
 T0 = datetime(2026, 12, 10, 14, 0, tzinfo=timezone.utc)
@@ -89,51 +89,3 @@ class PruebasAgrupacionEventos(TestCase):
         self.assertEqual(agrupar_eventos([entrada])[0]["fecha_evento"], "2026-12-09")
         entrada["fecha_evento"] = "2026-12-09T23:30:00-05:00"
         self.assertEqual(agrupar_eventos([entrada])[0]["fecha_evento"], "2026-12-09")
-
-
-def historial(precios=(100.0, 110.0, 120.0)):
-    return {
-        "ticker": "IWDA.AS", "isin_esperado": "IE00B4L5Y983",
-        "identificador_contrastado": True, "estado_identidad": "confirmada",
-        "divisa": "EUR", "ajustado": True,
-        "fechas": ["2026-12-09", "2026-12-10", "2026-12-11"],
-        "precios": list(precios),
-    }
-
-
-CIERRES = {
-    "2026-12-09": {"cierre": "2026-12-09T17:30:00+01:00"},
-    "2026-12-10": {"cierre": "2026-12-10T17:30:00+01:00"},
-    "2026-12-11": {"cierre": "2026-12-11T17:30:00+01:00"},
-}
-
-
-class PruebasMovimientoObservado(TestCase):
-    def test_mide_cambio_desde_cierre_previo_a_primero_posterior_sin_causalidad(self):
-        evento = {"fecha_publicacion": "2026-12-10T14:00:00+00:00"}
-        resultado = medir_movimiento_observado(evento, historial(), CIERRES)
-        self.assertEqual(resultado["estado"], "observado")
-        self.assertEqual(resultado["fecha_cierre_antes"], "2026-12-09")
-        self.assertEqual(resultado["fecha_cierre_despues"], "2026-12-10")
-        self.assertAlmostEqual(resultado["movimiento_pct"], 10.0)
-        self.assertEqual(resultado["interpretacion"], "asociacion_temporal")
-        self.assertEqual(resultado["causalidad"], "no_establecida")
-
-    def test_abstiene_fecha_ausente_sin_zona_datos_incompletos_y_gap(self):
-        resultado = medir_movimiento_observado({}, historial(), CIERRES)
-        self.assertEqual(resultado["estado"], "abstencion")
-        sin_zona = {"fecha_publicacion": "2026-12-10T14:00:00"}
-        self.assertIn("zona horaria", medir_movimiento_observado(sin_zona, historial(), CIERRES)["motivo_abstencion"])
-        sin_identidad = historial()
-        sin_identidad["estado_identidad"] = "parcial"
-        self.assertIn("confirmados", medir_movimiento_observado({"fecha_publicacion": "2026-12-10T14:00:00Z"}, sin_identidad, CIERRES)["motivo_abstencion"])
-        con_gap = historial()
-        con_gap["fechas"].pop(1)
-        con_gap["precios"].pop(1)
-        self.assertIn("todas las sesiones", medir_movimiento_observado({"fecha_publicacion": "2026-12-10T14:00:00Z"}, con_gap, CIERRES)["motivo_abstencion"])
-
-    def test_abstiene_sin_cierre_posterior_aun_si_publicacion_tiene_fecha(self):
-        evento = {"fecha_publicacion": "2026-12-11T18:00:00+01:00"}
-        resultado = medir_movimiento_observado(evento, historial(), CIERRES)
-        self.assertEqual(resultado["estado"], "abstencion")
-        self.assertIn("posterior", resultado["motivo_abstencion"])

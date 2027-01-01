@@ -1,10 +1,18 @@
 # Historial de cambios
 
-## Después de V0.5 · En desarrollo
-
-- **Claude en directo**: la aplicación puede abrir una vista animada con lo que hace Claude Code en el proyecto, sus agentes, las últimas acciones y el paso actual. Lee los registros locales, sin gastar tokens.
-
 ## V0.5 · 01/01/2027
+
+### 01/01/2027 · Fuentes oficiales en lugar de Yahoo
+
+- **El bot ya no usa Yahoo Finance**, que prohíbe la consulta automática. La bolsa mundial viene de iShares, el cambio de divisa del BCE, los precios de las empresas de EODHD y sus cuentas de la SEC. Todo sigue siendo gratuito.
+- `!act`: un año completo de bolsa mundial sin sesiones ausentes y más parecido al fondo. El movimiento normal se da en dólares, la moneda del índice, y se exige un 99 % de confianza.
+- `!intact`: cuentas oficiales, calculadas a partir de los informes presentados. Ya no hay PER previsto ni ETF en el radar.
+- Las variaciones del fondo, la bolsa y las empresas usan las mismas fechas y se pueden comparar.
+- **Noticias:** responden y aportan las 19 fuentes. Tres (Banco de Japón, Banco de Canadá y BIS) no aportaban nada por su formato, y ahora sí. Retiradas BLS, el Banco de Australia, Attitude Small Caps e Investing.com; añadida BEA.
+- Si un proveedor falla, el informe sigue con su último dato y la fecha real. Un radar incompleto se muestra con un aviso en lugar de un error.
+- La IA ya no comenta una bajada de tipos que la noticia no menciona.
+- **Claude en directo**: la aplicación puede abrir una vista animada con lo que hace Claude Code en el proyecto. Lee los registros locales, sin gastar tokens.
+- README nuevo. Eliminadas la dependencia `yfinance` y el código que dejó de usarse.
 
 ### 01/01/2027 · Seguridad y textos de la IA
 

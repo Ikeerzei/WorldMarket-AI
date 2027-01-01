@@ -9,15 +9,15 @@
 | Área | Simulado | Real | Discord | Situación |
 | --- | :-: | :-: | :-: | --- |
 | Comandos y permisos | Sí | — | Sí | `!act`, `!intact` y `!ayuda` usados en el servidor de Iker |
-| NAV de Fidelity | Sí | Sí | Sí | 14,7388 € a 30/12/2026 desde la API de EODHD, con ISIN, clase y divisa comprobados y 31 valores desde el 17/11, sin huecos. Si faltan más de dos días laborables, se avisa. Las variaciones solo comparan precios del mismo proveedor. La hora de valoración no se publica |
-| IWDA | Sí | Sí | Sí | Rentabilidad a una semana, un mes y un año. Yahoo no da tres sesiones (31/12/2010, 06/03/2026 y 18/12/2026), que ya no impiden calcularla. Tampoco aporta el ISIN: se comprueban símbolo, divisa y mercado |
-| Composición y empresas | Sí | Sí | Sí | 1.212 posiciones; se cotizan 12 empresas, un 27,6 % del ETF |
-| Noticias | Sí | Parcial | Sí | Elige hasta tres, importantes y de temas distintos. Responden 19 de 25 fuentes. Fallan las tres de BLS y la RBA (403), y Damodaran y Attitude Small Caps (más de 1 MB) |
+| Valor del fondo | Sí | Sí | Pendiente | 14,6927 € a 31/12/2026 desde EODHD, con ISIN, clase y divisa comprobados. Si faltan más de dos días laborables, se avisa. La hora de valoración no se publica |
+| Bolsa mundial | Sí | Sí | Pendiente | Valor oficial de IWDA desde 2009, 4.360 de 4.362 sesiones de Londres, en euros con el cambio del BCE. Semana, mes y año. Se publica al día siguiente |
+| Empresas que mueven la bolsa | Sí | Sí | Pendiente | 11 de 11 empresas, un 27 % del ETF. Cada precio se contrasta entre EODHD e iShares |
+| Noticias | Sí | Sí | Pendiente | Elige hasta tres, importantes y de temas distintos. Responden 19 de 19 fuentes y todas aportan noticias |
 | Calendario económico | Sí | Sí | Sí | El calendario de BLS devuelve 403 y se usa su página oficial. El informe dice qué organismo no responde |
-| Análisis de la IA en `!act` | Sí | Sí | Sí | Cada texto se comprueba contra su fuente. Supera los 9 casos fijos en unos 10 segundos por análisis, o varias veces más si otros programas ocupan la memoria gráfica. Es un modelo pequeño: aún puede escribir una explicación floja o poco precisa |
-| Movimiento normal de la bolsa | Sí | Sí | Sí | Rango a una semana que reúne 8 de cada 10 resultados pasados, comprobado fuera de muestra. El de un mes no se publica: su mejora no es segura. No predice la dirección |
-| Radar `!intact` | Sí | Sí | Sí | Analiza 13 de 13 activos, en euros y con los mismos plazos que `!act`. La IA redacta sobre puntos decididos por Python y supera sus 4 casos fijos en unos 3 segundos. Una entrada favorable nunca se publica: falta comparar el precio con el de empresas parecidas. JPMorgan no se puede evaluar: Yahoo no publica su flujo de caja |
-| Persistencia | Sí | Sí | — | Probada con bases de datos temporales, no con la de Iker |
+| Análisis de la IA en `!act` | Sí | Sí | Sí | Cada texto se comprueba contra su fuente. Supera los 9 casos fijos en unos 10 segundos por análisis, o varias veces más si otros programas ocupan la memoria gráfica. Es un modelo pequeño: aún puede escribir una explicación floja o dejar un titular en inglés |
+| Movimiento normal de la bolsa | Sí | Sí | Pendiente | Rango a una semana, en dólares, que reúne 8 de cada 10 resultados pasados, comprobado fuera de muestra. El de un mes no se publica: su mejora no es segura. No predice la dirección |
+| Radar `!intact` | Sí | Sí | Pendiente | 11 de 11 empresas, en euros, con las cuentas oficiales de la SEC. La IA redacta sobre puntos decididos por Python y supera sus 4 casos fijos en unos 3 segundos. Una entrada favorable nunca se publica: falta comparar el precio con el de empresas parecidas. JPMorgan y Berkshire no se pueden evaluar: no declaran todas las cifras |
+| Persistencia | Sí | Sí | Pendiente | Última respuesta de cada proveedor, informes y radar del día |
 | Presentación de `!act` | Sí | Sí | Escritorio | Aprobada por Iker en ordenador el 31/12/2026. Falta verla en el móvil |
 | Presentación de `!intact` | Sí | Sí | Sí | Tres tarjetas con el estilo de `!act`: activo, lectura de la IA y empresa en cifras. Falta verla en el móvil |
 | Bolsas OPEN o CLOSED | Sí | Sí | Parcial | Visto CLOSED en los informes y en el perfil; falta ver el cambio a OPEN el lunes 04/01/2027. Horario oficial de Nueva York y Ámsterdam, con festivos y cierres anticipados. No detecta suspensiones extraordinarias. Actualiza mensajes y perfil con hasta 15 segundos de retraso |
