@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; base-uri 'none'; form-action 'none'">
+<title>WorldMarket AI</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body data-vista="inicio" data-bot="apagado" data-modo="normal">
+
+<canvas id="mercado" aria-hidden="true"></canvas>
+<canvas id="globo" aria-hidden="true"></canvas>
+
+<svg hidden>
+  <defs>
+    <g id="i-inicio"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></g>
+    <g id="i-claude"><circle cx="5" cy="12" r="2.2"/><circle cx="18.5" cy="5.5" r="2.2"/><circle cx="18.5" cy="18.5" r="2.2"/><path d="M7.2 12h3.3c3 0 2.6-6.5 5.8-6.5M10.5 12c3 0 2.6 6.5 5.8 6.5"/></g>
+    <g id="i-registro"><path d="M5 5.5h14M5 10h14M5 14.5h9M5 19h6"/></g>
+    <g id="i-Leer"><path d="M12 6.5C10 5 7.3 4.5 4 4.5v13.5c3.3 0 6 .5 8 2 2-1.5 4.7-2 8-2V4.5c-3.3 0-6 .5-8 2zM12 6.5V20"/></g>
+    <g id="i-Buscar"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></g>
+    <g id="i-Escribir"><path d="M4 20l1-4.5L16 4.5 19.5 8 8.5 19zM13.5 7 17 10.5"/></g>
+    <g id="i-Comandos"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15H17"/></g>
+    <g id="i-Internet"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.5 3.8 5.3 3.8 8.5s-1.2 6-3.8 8.5c-2.6-2.5-3.8-5.3-3.8-8.5S9.4 6 12 3.5z"/></g>
+    <g id="i-Pantalla"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/></g>
+    <g id="i-Agentes"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.5-3.7 2.8-5.5 6-5.5s5.5 1.8 6 5.5M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.5 14.4c2 .7 3.2 2.4 3.5 5.1"/></g>
+    <g id="i-Otros"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></g>
+    <g id="i-tu"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c.7-4 3.5-6 7.5-6s6.8 2 7.5 6"/></g>
+    <g id="i-respuesta"><path d="M4 5.5h16v10.5H11L6.5 20v-4H4z"/><path d="m8.5 10.8 2.3 2.2 4.7-4.5"/></g>
+    <g id="i-modelo"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M10 3.5v3M14 3.5v3M10 17.5v3M14 17.5v3M3.5 10h3M3.5 14h3M17.5 10h3M17.5 14h3"/></g>
+    <g id="i-contexto"><ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v6c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12v6c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-6"/></g>
+    <g id="i-encender"><path d="M12 3.5v8M7 6.5a7.5 7.5 0 1 0 10 0"/></g>
+  </defs>
+</svg>
+
+<header class="barra">
+  <div class="marca">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="sube" d="M5 9v9M5 11.5h0"/><path class="sube" d="M12 3v12"/><path class="baja" d="M19 7v12"/></svg>
+    <strong>WorldMarket AI</strong><span id="version"></span>
+  </div>
+  <div class="ventana">
+    <button id="minimizar" aria-label="Minimizar"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+    <button id="completa" aria-label="Pantalla completa (F11)" title="Pantalla completa (F11)"><svg viewBox="0 0 24 24"><path d="M6.5 10V6.5H10M14 6.5h3.5V10M17.5 14v3.5H14M10 17.5H6.5V14"/></svg></button>
+    <button id="maximizar" aria-label="Maximizar" title="Maximizar"><svg viewBox="0 0 24 24"><rect class="normal" x="6.5" y="6.5" width="11" height="11" rx="2"/><path class="grande" d="M9 9V7.5a1 1 0 0 1 1-1h6.5a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H15M7.5 9H14a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7.5a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1z"/></svg></button>
+    <button id="cerrar" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+  </div>
+</header>
+
+<nav class="pestanas" aria-label="Secciones">
+  <button data-ir="inicio" aria-current="page"><svg viewBox="0 0 24 24"><use href="#i-inicio"/></svg><span>Inicio</span></button>
+  <button data-ir="claude"><svg viewBox="0 0 24 24"><use href="#i-claude"/></svg><span>Claude Actions</span><i id="aviso-claude"></i></button>
+  <button data-ir="registro"><svg viewBox="0 0 24 24"><use href="#i-registro"/></svg><span>Registro</span></button>
+</nav>
+
+<main>
+  <p id="aviso" role="alert" hidden></p>
+  <section id="inicio" class="vista">
+    <div class="cristal panel">
+      <p class="estado"><i class="punto"></i><span id="bot-titulo">Consultando</span></p>
+      <h1>WorldMarket AI</h1>
+      <p id="bot-detalle" class="suave"></p>
+      <dl>
+        <div><dt>Tiempo encendido</dt><dd id="bot-tiempo">—</dd></div>
+        <div><dt>Cuenta de Discord</dt><dd id="bot-cuenta">—</dd></div>
+        <div><dt>Último cambio</dt><dd id="bot-cambio">—</dd></div>
+      </dl>
+      <button id="interruptor" class="principal" disabled>
+        <svg viewBox="0 0 24 24"><use href="#i-encender"/></svg><span>Encender</span>
+      </button>
+      <p class="nota">Puedes cerrar la ventana: el bot sigue como esté.</p>
+    </div>
+  </section>
+
+  <section id="claude" class="vista" hidden>
+    <div class="cabecera">
+      <h2>Claude Actions</h2>
+      <p class="chapa" id="claude-estado"><i class="punto"></i><span></span></p>
+      <p class="suave" id="claude-turno"></p>
+    </div>
+    <div class="taller">
+      <div class="flujo" id="flujo"><canvas id="cables" aria-hidden="true"></canvas></div>
+      <aside class="cristal acciones">
+        <header><h3 id="acciones-titulo">Últimas acciones</h3><button id="quitar-filtro" hidden>Ver todas</button></header>
+        <ol id="acciones"></ol>
+      </aside>
+      <div class="cristal plan">
+        <h3 id="plan-titulo">Lista de tareas</h3>
+        <p id="plan-texto" class="suave"></p>
+        <div id="plan-pasos"></div>
+      </div>
+      <div class="cristal ritmo">
+        <h3>Acciones por minuto<span class="suave" id="ritmo-maximo"></span></h3>
+        <canvas id="ritmo" role="img" aria-label="Acciones de Claude en los últimos 30 minutos"></canvas>
+      </div>
+      <dl class="cristal cifras">
+        <div><dt>Acciones</dt><dd id="c-acciones">0</dd></div>
+        <div><dt>Con fallo</dt><dd id="c-errores">0</dd></div>
+        <div><dt>Tokens escritos</dt><dd id="c-tokens">0</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="registro" class="vista" hidden>
+    <div class="cabecera"><h2>Registro</h2><p class="suave" id="registro-resumen"></p></div>
+    <div class="archivo">
+      <div class="cristal lista">
+        <h3>Encendidos y apagados</h3>
+        <ol id="encendidos"></ol>
+      </div>
+      <div class="cristal detalle">
+        <header>
+          <h3>Detalle<span class="suave">del último encendido desde la aplicación</span></h3>
+          <input id="buscar" type="search" placeholder="Buscar" aria-label="Buscar en el detalle">
+          <div class="selector" id="niveles" role="group" aria-label="Mensajes que se muestran">
+            <button data-nivel="" aria-pressed="true">Todo</button><button data-nivel="WARNING" aria-pressed="false">Avisos</button><button data-nivel="ERROR" aria-pressed="false">Errores</button>
+          </div>
+        </header>
+        <ol id="lineas" tabindex="0"></ol>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="bordes" id="bordes" aria-hidden="true">
+  <i data-zona="n"></i><i data-zona="s"></i><i data-zona="o"></i><i data-zona="e"></i><i data-zona="no"></i><i data-zona="ne"></i><i data-zona="so"></i><i data-zona="se"></i>
+</div>
+
+<script src="mercado.js"></script>
+<script src="claude.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

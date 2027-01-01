@@ -120,11 +120,20 @@ Ningún dato se publica: el bot es privado y este repositorio no incluye datos d
 
 ## Aplicación de encendido
 
-- **Tkinter**, incluido en Python: sin dependencias nuevas ni instalador. Un icono junto al reloj exigiría una librería externa.
+- **pywebview, desde la V0.6** (elegido por Iker el 01/01/2027). Tkinter no puede dibujar transparencias, brillos ni animaciones nítidas en 4K. Se descartó una ventana de Edge, que obliga a abrir un puerto local. La página se lee del disco: sin puertos, sin internet y sin librerías de JavaScript.
+- **El fondo de velas es decorativo** y no lleva cifras: sus movimientos son aleatorios y nunca deben parecer precios reales.
+- **El historial lo escribe el bot**, no la ventana, así que también recoge lo que pasa con ella cerrada o al encenderlo desde la terminal. Un cierre brusco se anota en el siguiente encendido; hasta entonces, la ventana lo deduce porque el bot no está en marcha.
+- **Gasto de gráfica limitado:** unos 75 cuadros por segundo con la ventana delante, 20 si está detrás y ninguno minimizada.
 - **La ventana y el bot son procesos distintos**, así que cerrar la ventana no apaga el bot. Se comunican con archivos en `data/`: un bloqueo que impide tener dos bots, el estado y la orden de apagado. Se descartó un puerto local porque cualquier programa del equipo podría usarlo.
+- **Lo que muestra la ventana no es de fiar.** El registro puede traer texto de noticias, de errores o de la IA, y nunca debe poder ejecutarse. Por eso la página solo escribe texto, no HTML, y una política estricta impide código incrustado y conexiones. El motor solo carga nuestro archivo, sin permisos, menús, herramientas de desarrollo ni archivos soltados encima.
+- **La página solo puede pedir lo que está en `PETICIONES`** (`app/ventana.py`). Se descartó `js_api` de pywebview porque también deja llegar a los objetos internos de Python y, desde ellos, al sistema.
+- **Sin protección no hay ventana:** si un ajuste de seguridad falla, se cierra y cuenta el motivo.
+- **Solo se fuerza el cierre de un proceso de Python.** Windows reutiliza los números de proceso, y un estado antiguo podría señalar a otro programa.
+- **Queda fuera** un programa que ya se ejecute con la cuenta de Iker: podría leer `data/` y `.env` sin pasar por la aplicación.
+- **Mover y estirar los hace Windows**, no la página. Mover la ventana desde JavaScript fallaba y se descartó.
 - **Apagado en dos tiempos:** el bot se cierra por sí mismo y, si un análisis lo retiene más de 12 segundos, se fuerza.
 
-### Claude en directo
+### Claude Actions
 
 - **Lee los registros locales de Claude Code** (`~/.claude/projects`), que se escriben de todas formas. Se descartaron los «hooks», que se ejecutan en cada acción y exigen cambiar la configuración, y que Claude informe por sí mismo, que gastaría tokens.
 - **El formato de esos registros no está documentado.** Una actualización puede cambiarlo; entonces la vista quedaría vacía, sin afectar al bot.

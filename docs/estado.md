@@ -21,7 +21,7 @@
 | Presentación de `!act` | Sí | Sí | Sí | Aprobada por Iker, en ordenador y en el móvil |
 | Presentación de `!intact` | Sí | Sí | Sí | Tres tarjetas con el estilo de `!act`: activo, lectura de la IA y empresa en cifras. Vista en ordenador y en el móvil |
 | Bolsas OPEN o CLOSED | Sí | Sí | Parcial | Visto CLOSED en los informes y en el perfil; falta ver el cambio a OPEN el lunes 04/01/2027. Horario oficial de Nueva York y Ámsterdam, con festivos y cierres anticipados. No detecta suspensiones extraordinarias. Actualiza mensajes y perfil con hasta 15 segundos de retraso |
-| Claude en directo | Sí | Sí | — | Vista animada de las acciones, los agentes y los pasos de Claude Code. Falta que Iker elija el diseño |
-| Aplicación de encendido | Sí | Sí | Sí | Enciende, conecta con la cuenta de Iker y apaga |
+| Claude Actions | Sí | Sí | — | Flujo animado de las acciones, los agentes y la lista de tareas de Claude Code. Diseño provisional de la V0.6 |
+| Aplicación de escritorio | Sí | Parcial | — | V0.6 en desarrollo: inicio, Claude Actions y registro. Auditada el 01/01/2027. Mover está comprobado con el ratón; maximizar, pantalla completa, `F11` y las protecciones, en la ventana real sin ratón. Falta estirarla por los bordes con el ratón y dejarla abierta varios días |
 
 **Pruebas automáticas:** todas superadas en Windows con Python 3.13 el 01/01/2027. La integración continua las repite en cada push y todas las de V0.5 han terminado bien.

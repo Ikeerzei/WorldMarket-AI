@@ -113,9 +113,15 @@ La clave de EODHD se consigue gratis en [su registro](https://eodhd.com/register
 
 ## ▶️ Uso
 
-Haz doble clic en `WorldMarketAI.cmd` y pulsa **Encender**. Puedes cerrar la ventana sin que el bot se apague, y con «Crear icono en el escritorio» se abre como cualquier otro programa. El bot responde mientras el ordenador esté encendido.
+Haz doble clic en `WorldMarketAI.cmd`. La aplicación tiene tres pestañas, a la izquierda:
 
-**Ver a Claude en directo** abre una vista animada de lo que hace Claude Code en este proyecto. Solo lee los registros que ya guarda en este ordenador: no envía nada ni gasta tokens.
+- **Inicio:** enciende y apaga el bot, y dice desde cuándo está conectado. Puedes cerrar la ventana sin que el bot se apague.
+- **Claude Actions:** lo que hace Claude Code en este proyecto, dibujado en directo como un flujo. Solo lee los registros que ya guarda en este ordenador: no envía nada ni gasta tokens.
+- **Registro:** historial de encendidos y apagados, y los mensajes del último encendido desde la aplicación.
+
+La ventana se mueve arrastrando la parte de arriba y cambia de tamaño por los bordes. Un doble clic arriba la maximiza, y `F11` la pone a pantalla completa (`Esc` para salir).
+
+El bot responde mientras el ordenador esté encendido. La aplicación necesita WebView2, que Windows 11 ya incluye.
 
 Desde la terminal también funciona, y se detiene con `Ctrl + C`:
 
@@ -128,7 +134,7 @@ Desde la terminal también funciona, y se detiene con `Ctrl + C`:
 
 | Problema | Qué revisar |
 | --- | --- |
-| La ventana dice que el bot no funciona | El motivo aparece debajo; «Ver registro» muestra el detalle |
+| La ventana dice que el bot no funciona | El motivo aparece en Inicio; la pestaña Registro muestra el detalle |
 | Falta `DISCORD_TOKEN` u `OWNER_ID` | Completa ambos en `.env`. `OWNER_ID` es un número |
 | El bot no responde | Message Content Intent, permisos del canal y que escribas desde la cuenta propietaria |
 | El valor del fondo es antiguo o no está disponible | `.\.venv\Scripts\python.exe tools\validar_real.py nav` indica si falta la clave, no es válida o se han agotado las consultas del día |
@@ -147,7 +153,7 @@ $env:PYTHON_DOTENV_DISABLED='1'
 .\.venv\Scripts\python.exe -m unittest discover -b -s tests -t .
 ```
 
-Las pruebas usan proveedores simulados y no necesitan credenciales. GitHub Actions las repite en cada subida a `v0.5-dev` y `main`.
+Las pruebas usan proveedores simulados y no necesitan credenciales. GitHub Actions las repite en cada subida a `v0.6-dev` y `main`.
 
 | Herramienta | Para qué sirve |
 | --- | --- |
@@ -159,7 +165,7 @@ Las pruebas usan proveedores simulados y no necesitan credenciales. GitHub Actio
 
 ```text
 main.py       Bot y comandos
-app/          Ventana para encender y apagar el bot, y vista de Claude en directo
+app/          Aplicación de escritorio: inicio, Claude Actions y registro
 services/     Proveedores, calendarios y generación de los informes
 analysis/     Noticias, tendencias, radar y movimiento normal de la bolsa
 ai/           Peticiones a Qwen y comprobación de sus textos

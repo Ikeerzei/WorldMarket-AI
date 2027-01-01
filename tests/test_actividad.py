@@ -1,18 +1,16 @@
-"""Lo que enseña «Claude en directo», leído de registros como los de Claude Code."""
+"""Lo que enseña «Claude Actions», leído de registros como los de Claude Code."""
 
-import importlib
 import json
 import os
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
 from app import actividad
-from app.actividad import PRINCIPAL, Actividad, Lector, categoria, describir
+from app.actividad import PRINCIPAL, Actividad, categoria, describir
 
 
 INICIO = datetime(2027, 1, 1, 10, tzinfo=timezone.utc)
@@ -46,6 +44,10 @@ class ConRegistro(TestCase):
 
     def actualizar(self, segundos=0):
         return [(n.fase, n.accion.texto) for n in self.actividad.actualizar(INICIO + timedelta(seconds=segundos))]
+
+    def paso_actual(self):
+        estados = [estado for _, estado in self.actividad.plan]
+        return estados.index("in_progress") + 1 if "in_progress" in estados else None
 
     def anotar_agente(self, *entradas, **ficha):
         carpeta = self.carpeta / "sesion" / "subagents"
@@ -103,6 +105,16 @@ class PruebasActividad(ConRegistro):
         self.assertFalse(agente.activo)
         self.assertEqual((self.actividad.estado, self.actividad.en_curso), ("reposo", {}))
 
+    def test_un_agente_callado_reaparece_si_sigue_trabajando(self):
+        self.anotar(mensaje("user", "hola"))
+        self.anotar_agente(usar("2", "Read", 1, file_path="a.py"))
+        self.actualizar(2)
+        self.actualizar(20 * 60)
+        self.assertFalse(self.actividad.agentes["agent-1"].activo)
+        self.anotar_agente(usar("3", "Read", 21 * 60, file_path="b.py"))
+        self.assertEqual(self.actualizar(21 * 60), [("inicio", "Lee b.py")])
+        self.assertTrue(self.actividad.agentes["agent-1"].activo)
+
     def test_un_agente_que_termino_antes_de_abrir_la_ventana_no_se_lee(self):
         self.anotar(mensaje("user", "hola"))
         self.anotar_agente(usar("2", "Read", file_path="/a/b.py"), finished=True)
@@ -114,27 +126,52 @@ class PruebasActividad(ConRegistro):
         pasos = [{"content": f"Paso {n}", "status": "in_progress" if n == 1 else "pending"} for n in range(1, 5)]
         self.anotar(usar("1", plan, items=pasos))
         self.assertEqual(self.actualizar(), [])  # La lista no es una acción.
-        self.assertEqual(self.actividad.paso_actual(), (1, 4, "Paso 1"))
+        self.assertEqual((self.paso_actual(), self.actividad.plan[0][0]), (1, "Paso 1"))
         self.anotar(usar("2", plan, advance=True))
         self.actualizar()
-        self.assertEqual(self.actividad.paso_actual(), (2, 4, "Paso 2"))
+        self.assertEqual(self.paso_actual(), 2)
         self.anotar(usar("3", plan, done=[2, 3, 99, "x"], start=4))
         self.actualizar()
-        self.assertEqual(self.actividad.paso_actual(), (4, 4, "Paso 4"))
+        self.assertEqual(self.paso_actual(), 4)
         self.assertEqual([estado for _, estado in self.actividad.plan], ["completed"] * 3 + ["in_progress"])
         self.anotar(usar("4", plan, advance=True))
         self.actualizar()
-        self.assertIsNone(self.actividad.paso_actual())
+        self.assertIsNone(self.paso_actual())
 
-    def test_al_abrir_recupera_la_lista_aunque_sea_antigua_y_lee_solo_el_final(self):
-        pasos = [{"content": "Antiguo", "status": "in_progress"}]
-        self.anotar(usar("1", actividad.PLAN, items=pasos), *(usar(f"v{n}", "Bash", description="Vieja") for n in range(50)))
-        self.anotar(usar("2", "Bash", description="Nueva"))
-        with patch.object(Lector.__init__, "__defaults__", (300,)):
-            novedades = self.actualizar()
-        self.assertEqual(novedades[-1], ("inicio", "Nueva"))
-        self.assertLess(len(novedades), 4)
-        self.assertEqual(self.actividad.paso_actual(), (1, 1, "Antiguo"))
+    def test_lee_la_conversacion_entera_por_partes(self):
+        with patch.object(actividad, "MAX_LECTURA", 100):
+            self.anotar(*(usar(f"v{n}", "Bash", description=f"Acción {n}") for n in range(50)))
+            self.assertEqual(self.actualizar()[-1], ("inicio", "Acción 49"))
+        self.assertEqual(self.actividad.usos, {"Comandos": 50})
+        self.assertEqual(len(self.actividad.recientes), 50)
+
+    def test_un_mensaje_nuevo_empieza_otro_turno_y_olvida_lo_que_quedo_a_medias(self):
+        self.anotar(mensaje("user", "uno"), usar("1", "Bash", 1, description="Se cortó"), mensaje("user", "dos", 60))
+        self.actualizar(61)
+        self.assertEqual(self.actividad.estado, "pensando")
+        self.anotar(usar("2", "Read", 62, file_path="a.py"), resultado("2", 63))
+        self.actualizar(70)
+        resumen = self.actividad.resumen(INICIO + timedelta(seconds=70))
+        self.assertEqual(resumen["turno"], {"segundos": 10, "acciones": 1})
+        self.assertEqual([(a["texto"], a["estado"]) for a in resumen["recientes"]], [("Lee a.py", "hecha"), ("Se cortó", "sin final")])
+
+    def test_el_resumen_cuenta_sin_repetir_y_nunca_incluye_contenidos(self):
+        uso = {"output_tokens": 500, "input_tokens": 1, "cache_read_input_tokens": 90, "cache_creation_input_tokens": 9}
+        edicion = usar("1", "Edit", 5, file_path="/x/a.py", new_string="secreto\nsecreto\n", old_string="secreto")
+        for entrada in (edicion, usar("2", "Bash", 6, description="Pruebas", command="secreto")):  # Una respuesta, dos líneas.
+            entrada["message"].update(id="m1", usage=uso, model="claude-x")
+            self.anotar(entrada)
+        self.anotar(resultado("1", 7), resultado("2", 8, error=True))
+        self.actualizar(9)
+        resumen = self.actividad.resumen(INICIO + timedelta(seconds=65))
+        self.assertEqual(resumen["totales"], {"acciones": 2, "errores": 1, "tokens": 500})
+        self.assertEqual((resumen["contexto"], resumen["modelo"]), (100, "claude-x"))
+        self.assertEqual(resumen["minutos"][-2:], [[2, 1], [0, 0]])
+        self.assertEqual(len(resumen["minutos"]), actividad.MINUTOS)
+        self.assertEqual([(a["lineas"], a["estado"]) for a in resumen["recientes"]], [([0, 0], "error"), ([2, 1], "hecha")])
+        self.assertEqual([c for c in resumen["categorias"] if c["usos"]], [
+            {"nombre": "Escribir", "usos": 1, "errores": 0}, {"nombre": "Comandos", "usos": 1, "errores": 1}])
+        self.assertNotIn("secreto", json.dumps(resumen))
 
     def test_cambia_a_la_conversacion_mas_reciente_y_empieza_de_cero(self):
         self.anotar(usar("1", "Bash", description="Una"))
@@ -145,6 +182,19 @@ class PruebasActividad(ConRegistro):
         os.utime(otra, (futuro, futuro))
         self.assertEqual(self.actualizar(), [("inicio", "Lee c.py")])
         self.assertEqual(self.actividad.usos, {"Leer": 1})
+
+    def test_datos_hostiles_no_la_detienen_ni_la_desbordan(self):
+        largo = "x" * 5000
+        raro = usar("1", "Bash", 1, description=largo)
+        raro["message"].update(id={"a": 1}, usage={"output_tokens": "muchos", "input_tokens": None}, model=["x"])
+        self.anotar(raro, usar("2", "WebFetch", 2, url="https://[mal"), usar("3", actividad.PLAN, 3, items=[{"content": largo}] * 900))
+        with open(self.sesion, "a", encoding="utf-8") as archivo:
+            archivo.write('{"type":"user","message":' + "[" * 200_000 + "\n")
+        self.anotar(usar("4", "Read", 4, file_path="fin.py"))
+        self.assertEqual(self.actualizar()[-1], ("inicio", "Lee fin.py"))
+        resumen = json.dumps(self.actividad.resumen(INICIO))
+        self.assertLess(len(resumen), 20_000)
+        self.assertEqual(self.actividad.recientes[1].texto, "Consulta una página")
 
     def test_lineas_a_medias_rotas_o_desconocidas_no_la_detienen(self):
         entera = json.dumps(usar("1", "Bash", description="Entera"), separators=(",", ":"))
@@ -193,64 +243,3 @@ class PruebasEtiquetas(TestCase):
             self.assertEqual(
                 actividad.carpeta_registros(), Path("/registros") / "projects" / "C--Users-iker-Mi-proyecto-v2",
             )
-
-
-class PruebasVista(ConRegistro):
-    def setUp(self):
-        super().setUp()
-        try:
-            tkinter = importlib.import_module("tkinter")
-            self.raiz = tkinter.Tk()
-        except Exception as error:  # Sin tkinter o sin pantalla, como en GitHub Actions.
-            self.skipTest(f"Este equipo no puede abrir ventanas: {error}")
-        self.raiz.withdraw()
-        self.addCleanup(self.raiz.destroy)
-        self.vista_claude = importlib.import_module("app.vista_claude")
-
-    def escrito(self, vista):
-        lienzo = vista.lienzo
-        return [lienzo.itemcget(pieza, "text") for pieza in lienzo.find_all() if lienzo.type(pieza) == "text"]
-
-    def test_dibuja_cada_estado_y_anima_lo_nuevo(self):
-        vista = self.vista_claude.VistaClaude(self.raiz, self.actividad)
-        self.assertIn("Sin actividad en este proyecto", self.escrito(vista))
-        ahora = datetime.now(timezone.utc)
-        with patch(f"{__name__}.INICIO", ahora):
-            self.anotar(usar("1", "Bash", description="Ejecutar las pruebas"))
-            self.anotar_agente(usar("2", "Read", file_path="/a/largo.py"))
-        vista.proxima_consulta = 0
-        vista.cuadro()
-        escrito = self.escrito(vista)
-        for texto in ("Trabajando", "Ejecutar las pruebas", "Comandos · 1", "Leer · 1", "auditor", "1 acción", "Lee largo.py"):
-            self.assertIn(texto, escrito)
-        self.assertEqual(len(vista.pulsos), 2)
-        self.assertEqual(vista.pulsos[1][1], self.vista_claude.posicion("Agentes"))
-        vista.dibujar(time.monotonic() + 10)
-        self.assertFalse(vista.pulsos)
-        vista.cerrar()
-        self.assertFalse(vista.abierta())
-
-    def test_un_fallo_vuelve_en_rojo_y_un_acierto_en_verde(self):
-        vista = self.vista_claude.VistaClaude(self.raiz, self.actividad)
-        for error, color in ((True, self.vista_claude.ROJO), (False, self.vista_claude.VERDE)):
-            accion = SimpleNamespace(agente=PRINCIPAL, categoria="Leer", error=error)
-            vista.animar(SimpleNamespace(fase="fin", accion=accion), 0)
-            _, origen, destino, pintado = vista.pulsos[-1]
-            self.assertEqual((origen, destino, pintado), (self.vista_claude.posicion("Leer"), self.vista_claude.CENTRO, color))
-        vista.cerrar()
-
-    def test_la_ventana_principal_abre_una_sola_vista(self):
-        ventana = importlib.import_module("app.ventana")
-        principal = SimpleNamespace(raiz=self.raiz, vista=None)
-        with patch.object(ventana, "VistaClaude", side_effect=lambda raiz: self.vista_claude.VistaClaude(raiz, self.actividad)) as abrir:
-            ventana.Ventana.ver_claude(principal)
-            ventana.Ventana.ver_claude(principal)
-            self.assertEqual(abrir.call_count, 1)
-            principal.vista.cerrar()
-            ventana.Ventana.ver_claude(principal)
-            self.assertEqual(abrir.call_count, 2)
-        principal.vista.cerrar()
-
-    def test_formatos(self):
-        self.assertEqual([self.vista_claude.duracion(s) for s in (0.34, 9.96, 12.4, 130)], ["0,3 s", "10,0 s", "12 s", "2 min"])
-        self.assertEqual(self.vista_claude.mezclar("#000000", "#FF8000", 0.5), "#804000")

@@ -1,7 +1,9 @@
-"""Encendido y apagado del bot: turno único, estado, fallos y parada ordenada."""
+"""La aplicación: encender y apagar el bot, su historial y lo que enseña la ventana."""
 
 import importlib
+import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -11,9 +13,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, TestCase
-from unittest.mock import AsyncMock, Mock, PropertyMock, patch
+from unittest.mock import MagicMock, AsyncMock, Mock, PropertyMock, patch
 
-from app import proceso
+from app import proceso, puente, ventana
+from app.actividad import CATEGORIAS
 
 
 # Un bot mínimo: usa el mismo protocolo que main.py, sin Discord.
@@ -75,6 +78,19 @@ class PruebasTurno(ConCarpeta):
             (self.carpeta / "bot.parar").unlink()
             with proceso.tomar_turno():
                 self.assertTrue(proceso.en_marcha())
+
+    def test_arranca_aunque_la_ventana_este_leyendo_el_estado(self):
+        (self.carpeta / "bot_estado.json").write_text("{}", encoding="utf-8")
+        with open(self.carpeta / "bot_estado.json", encoding="utf-8"), proceso.tomar_turno():
+            self.assertEqual(proceso.leer_estado()["pid"], os.getpid())
+
+    def test_cuenta_el_fallo_aunque_se_caiga_mientras_lo_mira(self):
+        control = proceso.Control()
+        control.proceso = Mock(poll=Mock(return_value=1))
+        proceso.ruta_registro().write_text("LoginFailure: Improper token", encoding="utf-8")
+        with patch.object(proceso, "en_marcha", side_effect=[True, False]):
+            self.assertEqual(control.consultar(), "fallo")
+        self.assertIn("token", control.fallo)
 
     def test_un_estado_ilegible_no_rompe_la_ventana(self):
         for contenido in ("", "{", "[]"):
@@ -186,41 +202,367 @@ class PruebasControl(ConCarpeta):
         control.proceso.wait(timeout=10)
         self.assertEqual(control.consultar(), "apagado")
 
+    def test_no_cierra_un_programa_que_no_puede_ser_el_bot(self):
+        control = proceso.Control()
+        for pid, es_python, veces in ((4321, False, 0), (4321, True, 1), (os.getpid(), True, 0), ("4321", True, 0), (None, True, 0)):
+            with self.subTest(pid=pid, es_python=es_python), patch.object(proceso, "leer_estado", return_value={"pid": pid}), \
+                    patch.object(proceso, "_es_python", return_value=es_python), patch.object(proceso.os, "kill") as cerrar:
+                (self.carpeta / "historial.jsonl").unlink(missing_ok=True)
+                control._forzar()
+                self.assertEqual(cerrar.call_count, veces)
+                self.assertEqual([evento["evento"] for evento in proceso.leer_historial()], ["forzado"] * veces)
+
+    @unittest.skipUnless(os.name == "nt", "La comprobación usa funciones de Windows")
+    def test_reconoce_si_un_proceso_es_python(self):
+        self.assertTrue(proceso._es_python(os.getpid()))
+        otro = subprocess.Popen(["cmd", "/c", "pause"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+        self.addCleanup(otro.communicate)
+        self.assertFalse(proceso._es_python(otro.pid))
+        self.assertFalse(proceso._es_python(0))
+
     @unittest.skipUnless(os.name == "nt", "pythonw.exe solo existe en Windows")
     def test_el_bot_usa_el_python_que_puede_escribir_el_registro(self):
         with patch.object(sys, "executable", r"C:\x\.venv\Scripts\pythonw.exe"):
             self.assertEqual(proceso._orden_bot(), [r"C:\x\.venv\Scripts\python.exe", str(proceso.RAIZ / "main.py")])
 
 
-class PruebasVentana(TestCase):
-    def ventana(self):
-        try:
-            importlib.import_module("tkinter")
-        except ImportError as error:
-            self.skipTest(f"Este equipo no puede abrir ventanas: {error}")
-        return importlib.import_module("app.ventana")  # Cualquier otro fallo al importar es un error nuestro.
+class PruebasHistorial(ConCarpeta):
+    def eventos(self):
+        return [(evento["evento"], evento["detalle"]) for evento in proceso.leer_historial()]
 
-    def test_el_boton_hace_lo_que_dice(self):
-        ventana = self.ventana()
-        for estado, (*_, texto, color) in ventana.VISTAS.items():
-            if color is None:
-                continue
-            with self.subTest(estado=estado):
-                control = SimpleNamespace(encender=Mock(), apagar=Mock())
-                ventana.Ventana.pulsar(SimpleNamespace(estado=estado, control=control, pintar=Mock()))
-                self.assertEqual(control.apagar.called, texto == "Apagar")
-                self.assertEqual(control.encender.called, texto != "Apagar")
+    def test_anota_como_empieza_y_como_termina_cada_encendido(self):
+        with proceso.tomar_turno():
+            proceso.anotar_estado(conectado=True, usuario="Bot#1")
+            proceso.anotar_estado(conectado=True, usuario="Bot#1")  # Repetido: no es un cambio.
+            proceso.anotar_estado(conectado=False)
+        with patch.dict(os.environ, {proceso.DESDE_VENTANA: "1"}), proceso.tomar_turno():
+            (self.carpeta / "bot.parar").touch()
+        self.assertEqual(self.eventos(), [
+            ("encendido", "Desde la terminal"), ("conectado", "Bot#1"), ("desconectado", ""), ("apagado", "Desde la terminal"),
+            ("encendido", "Desde la aplicación"), ("apagado", "Con el botón Apagar"),
+        ])
 
-    def test_todos_los_estados_tienen_su_vista(self):
-        ventana = self.ventana()
-        self.assertEqual(set(ventana.VISTAS), {"apagado", "encendiendo", "conectando", "encendido", "apagando", "fallo"})
-        self.assertRegex(ventana.detalle_encendido({"desde": "2026-01-02T09:05:00+01:00"}), r"desde el 02/01 a las \d\d:05")
-        self.assertEqual(ventana.detalle_encendido({}), "Conectado a Discord.")
+    def test_un_fallo_se_explica_sin_copiar_su_texto(self):
+        for error, esperado in (
+            (RuntimeError("Improper token has been passed."), "Discord no acepta el token"),
+            (ValueError("clave-secreta"), "Error inesperado (ValueError)"),
+        ):
+            with self.subTest(error=error), self.assertRaises(type(error)), proceso.tomar_turno():
+                raise error
+            evento, detalle = self.eventos()[-1]
+            self.assertEqual(evento, "fallo")
+            self.assertTrue(detalle.startswith(esperado))
+        self.assertFalse(proceso.en_marcha())
+
+    def test_un_cierre_brusco_se_descubre_en_el_siguiente_encendido(self):
+        proceso.tomar_turno().close()  # Como si se apagara el ordenador: nadie anota el final.
+        proceso.tomar_turno().close()
+        self.assertEqual([evento for evento, _ in self.eventos()], ["encendido", "cierre", "encendido"])
+
+    def test_no_crece_sin_limite_y_no_se_rompe_con_lineas_ilegibles(self):
+        with patch.object(proceso, "MAX_HISTORIAL", 10):
+            for _ in range(11):
+                proceso.anotar_evento("apagado")
+            with proceso.tomar_turno():
+                pass
+        self.assertEqual(len(self.eventos()), 7)
+        with open(self.carpeta / "historial.jsonl", "a", encoding="utf-8") as archivo:
+            archivo.write('{"momento": "ayer", "evento": "x", "detalle": ""}\n[1]\nrota\n{}\n')
+        self.assertEqual(len(self.eventos()), 7)
+
+    def test_unos_archivos_danados_no_impiden_arrancar(self):
+        hondo = "[" * 200_000
+        raro = '{"momento": "2027-01-01T10:00:00+01:00", "evento": "x", "detalle": "\\ud800"}\n'
+        (self.carpeta / "historial.jsonl").write_text(hondo + "\n" + raro * 20, encoding="utf-8")
+        (self.carpeta / "bot_estado.json").write_text(hondo, encoding="utf-8")
+        with patch.object(proceso, "MAX_HISTORIAL", 10), proceso.tomar_turno():
+            self.assertFalse(proceso.leer_estado()["conectado"])
+        self.assertEqual([evento for evento, _ in self.eventos()][-3:], ["cierre", "encendido", "apagado"])
+        self.assertEqual(len(self.eventos()), 7)
+
+    def test_una_reconexion_no_reinicia_el_tiempo_encendido(self):
+        with proceso.tomar_turno():
+            estado = {**proceso.leer_estado(), "desde": "2027-01-01T10:00:00+01:00"}
+            (self.carpeta / "bot_estado.json").write_text(json.dumps(estado), encoding="utf-8")
+            for conectado in (True, False, True):
+                proceso.anotar_estado(conectado=conectado)
+            self.assertEqual(proceso.leer_estado()["desde"], "2027-01-01T10:00:00+01:00")
+        with proceso.tomar_turno():
+            self.assertNotEqual(proceso.leer_estado()["desde"], "2027-01-01T10:00:00+01:00")
+
+    def test_si_no_se_puede_escribir_el_bot_funciona_igual(self):
+        (self.carpeta / "historial.jsonl").mkdir()
+        with proceso.tomar_turno():
+            self.assertTrue(proceso.en_marcha())
+        self.assertEqual(self.eventos(), [])
+
+    def test_agrupa_los_eventos_por_encendido(self):
+        def evento(nombre, minuto):
+            return {"momento": f"2027-01-01T10:{minuto:02}:00+01:00", "evento": nombre, "detalle": ""}
+        grupos = puente.agrupar_encendidos([
+            evento("conectado", 1), evento("encendido", 5), evento("apagado", 9), evento("encendido", 10), evento("cierre", 20),
+            evento("encendido", 20),
+        ])
+        self.assertEqual([(g["inicio"][14:16], g["fin"] and g["fin"][14:16], g["final"], len(g["eventos"])) for g in grupos], [
+            ("20", None, None, 1), ("10", None, "cierre", 2), ("05", "09", "apagado", 2), ("01", None, None, 1),
+        ])
+
+
+class PruebasPuente(ConCarpeta):
+    def puente(self, estado="apagado", **opciones):
+        self.control = SimpleNamespace(estado=estado, fallo="Motivo", encender=Mock(), apagar=Mock())
+        self.control.consultar = lambda: self.control.estado
+        return puente.Puente(control=self.control, **opciones)
+
+    def test_todos_los_estados_tienen_su_vista_y_el_boton_hace_lo_que_dice(self):
+        self.assertEqual({estado: accion for estado, (*_, accion) in puente.VISTAS.items()}, {
+            "apagado": "encender", "encendiendo": None, "conectando": "apagar", "encendido": "apagar", "apagando": None, "fallo": "encender",
+        })
+        for estado, (titulo, _, accion) in puente.VISTAS.items():
+            for pulsada in ("encender", "apagar"):
+                with self.subTest(estado=estado, pulsada=pulsada):
+                    datos = self.puente(estado).pulsar(pulsada)
+                    self.assertEqual((datos["titulo"], datos["accion"]), (titulo, accion))
+                    self.assertEqual(self.control.encender.called, pulsada == accion == "encender")
+                    self.assertEqual(self.control.apagar.called, pulsada == accion == "apagar")
+        self.assertEqual(self.puente("fallo").inicio()["detalle"], "Motivo")
+
+    def test_solo_cuenta_el_tiempo_si_esta_conectado(self):
+        (self.carpeta / "bot_estado.json").write_text('{"desde": "2027-01-01T10:00:00+01:00", "usuario": "Bot#1"}', encoding="utf-8")
+        for estado, desde, usuario in (("encendido", True, "Bot#1"), ("conectando", False, "Bot#1"), ("apagado", False, "")):
+            datos = self.puente(estado).inicio()
+            self.assertEqual((datos["desde"] is not None, datos["usuario"]), (desde, usuario), estado)
+
+    def test_el_registro_une_las_lineas_de_un_mismo_mensaje(self):
+        self.assertEqual(self.puente().registro()["detalle"], [])
+        proceso.ruta_registro().write_text(
+            "suelta\n2027-01-01 10:00:00,123 | ERROR | Fallo\nTraceback\n  línea\n2027-01-01 10:00:01,000 | INFO | A | B\n", encoding="utf-8",
+        )
+        self.assertEqual(self.puente().registro()["detalle"], [
+            {"hora": "", "nivel": "ERROR", "texto": "suelta"}, {"hora": "10:00:00", "nivel": "ERROR", "texto": "Fallo\nTraceback\n  línea"},
+            {"hora": "10:00:01", "nivel": "INFO", "texto": "A | B"},
+        ])
+
+    def test_claude_solo_anima_lo_que_ocurre_con_la_ventana_abierta(self):
+        accion = SimpleNamespace(agente="principal", categoria="Leer", error=False)
+        actividad = SimpleNamespace(sesion=None, resumen=lambda: {"estado": "trabajando"})
+
+        def actualizar():
+            actividad.sesion = "una"
+            return [SimpleNamespace(fase="inicio", accion=accion)] * 90
+        actividad.actualizar = actualizar
+        pagina = self.puente(actividad=actividad)
+        self.assertEqual(pagina.claude(), {"estado": "trabajando", "novedades": []})
+        self.assertEqual(len(pagina.claude()["novedades"]), 40)
+        actividad.sesion = "otra"  # Al cambiar de conversación, lo antiguo tampoco se anima.
+        self.assertEqual(pagina.claude()["novedades"], [])
+
+    def test_vigila_el_apagado_aunque_nadie_mire_la_ventana(self):
+        pagina = self.puente("apagando")
+        respuestas = iter([PermissionError("ocupado"), "apagando", "apagado"])
+
+        def consultar():
+            respuesta = next(respuestas)
+            if isinstance(respuesta, Exception):
+                raise respuesta
+            if respuesta == "apagado":
+                pagina._detener()
+            return respuesta
+        self.control.consultar = consultar
+        pagina._vigilar(cada=0.01)
+        self.assertEqual(pagina._estado, "apagado")
+
+    def test_el_registro_no_dice_que_sigue_en_marcha_si_esta_apagado(self):
+        proceso.tomar_turno().close()  # Un corte de luz: nadie anota el final.
+        pagina = self.puente("encendido")
+        encendido = pagina.registro()
+        self.assertIsNone(encendido["encendidos"][0]["final"])
+        self.control.estado = "apagado"
+        apagado = pagina.registro(encendido["huella"])["encendidos"][0]
+        self.assertEqual((apagado["final"], apagado["fin"], apagado["eventos"][-1]["evento"]), ("cierre", None, "cierre"))
+
+    def test_las_respuestas_sin_dueno_no_se_acumulan(self):
+        pendientes = ventana._Pendientes()
+        pendientes["a"], pendientes["b"] = None, len
+        self.assertEqual(pendientes, {"b": len})
+
+    def test_la_pagina_solo_puede_pedir_lo_previsto(self):
+        publicos = {nombre for nombre in dir(ventana.PuenteVentana) if not nombre.startswith("_")}
+        self.assertEqual(publicos, set(ventana.PETICIONES))
+        web = (ventana.PAGINA.parent / "app.js").read_text(encoding="utf-8")
+        botones = re.search(r"for \(const \[boton, accion\] of (\[\[.*?\]\])\)", web)[1]
+        pedidas = set(re.findall(r"api\(\)\.(\w+)", web)) | {accion for _, accion in json.loads(botones)}
+        self.assertEqual(pedidas, publicos)
+
+    def test_ignora_peticiones_que_la_aplicacion_no_hace(self):
+        pagina = self.puente("apagando")  # En este estado el botón no hace nada.
+        for accion in (None, "", "borrar", ["encender"], {"a": 1}):
+            pagina.pulsar(accion)
+        self.control.encender.assert_not_called()
+        self.control.apagar.assert_not_called()
+        marco = ventana.PuenteVentana(control=self.control)
+        marco._ventana = SimpleNamespace(native=SimpleNamespace(WindowState="Normal", BeginInvoke=Mock()))
+        for zona in (None, 17, "centro", ["n"], {}):
+            marco.estirar(zona)
+        marco._ventana.native.BeginInvoke.assert_not_called()
+
+    def test_solo_estira_mientras_el_raton_sigue_pulsado(self):
+        marco = ventana.PuenteVentana(control=SimpleNamespace())
+        marco._ventana, marco._en_su_hilo = MagicMock(), lambda tarea: tarea()
+        for cambiados, pulsado, veces in ((0, 1, 1), (0, None, 0), (1, 2, 1), (1, 1, 0)):
+            with self.subTest(cambiados=cambiados, pulsado=pulsado), patch.object(ventana, "ctypes") as falso, patch.object(ventana, "wintypes") as tipos:
+                tipos.POINT.return_value = SimpleNamespace(x=5, y=7)
+                usuario = falso.windll.user32
+                usuario.GetSystemMetrics.return_value = cambiados
+                usuario.GetAsyncKeyState.side_effect = lambda boton: -32768 if boton == pulsado else 0
+                marco.estirar("e")
+                self.assertEqual(usuario.PostMessageW.call_count, veces)
+                if veces:
+                    self.assertEqual(usuario.PostMessageW.call_args.args[1:], (0xA1, 11, 7 << 16 | 5))
+
+    def test_sabe_como_esta_la_ventana_aunque_la_cambie_windows(self):
+        marco = ventana.PuenteVentana(control=SimpleNamespace())
+        for estado, completa, esperado in (
+            ("Normal", False, "normal"), ("Maximized", False, "maximizada"), ("Maximized", True, "completa"), ("Normal", True, "normal"),
+        ):
+            marco._ventana, marco._completa = SimpleNamespace(native=SimpleNamespace(WindowState=estado)), completa
+            self.assertEqual(marco.modo(), esperado)
+
+    def test_el_registro_solo_viaja_si_cambia_y_solo_su_final(self):
+        pagina = self.puente()
+        primero = pagina.registro()
+        self.assertIsNone(pagina.registro(primero["huella"]))
+        proceso.anotar_evento("encendido")
+        self.assertEqual(pagina.registro(primero["huella"])["total"], 1)
+        lineas = "".join(f"2027-01-01 10:00:00,000 | INFO | Mensaje {n}\n" for n in range(200))
+        proceso.ruta_registro().write_text(lineas, encoding="utf-8")
+        with patch.object(puente, "MAX_DETALLE", 500):
+            detalle = puente.leer_detalle()
+        self.assertLess(len(detalle), 15)
+        self.assertEqual({mensaje["nivel"] for mensaje in detalle}, {"INFO"})  # Ninguna línea cortada.
+        self.assertEqual(detalle[-1]["texto"], "Mensaje 199")
+
+
+class _Suceso(list):
+    """Como los sucesos de .NET: se apuntan funciones y se llaman todas."""
+
+    def __iadd__(self, funcion):
+        self.append(funcion)
+        return self
+
+    def __call__(self, *argumentos):
+        for funcion in self:
+            funcion(None, *argumentos)
+
+
+class PruebasProteccion(TestCase):
+    """La ventana nunca se abre sin sus protecciones."""
+
+    def abrir(self, **estropear):
+        self.motor = SimpleNamespace(
+            NavigationStarting=_Suceso(), FrameNavigationStarting=_Suceso(), PermissionRequested=_Suceso(),
+            Settings=SimpleNamespace(), Navigate=Mock(), **estropear,
+        )
+        self.vista = SimpleNamespace(CoreWebView2=self.motor, AllowExternalDrop=True, CoreWebView2InitializationCompleted=_Suceso())
+        navegador = SimpleNamespace(webview=self.vista, load_url=Mock())
+        nativa = SimpleNamespace(browser=navegador, Close=Mock(), ResizeEnd=_Suceso())
+        sucesos = SimpleNamespace(**{nombre: _Suceso() for nombre in ("before_show", "minimized", "restored", "maximized", "closed")})
+        falsa = SimpleNamespace(native=nativa, events=sucesos, expose=Mock())
+        modulo = SimpleNamespace(settings={}, create_window=Mock(return_value=falsa))
+        marco = ventana.PuenteVentana(control=SimpleNamespace())
+        marco._limites, marco._en_su_hilo = Mock(), lambda tarea: tarea()
+        with patch.dict(sys.modules, webview=modulo):
+            ventana.crear(marco)
+        for funcion in sucesos.before_show:
+            funcion()
+        return marco, falsa, modulo
+
+    def test_solo_muestra_nuestra_pagina_y_sin_nada_de_mas(self):
+        marco, falsa, modulo = self.abrir()
+        direccion = ventana.PAGINA.as_uri()
+        self.assertEqual(modulo.settings, {"ALLOW_FILE_URLS": False, "OPEN_EXTERNAL_LINKS_IN_BROWSER": False})
+        self.assertNotIn("js_api", modulo.create_window.call_args.kwargs)
+        self.assertEqual([funcion.__name__ for funcion in falsa.expose.call_args.args], list(ventana.PETICIONES))
+        self.motor.Navigate.assert_not_called()
+        self.vista.CoreWebView2InitializationCompleted(SimpleNamespace(IsSuccess=True))
+        self.motor.Navigate.assert_called_once_with(direccion)
+        self.assertIsNone(falsa.native.browser.load_url("https://example.com"))
+        self.assertFalse(self.vista.AllowExternalDrop)
+        self.assertEqual([nombre for nombre, valor in vars(self.motor.Settings).items() if valor], ["IsNonClientRegionSupportEnabled"])
+        self.assertLessEqual(
+            {"AreDevToolsEnabled", "AreDefaultContextMenusEnabled", "AreBrowserAcceleratorKeysEnabled", "IsPasswordAutosaveEnabled"},
+            set(vars(self.motor.Settings)),
+        )
+        for suceso in (self.motor.NavigationStarting, self.motor.FrameNavigationStarting):
+            for uri, cancelada in ((direccion, False), ("file:///C:/otra.html", True), ("https://example.com", True), (direccion + "?x", True)):
+                navegacion = SimpleNamespace(Uri=uri, Cancel=False)
+                suceso(navegacion)
+                self.assertEqual(navegacion.Cancel, cancelada, uri)
+        self.assertEqual(len(self.motor.PermissionRequested), 1)
+        self.assertIsNone(marco._fallo)
+
+    def test_si_algo_falla_al_protegerla_se_cierra(self):
+        marco, falsa, _ = self.abrir()
+        self.vista.CoreWebView2InitializationCompleted(
+            SimpleNamespace(IsSuccess=False, InitializationException=SimpleNamespace(Message="sin WebView2")))
+        self.assertEqual(str(marco._fallo), "sin WebView2")
+        falsa.native.Close.assert_called_once_with()
+        self.motor.Navigate.assert_not_called()
+
+        marco, falsa, _ = self.abrir()
+        del self.motor.Settings
+        self.vista.CoreWebView2InitializationCompleted(SimpleNamespace(IsSuccess=True))
+        self.assertIsInstance(marco._fallo, AttributeError)
+        falsa.native.Close.assert_called_once_with()
+        self.motor.Navigate.assert_not_called()
+
+        with patch.object(ventana, "_proteger", side_effect=RuntimeError("primero")):
+            marco, falsa, _ = self.abrir()
+        falsa.native.Close.assert_called_once_with()
+        marco._abandonar(RuntimeError("después"))
+        self.assertEqual(str(marco._fallo), "primero")
+
+
+class PruebasPagina(TestCase):
+    """La página y Python deben usar los mismos nombres, y nada puede venir de internet."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.web = {archivo.name: archivo.read_text(encoding="utf-8") for archivo in ventana.PAGINA.parent.iterdir()}
+        cls.codigo = cls.web["app.js"] + cls.web["claude.js"]
+
+    def test_cada_elemento_que_busca_el_codigo_existe(self):
+        existentes = set(re.findall(r'id="([^"]+)"', self.web["index.html"]))
+        self.assertGreater(len(existentes), 30)
+        self.assertLessEqual(set(re.findall(r'\$\("([^"]+)"\)', self.codigo)), existentes)
+        for icono in (*CATEGORIAS, "tu", "claude", "respuesta", "modelo", "contexto"):
+            self.assertIn(f"i-{icono}", existentes)
+
+    def test_usa_los_mismos_nombres_que_python(self):
+        self.assertIn("const CATEGORIAS = " + json.dumps(list(CATEGORIAS), ensure_ascii=False), self.web["claude.js"])
+        for estado in ("trabajando", "pensando", "esperando", "reposo", "sin registros"):
+            self.assertIn(f'"{estado}": ', self.web["claude.js"])
+        for evento in ("encendido", "conectado", "desconectado", *proceso.FINALES):
+            self.assertRegex(self.web["app.js"], rf"\b{evento}: \"")
+        self.assertEqual(set(re.findall(r'data-zona="(\w+)"', self.web["index.html"])), set(ventana.ZONAS))
+        for modo in ("maximizada", "completa", "normal"):
+            self.assertIn(modo, self.codigo + self.web["estilo.css"])
+
+    def test_no_carga_nada_de_internet_ni_interpreta_textos_como_codigo(self):
+        politica = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', self.web["index.html"])[1]
+        self.assertEqual(politica.split("; "), [
+            "default-src 'none'", "script-src 'self' file:", "style-src 'self' file:", "base-uri 'none'", "form-action 'none'",
+        ])
+        self.assertNotRegex(self.web["index.html"], r"<script(?! src=)|<style|\son\w+=")
+        for nombre, contenido in self.web.items():
+            with self.subTest(archivo=nombre):
+                self.assertEqual(set(re.findall(r"https?://[^\"' )]+", contenido)) - {"http://www.w3.org/2000/svg"}, set())
+                self.assertNotRegex(contenido, r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(")
 
     def test_el_lanzador_y_el_icono_existen(self):
         lanzador = (proceso.RAIZ / "WorldMarketAI.cmd").read_text(encoding="ascii")
         self.assertIn("-m app.ventana", lanzador)
-        self.assertEqual((proceso.RAIZ / "app" / "icono.ico").read_bytes()[:4], b"\0\0\1\0")
+        self.assertEqual(ventana.ICONO.read_bytes()[:4], b"\0\0\1\0")
 
 
 class PruebasBot(IsolatedAsyncioTestCase):
@@ -249,6 +591,11 @@ class PruebasBot(IsolatedAsyncioTestCase):
         with patch.object(self.main, "mercado", mercado), patch.object(self.main.bot, "is_ready", return_value=False):
             await self.main.vigilar_bolsas.coro()
         mercado.actualizar.assert_awaited_once()
+
+    def test_el_bot_funciona_dentro_de_su_turno(self):
+        # Sin el `with`, el historial no sabría cómo termina cada encendido.
+        codigo = (proceso.RAIZ / "main.py").read_text(encoding="utf-8")
+        self.assertRegex(codigo, r"with turno:\s+bot\.run\(")
 
     async def test_al_arrancar_pone_en_marcha_las_dos_tareas(self):
         with patch.object(self.main.vigilar_apagado, "start") as apagado, patch.object(self.main.vigilar_bolsas, "start") as bolsas:

@@ -1,5 +1,16 @@
 # Historial de cambios
 
+## V0.6 · En desarrollo
+
+- **Aplicación nueva**, con pestañas a la izquierda, fondo de mercado en negro y azul, y nítida hasta 4K.
+- **Claude Actions** sustituye a «Claude en directo»: un flujo de nodos con las acciones, los agentes, la lista de tareas, el ritmo por minuto y el contexto en uso. Se puede filtrar por herramienta.
+- **Registro dentro de la aplicación:** historial de encendidos y apagados, con su duración y su motivo, y mensajes del bot con buscador y filtros.
+- Retirados los enlaces «Ver registro» y «Crear icono en el escritorio». Un icono ya creado sigue funcionando.
+- **Ventana completa:** se mueve, se estira por los bordes, se maximiza y se pone a pantalla completa (`F11`).
+- **Aplicación protegida:** solo puede mostrar su propia página, sin internet, y solo puede pedir diez acciones concretas a Python. Si una protección falla, se cierra en lugar de abrirse sin ella.
+- **Más resistente:** unos archivos dañados ya no impiden encender el bot, una reconexión no pone a cero el tiempo encendido y el registro cuenta los cierres bruscos en cuanto se abre la ventana.
+- Nueva dependencia: `pywebview`.
+
 ## V0.5 · 01/01/2027
 
 ### 01/01/2027 · Fuentes oficiales en lugar de Yahoo

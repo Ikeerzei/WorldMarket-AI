@@ -1,5 +1,15 @@
 # Hoja de ruta
 
+## V0.6 · En desarrollo
+
+Objetivo: el diseño de la aplicación. El bot no cambia.
+
+| Paso | Estado |
+| --- | --- |
+| 1. Aplicación nueva con pestañas, fondo de mercado, Claude Actions y registro | Hecho (01/01/2027) |
+| 2. Ventana completa (mover, estirar, maximizar, `F11`), revisión de errores y protección | Hecho (01/01/2027) |
+| 3. Ajustes del diseño hasta que Iker lo apruebe | Pendiente |
+
 ## V0.5 · Publicada el 01/01/2027
 
 Cada paso terminó validado y con su propio commit. La situación detallada de cada área está en [estado.md](estado.md).
@@ -30,5 +40,5 @@ Ideas sin compromiso; cada una necesita la aprobación de Iker antes de empezar.
 - Informes semanales y mensuales, e históricos comparados.
 - Relación entre acontecimientos, sectores y mercados.
 - Modelos predictivos más avanzados, siempre evaluados fuera de muestra.
-- **Aplicación de encendido con el diseño que elija Iker.** La vista «Claude en directo» ya existe (01/01/2027); podría añadirse otra igual para los pasos del bot: proveedores, cálculos y peticiones a la IA.
+- Otra vista de flujo para los pasos del bot: proveedores, cálculos y peticiones a la IA.
 - Alertas personalizadas, Telegram y panel web.
