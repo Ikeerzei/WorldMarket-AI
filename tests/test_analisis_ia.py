@@ -349,6 +349,10 @@ class PruebasRadar(TestCase):
                 self.assertEqual(entrada["a_favor"], "Sus ventas y sus beneficios crecen respecto a hace un año.")
                 self.assertTrue(entrada["riesgo"].startswith("Su precio es alto"))
 
+    def test_el_radar_tampoco_predice_la_direccion(self):
+        entrada, _ = self.valorar(a_favor="Sus ventas crecen con fuerza. La acción podría seguir subiendo.")
+        self.assertEqual(entrada["a_favor"], "Sus ventas crecen con fuerza.")
+
     def test_sin_una_explicacion_fiable_no_hay_valoracion(self):
         for motivo in ("Conviene vender ahora mismo.", ""):
             with self.subTest(motivo=motivo):

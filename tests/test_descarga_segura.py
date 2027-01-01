@@ -178,6 +178,18 @@ class DescargaPaginaTests(TestCase):
         self.assertIn("Redirección no permitida", registro.output[0])
         self.assertIn("503", registro.output[1])
 
+    def test_la_composicion_tiene_su_propio_limite_de_tamano_y_tiempo(self):
+        rechazo = descarga_segura.DescargaRechazada("sin conexión")
+        with (
+            patch.object(holdings_data, "leer_cache", return_value=None),
+            patch.object(holdings_data, "descargar_pagina", side_effect=rechazo) as descargar,
+            self.assertLogs(holdings_data.logger, "WARNING"),
+            self.assertRaises(RuntimeError),
+        ):
+            holdings_data.obtener_composicion()
+        for llamada in descargar.call_args_list:
+            self.assertEqual((llamada.kwargs["maximo"], llamada.kwargs["tiempo"]), (15 * 1024 * 1024, 30))
+
     def test_nav_usa_la_descarga_protegida_y_recupera_el_ultimo_guardado(self):
         guardado = {"fecha_referencia": "2024-06-07", "ultimo_valor": 100.0, "proveedor": "EODHD"}
         for ruta, motivo in {"/otro-sitio": "Redirección", "/enorme": "tamaño", "/caida": "503", "/nav": "JSON"}.items():

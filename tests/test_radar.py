@@ -270,6 +270,17 @@ class PruebasDatos(TestCase):
                     with self.assertRaisesRegex(ValueError, "Historial insuficiente"):
                         opportunities.analizar_activo("TEST", configuracion, precios, {})
 
+    def test_un_festivo_ajeno_no_exagera_las_oscilaciones(self):
+        hoy = datetime.now(opportunities.ZONA_HORARIA).date()
+        sesiones = [
+            s.date().isoformat() for s in sesiones_xams(cargar_calendario("XAMS"), hoy - timedelta(days=200), hoy)
+        ]
+        precios = {fecha: 100.0 * 1.01 ** i for i, fecha in enumerate(sesiones)}
+        propios = {fecha: precio for fecha, precio in precios.items() if fecha not in sesiones[-40:-20:5]}
+        with patch.object(opportunities, "obtener_cierres", return_value=propios):
+            resultado = opportunities.analizar_activo("TEST", ("Empresa", "Accion", "EUR"), precios, {})
+        self.assertAlmostEqual(resultado["volatilidad"], 0, places=6)
+
     def test_el_cambio_de_divisa_cubre_el_mismo_plazo_que_los_precios(self):
         with patch.object(opportunities, "obtener_cierres", return_value={datetime.now().date().isoformat(): 1.0}) as cierres, \
                 patch.object(opportunities, "analizar_activo", return_value={"senal_positiva": False}):
