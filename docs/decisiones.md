@@ -1,4 +1,4 @@
-# Decisiones de WorldMarketAI y sus motivos
+# Decisiones de WorldMarket AI y sus motivos
 
 Qué se decidió, por qué y qué se descartó. Las normas de trabajo están en [AGENTS.md](../AGENTS.md) y el estado actual en [estado.md](estado.md).
 

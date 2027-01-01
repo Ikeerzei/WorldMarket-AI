@@ -87,8 +87,8 @@ Necesitas [Python 3.13](https://www.python.org/downloads/) de 64 bits, [Git](htt
 **1. Descarga el proyecto y sus dependencias**
 
 ```powershell
-git clone https://github.com/Ikeerzei/WorldMarketAI.git
-cd WorldMarketAI
+git clone https://github.com/Ikeerzei/WorldMarket-AI.git
+cd WorldMarket-AI
 py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ollama pull qwen3:8b
@@ -178,6 +178,18 @@ data/         Datos locales, fuera de Git
 | [docs/roadmap.md](docs/roadmap.md) | Próximos pasos |
 | [CHANGELOG.md](CHANGELOG.md) | Cambios de cada versión |
 | [AGENTS.md](AGENTS.md) | Normas de desarrollo |
+
+## 🕰️ Versiones
+
+| Versión | Fecha | Qué aportó |
+| --- | --- | --- |
+| [**0.5**](https://github.com/Ikeerzei/WorldMarket-AI/releases/tag/v0.5) | 01/01/2027 | Fuentes oficiales, informes rediseñados, IA comprobada frase a frase, bolsas en vivo y aplicación de encendido |
+| [0.4](https://github.com/Ikeerzei/WorldMarket-AI/releases/tag/v0.4) | 09/12/2026 | Rediseño de los informes, más noticias y calendarios, y validación de la IA |
+| [0.3](https://github.com/Ikeerzei/WorldMarket-AI/releases/tag/v0.3) | 07/12/2026 | Modelo estadístico y análisis de las cuentas de las empresas |
+| [0.2](https://github.com/Ikeerzei/WorldMarket-AI/releases/tag/v0.2) | 07/12/2026 | Inteligencia artificial local, datos financieros y radar diario |
+| [0.1](https://github.com/Ikeerzei/WorldMarket-AI/releases/tag/v0.1) | 07/12/2026 | Primer bot de Discord con consultas financieras |
+
+El detalle de cada una está en el [historial de cambios](CHANGELOG.md).
 
 ## ⚠️ Aviso
 

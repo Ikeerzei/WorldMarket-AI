@@ -1,4 +1,4 @@
-# Estado real de WorldMarketAI
+# Estado real de WorldMarket AI
 
 Única fuente sobre qué funciona y con qué garantías. Actualizado el **01/01/2027**, versión V0.5. Lo pendiente se planifica en la [hoja de ruta](roadmap.md).
 
@@ -18,8 +18,8 @@
 | Movimiento normal de la bolsa | Sí | Sí | Sí | Rango a una semana, en dólares, que reúne 8 de cada 10 resultados pasados, comprobado fuera de muestra. El de un mes no se publica: su mejora no es segura. No predice la dirección |
 | Radar `!intact` | Sí | Sí | Sí | 11 de 11 empresas, en euros, con las cuentas oficiales de la SEC. La IA redacta sobre puntos decididos por Python y supera sus 4 casos fijos en unos 3 segundos. Una entrada favorable nunca se publica: falta comparar el precio con el de empresas parecidas. JPMorgan y Berkshire no se pueden evaluar: no declaran todas las cifras |
 | Persistencia | Sí | Sí | Sí | Última respuesta de cada proveedor, informes y radar del día |
-| Presentación de `!act` | Sí | Sí | Escritorio | Aprobada por Iker en ordenador el 31/12/2026. Falta verla en el móvil |
-| Presentación de `!intact` | Sí | Sí | Sí | Tres tarjetas con el estilo de `!act`: activo, lectura de la IA y empresa en cifras. Falta verla en el móvil |
+| Presentación de `!act` | Sí | Sí | Sí | Aprobada por Iker, en ordenador y en el móvil |
+| Presentación de `!intact` | Sí | Sí | Sí | Tres tarjetas con el estilo de `!act`: activo, lectura de la IA y empresa en cifras. Vista en ordenador y en el móvil |
 | Bolsas OPEN o CLOSED | Sí | Sí | Parcial | Visto CLOSED en los informes y en el perfil; falta ver el cambio a OPEN el lunes 04/01/2027. Horario oficial de Nueva York y Ámsterdam, con festivos y cierres anticipados. No detecta suspensiones extraordinarias. Actualiza mensajes y perfil con hasta 15 segundos de retraso |
 | Claude en directo | Sí | Sí | — | Vista animada de las acciones, los agentes y los pasos de Claude Code. Falta que Iker elija el diseño |
 | Aplicación de encendido | Sí | Sí | Sí | Enciende, conecta con la cuenta de Iker y apaga |

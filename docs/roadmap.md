@@ -12,12 +12,11 @@ Cada paso terminó validado y con su propio commit. La situación detallada de c
 | 4. Fuente del NAV | Hecho (01/01/2027): EODHD en lugar de FT Markets | Sustituir FT Markets por una fuente que permita el uso | NAV real desde la fuente nueva, con ISIN y divisa comprobados |
 | 5. Datos de mercado y radar | Hecho (01/01/2027): iShares, BCE, EODHD y SEC en lugar de Yahoo | Datos completos y de fuentes que permitan el uso | Casos corregidos, con pruebas y ejecución real |
 | 6. Predicciones | Hecho (01/01/2027): se estima cuánto se mueve la bolsa, no hacia dónde | Comparar con «siempre sube» y replantear el horizonte mensual | Evaluación fuera de muestra reproducible |
-| 7. Rediseño de Discord | Hecho en ordenador (01/01/2027). Falta que Iker lo vea en el móvil y el cambio a OPEN del lunes 04/01 | Informes claros, fáciles y profesionales, pensados para móvil | Diseño aprobado por Iker y comprobado en Discord |
+| 7. Rediseño de Discord | Hecho (01/01/2027), en ordenador y móvil. Falta ver el cambio a OPEN del lunes 04/01 | Informes claros, fáciles y profesionales, pensados para móvil | Diseño aprobado por Iker y comprobado en Discord |
 | 8. Pruebas finales y publicación | Hecho (01/01/2027) | Discord, proveedores, integración continua, seguridad y rendimiento | Todo validado y fusión en `main` autorizada por Iker |
 
 ## Pendiente de Iker
 
-- Ver los informes en el móvil.
 - Ver el cambio de CLOSED a OPEN el lunes 04/01/2027.
 
 ## Después de V0.5
