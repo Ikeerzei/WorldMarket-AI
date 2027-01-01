@@ -9,15 +9,15 @@
 | Área | Simulado | Real | Discord | Situación |
 | --- | :-: | :-: | :-: | --- |
 | Comandos y permisos | Sí | — | Sí | `!act`, `!intact` y `!ayuda` usados en el servidor de Iker |
-| Valor del fondo | Sí | Sí | Pendiente | 14,6927 € a 31/12/2026 desde EODHD, con ISIN, clase y divisa comprobados. Si faltan más de dos días laborables, se avisa. La hora de valoración no se publica |
-| Bolsa mundial | Sí | Sí | Pendiente | Valor oficial de IWDA desde 2009, 4.360 de 4.362 sesiones de Londres, en euros con el cambio del BCE. Semana, mes y año. Se publica al día siguiente |
-| Empresas que mueven la bolsa | Sí | Sí | Pendiente | 11 de 11 empresas, un 27 % del ETF. Cada precio se contrasta entre EODHD e iShares |
-| Noticias | Sí | Sí | Pendiente | Elige hasta tres, importantes y de temas distintos. Responden 19 de 19 fuentes y todas aportan noticias |
+| Valor del fondo | Sí | Sí | Sí | 14,6927 € a 31/12/2026 desde EODHD, con ISIN, clase y divisa comprobados. Si faltan más de dos días laborables, se avisa. La hora de valoración no se publica |
+| Bolsa mundial | Sí | Sí | Sí | Valor oficial de IWDA desde 2009, 4.360 de 4.362 sesiones de Londres, en euros con el cambio del BCE. Semana, mes y año. Se publica al día siguiente |
+| Empresas que mueven la bolsa | Sí | Sí | Sí | 11 de 11 empresas, un 27 % del ETF. Cada precio se contrasta entre EODHD e iShares |
+| Noticias | Sí | Sí | Sí | Elige hasta tres, importantes y de temas distintos. Responden 19 de 19 fuentes y todas aportan noticias |
 | Calendario económico | Sí | Sí | Sí | El calendario de BLS devuelve 403 y se usa su página oficial. El informe dice qué organismo no responde |
 | Análisis de la IA en `!act` | Sí | Sí | Sí | Cada texto se comprueba contra su fuente. Supera los 9 casos fijos en unos 10 segundos por análisis, o varias veces más si otros programas ocupan la memoria gráfica. Es un modelo pequeño: aún puede escribir una explicación floja o dejar un titular en inglés |
-| Movimiento normal de la bolsa | Sí | Sí | Pendiente | Rango a una semana, en dólares, que reúne 8 de cada 10 resultados pasados, comprobado fuera de muestra. El de un mes no se publica: su mejora no es segura. No predice la dirección |
-| Radar `!intact` | Sí | Sí | Pendiente | 11 de 11 empresas, en euros, con las cuentas oficiales de la SEC. La IA redacta sobre puntos decididos por Python y supera sus 4 casos fijos en unos 3 segundos. Una entrada favorable nunca se publica: falta comparar el precio con el de empresas parecidas. JPMorgan y Berkshire no se pueden evaluar: no declaran todas las cifras |
-| Persistencia | Sí | Sí | Pendiente | Última respuesta de cada proveedor, informes y radar del día |
+| Movimiento normal de la bolsa | Sí | Sí | Sí | Rango a una semana, en dólares, que reúne 8 de cada 10 resultados pasados, comprobado fuera de muestra. El de un mes no se publica: su mejora no es segura. No predice la dirección |
+| Radar `!intact` | Sí | Sí | Sí | 11 de 11 empresas, en euros, con las cuentas oficiales de la SEC. La IA redacta sobre puntos decididos por Python y supera sus 4 casos fijos en unos 3 segundos. Una entrada favorable nunca se publica: falta comparar el precio con el de empresas parecidas. JPMorgan y Berkshire no se pueden evaluar: no declaran todas las cifras |
+| Persistencia | Sí | Sí | Sí | Última respuesta de cada proveedor, informes y radar del día |
 | Presentación de `!act` | Sí | Sí | Escritorio | Aprobada por Iker en ordenador el 31/12/2026. Falta verla en el móvil |
 | Presentación de `!intact` | Sí | Sí | Sí | Tres tarjetas con el estilo de `!act`: activo, lectura de la IA y empresa en cifras. Falta verla en el móvil |
 | Bolsas OPEN o CLOSED | Sí | Sí | Parcial | Visto CLOSED en los informes y en el perfil; falta ver el cambio a OPEN el lunes 04/01/2027. Horario oficial de Nueva York y Ámsterdam, con festivos y cierres anticipados. No detecta suspensiones extraordinarias. Actualiza mensajes y perfil con hasta 15 segundos de retraso |

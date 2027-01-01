@@ -10,7 +10,7 @@
 - Las variaciones del fondo, la bolsa y las empresas usan las mismas fechas y se pueden comparar.
 - **Noticias:** responden y aportan las 19 fuentes. Tres (Banco de Japón, Banco de Canadá y BIS) no aportaban nada por su formato, y ahora sí. Retiradas BLS, el Banco de Australia, Attitude Small Caps e Investing.com; añadida BEA.
 - Si un proveedor falla, el informe sigue con su último dato y la fecha real. Un radar incompleto se muestra con un aviso en lugar de un error.
-- La IA ya no comenta una bajada de tipos que la noticia no menciona.
+- La IA ya no comenta una bajada de tipos que la noticia no menciona ni contradice las oscilaciones de la bolsa. Si su resumen no es fiable, se muestra la descripción escrita por el bot.
 - **Claude en directo**: la aplicación puede abrir una vista animada con lo que hace Claude Code en el proyecto. Lee los registros locales, sin gastar tokens.
 - README nuevo. Eliminadas la dependencia `yfinance` y el código que dejó de usarse.
 

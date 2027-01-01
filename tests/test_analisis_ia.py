@@ -96,6 +96,30 @@ class PruebasAnalisisMercado(TestCase):
         analisis, _ = self.analizar([noticia()], Redactar=malo)
         self.assertEqual({d["apartado"] for d in analisis["descartes"]}, {"motivo A", "resumen 1", "en_contra"})
 
+    def test_el_resumen_no_contradice_las_oscilaciones_de_la_bolsa(self):
+        def rechazada(frase, nivel):
+            return motivo_de_rechazo(frase, f"La bolsa mundial apenas cambia. Sus oscilaciones recientes son {nivel}.", tipo="resumen")
+
+        for frase, nivel, valida in (
+            ("La bolsa mundial ha tenido pequeñas fluctuaciones recientes.", "mayores de lo habitual", False),
+            ("La bolsa mundial se mueve con oscilaciones muy leves.", "mayores de lo habitual", False),
+            ("La bolsa mundial baja ligeramente, con más fluctuaciones.", "mayores de lo habitual", True),
+            ("La bolsa mundial sube ligeramente y sus movimientos son más bruscos.", "mayores de lo habitual", True),
+            ("La bolsa mundial sube con fuertes oscilaciones.", "menores de lo habitual", False),
+            ("La bolsa mundial sube con pocas oscilaciones.", "menores de lo habitual", True),
+            ("La bolsa mundial sube con más volatilidad.", "similares a las habituales", False),
+            ("La bolsa mundial sube y sus oscilaciones son normales.", "similares a las habituales", True),
+        ):
+            with self.subTest(frase=frase, nivel=nivel):
+                motivo = rechazada(frase, nivel)
+                self.assertEqual(motivo, None if valida else "contradice las oscilaciones de la bolsa")
+
+    def test_sin_una_frase_fiable_sobre_la_bolsa_el_resumen_usa_la_nuestra(self):
+        hechos = {"BOLSA": "La bolsa mundial apenas cambia en la última semana. Sus oscilaciones recientes son mayores de lo habitual."}
+        malo = borrador(resumen="La bolsa mundial tiene pequeñas fluctuaciones. Los inversores siguen los tipos de interés.")
+        analisis, _ = self.analizar([noticia()], hechos, Redactar=malo)
+        self.assertEqual(analisis["resumen"], f"{hechos['BOLSA']} Los inversores siguen los tipos de interés.")
+
     def test_la_ayuda_y_el_riesgo_siguen_el_sentido_de_la_noticia(self):
         actas = noticia(titulo="Bond yields inch lower as investors assess Fed minutes", resumen="Officials see more hikes.")
         for texto, valido in (

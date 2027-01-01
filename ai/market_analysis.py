@@ -225,7 +225,10 @@ def analizar_mercado(publicaciones, hechos):
     for noticia in analisis["noticias"]:
         if any(_repite(noticia["por_que_importa"], aceptadas.get(apartado)) for apartado in ("a_favor", "en_contra")):
             noticia["por_que_importa"] = None
-    analisis["resumen"] = " ".join(frase for clave, frase in aceptadas.items() if clave.startswith("resumen")) or None
+    resumen = [frase for clave, frase in aceptadas.items() if clave.startswith("resumen")]
+    if "BOLSA" in hechos and not any("bolsa" in frase.casefold() for frase in resumen):
+        resumen.insert(0, hechos["BOLSA"])  # Escrito por Python: la lectura no se queda sin lo principal.
+    analisis["resumen"] = " ".join(resumen) or None
     for apartado in ("a_favor", "en_contra"):
         if apartado in aceptadas:
             analisis[apartado] = {

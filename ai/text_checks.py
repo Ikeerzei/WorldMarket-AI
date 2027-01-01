@@ -70,6 +70,22 @@ FRUSTRADO = re.compile(
 # Una frase que habla de la noticia concreta y no de lo que suele ocurrir.
 SOBRE_LA_NOTICIA = re.compile(r"(?:esto|eso|ello)\b")
 
+# Las oscilaciones de la bolsa van en palabras: «mayores», «menores» o «similares» a lo habitual.
+_OSCILACION = r"(?:fluctuacion(?:es)?|oscilacion(?:es)?|movimientos?|volatilidad)"
+
+
+def _con_tamano(palabras):
+    return re.compile(rf"\b(?:{palabras}) (?:\w+ )?{_OSCILACION}\b|\b{_OSCILACION} (?:\w+ ){{0,3}}(?:{palabras})\b")
+
+
+OSCILACIONES_PEQUENAS = _con_tamano(r"pequen[oa]s?|leves?|liger[oa]s?|poc[oa]s?|suaves?|menor(?:es)?|menos|minim[oa]s?")
+OSCILACIONES_GRANDES = _con_tamano(r"grandes?|fuertes?|brusc[oa]s?|intens[oa]s?|mayor(?:es)?|mas|much[oa]s?")
+OSCILACIONES_INCOMPATIBLES = (
+    ("oscilaciones recientes son mayores", OSCILACIONES_PEQUENAS),
+    ("oscilaciones recientes son menores", OSCILACIONES_GRANDES),
+    ("oscilaciones recientes son similares", OSCILACIONES_GRANDES),
+)
+
 # El sentido de un movimiento de tipos debe coincidir con el de la noticia. No basta con que
 # aparezca «lower» o «cut»: puede referirse a los bonos o a la producción de petróleo.
 _TIPOS = r"(?:\w+ ){0,3}(?:rates?|borrowing costs|tipos)"
@@ -284,6 +300,10 @@ def motivo_de_rechazo(texto, fuente, *, noticia=None, tipo="titular", papel=None
     for afirmado, respaldo in SENTIDO_TIPOS:
         if afirmado.search(del_caso) and not respaldo.search(publicado):
             return "cambia el sentido de los tipos de interés"
+    if tipo == "resumen" and any(
+        hecho in original and contrario.search(escrito.casefold()) for hecho, contrario in OSCILACIONES_INCOMPATIBLES
+    ):
+        return "contradice las oscilaciones de la bolsa"
     for entidad in ENTIDADES:
         encontrada = entidad.search(escrito) or entidad.search(escrito.casefold())
         if encontrada and not (entidad.search(original) or entidad.search(original.casefold())):
