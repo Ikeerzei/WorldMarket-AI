@@ -43,6 +43,10 @@ def informe(**cambios):
                 "mensual": {"variacion": 0.8, "fecha_base": "2026-12-01", "fecha_final": "2026-12-29"},
             },
         },
+        "movimiento_normal": {"fecha_base": "2026-12-29", "plazos": {
+            "semana": {"estado": "publicable", "inferior_pct": -3.17, "superior_pct": 3.42},
+            "mes": {"estado": "publicable", "inferior_pct": -5.22, "superior_pct": 7.27},
+        }},
         "empresas": {
             "periodo_analizado": ["2026-12-28", "2026-12-29"],
             "mayores_subidas": [{"nombre": "APPLE", "contribucion_pp": 0.1}],
@@ -92,6 +96,25 @@ class PruebasTarjetas(TestCase):
             "Sesión del 29/12: suben Apple; bajan Nvidia",
             "*Referencia: ETF IWDA, que sigue el mismo índice*",
         ])
+
+    def test_el_movimiento_normal_es_un_rango_y_no_una_direccion(self):
+        nombre = "📏 Movimiento normal de la bolsa"
+        self.assertEqual(campos(crear_informe_mercado(informe())[0])[nombre].split("\n"), [
+            "Próxima semana · entre **−3,2 %** y **+3,4 %**",
+            "Próximo mes · entre **−5,2 %** y **+7,3 %**",
+            "*Desde el cierre del 29/12. Reúne 8 de cada 10 resultados pasados; no indica si subirá o bajará.*",
+        ])
+        plazos = informe()["movimiento_normal"]["plazos"]
+        solo_semana = {"fecha_base": "2026-12-29", "plazos": {**plazos, "mes": {"estado": "abstencion", "motivo": "no es estable"}}}
+        texto = campos(crear_informe_mercado(informe(movimiento_normal=solo_semana))[0])[nombre]
+        self.assertIn("Próxima semana", texto)
+        self.assertNotIn("Próximo mes", texto)
+        ninguno = {"fecha_base": "2026-12-29", "plazos": {clave: {"estado": "abstencion"} for clave in plazos}}
+        atrasado = {**informe()["tendencias"], "ultima_sesion_esperada": "2027-01-29"}
+        for cambios in ({"movimiento_normal": ninguno}, {"movimiento_normal": {"estado": "abstencion"}},
+                        {"movimiento_normal": None}, {"movimiento_normal": {"plazos": plazos}}, {"tendencias": atrasado}):
+            with self.subTest(cambios=cambios):
+                self.assertNotIn(nombre, campos(crear_informe_mercado(informe(**cambios))[0]))
 
     def test_un_historico_de_bolsa_atrasado_no_parece_actual(self):
         def con_final(final):

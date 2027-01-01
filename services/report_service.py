@@ -7,9 +7,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from services.economic_calendar import obtener_calendario_economico
-from analysis.backtesting import ejecutar_backtest
-from analysis.predictions import generar_estadisticas
-from analysis.quant_forecast import evaluar_pronostico_iwda
+from analysis.quant_forecast import estimar_movimiento_normal
 from analysis.opportunities import buscar_oportunidades_con_fundamentales
 from services.calendar_data import (
     cargar_calendario,
@@ -586,35 +584,16 @@ def generar_informe(incluir_oportunidades=False):
             errores
         )
 
-    # ESTADISTICAS PREDICTIVAS
+    # RANGO DE MOVIMIENTO NORMAL
 
-    estadisticas = None
-    pronostico_cuantitativo = None
+    movimiento_normal = None
 
-    if historial:
-        estadisticas = ejecutar_servicio(
-            "Modelo estadistico",
-            lambda: generar_estadisticas(historial),
-            errores
-        )
+    if historial and not incluir_oportunidades:
+        def calcular_movimiento_normal():
+            sesiones = sesiones_xams(cargar_calendario("XAMS"), historial["fechas"][0], historial["fechas"][-1])
+            return estimar_movimiento_normal(historial, [sesion.date().isoformat() for sesion in sesiones])
 
-        if not incluir_oportunidades:
-            def calcular_pronostico_cuantitativo():
-                fechas = historial.get("fechas") or []
-                sesiones_esperadas = None
-                if fechas:
-                    calendario_xams = cargar_calendario("XAMS")
-                    sesiones_esperadas = [
-                        sesion.date().isoformat()
-                        for sesion in sesiones_xams(calendario_xams, fechas[0], fechas[-1])
-                    ]
-                return evaluar_pronostico_iwda(historial, sesiones_esperadas=sesiones_esperadas)
-
-            pronostico_cuantitativo = ejecutar_servicio(
-                "Motor predictivo cuantitativo",
-                calcular_pronostico_cuantitativo,
-                errores,
-            )
+        movimiento_normal = ejecutar_servicio("Movimiento normal", calcular_movimiento_normal, errores)
 
     # PREPARAR EVIDENCIAS
 
@@ -681,40 +660,6 @@ def generar_informe(incluir_oportunidades=False):
                 "datos": fundamentales
             })
 
-    # EVIDENCIAS ESTADISTICAS
-
-    if estadisticas:
-        evidencias.append({
-            "id": "ESTADISTICA",
-            "tipo": "Analisis estadistico historico",
-            "datos": estadisticas
-        })
-
-    if pronostico_cuantitativo:
-        evidencias.append({
-            "id": "PREDICCION",
-            "tipo": "Evaluacion cuantitativa fuera de muestra de IWDA",
-            "datos": pronostico_cuantitativo,
-        })
-
-    # BACKTESTING
-
-    backtest = None
-
-    if historial:
-        backtest = ejecutar_servicio(
-            "Backtesting estadistico",
-            lambda: ejecutar_backtest(historial),
-            errores
-        )
-
-    if backtest:
-        evidencias.append({
-            "id": "BACKTEST",
-            "tipo": "Evaluacion historica del modelo",
-            "datos": backtest
-        })
-
     # ACONTECIMIENTOS ECONOMICOS
 
     if calendario_economico:
@@ -772,12 +717,10 @@ def generar_informe(incluir_oportunidades=False):
         } if calendario is not None else None,
         "calendario_economico": calendario_economico,
         "tendencias": tendencias,
-        "estadisticas": estadisticas,
-        "pronostico_cuantitativo": pronostico_cuantitativo,
+        "movimiento_normal": movimiento_normal,
         "empresas": empresas,
         "oportunidades": oportunidades,
         "fundamentales": fundamentales,
-        "backtest": backtest,
         "noticias_recopiladas": (
             noticias["total_recopiladas"]
             if noticias else None

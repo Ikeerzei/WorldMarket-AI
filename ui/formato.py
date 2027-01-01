@@ -26,10 +26,10 @@ def numero_valido(valor):
     return isinstance(valor, (int, float)) and not isinstance(valor, bool) and math.isfinite(valor)
 
 
-def formato_porcentaje(valor):
+def formato_porcentaje(valor, decimales=2):
     if not numero_valido(valor):
         return "No disponible"
-    return f"{valor:+.2f}".replace("-", "−").replace(".", ",") + " %"
+    return f"{valor:+.{decimales}f}".replace("-", "−").replace(".", ",") + " %"
 
 
 def formato_precio(valor, divisa="EUR"):

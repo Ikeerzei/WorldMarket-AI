@@ -43,7 +43,7 @@ Reglas actuales:
 ## IWDA y calendario
 
 - Los precios vienen de Yahoo mediante `yfinance`. El histórico se pide ajustado y excluye el día en curso.
-- Las sesiones se comprueban con `exchange_calendars` (XAMS). Una rentabilidad solo se calcula si no falta ninguna sesión de su periodo.
+- Las sesiones se comprueban con `exchange_calendars` (XAMS). Una rentabilidad compara el primer y el último cierre de su periodo: que Yahoo no dé una sesión intermedia no la altera. Si falta la inicial se usa la anterior, y la fecha mostrada lo refleja; si faltan dos seguidas, no se publica. Para la volatilidad no se cuenta el salto de un hueco. Ningún precio ausente se rellena.
 - `!act` admite hasta cuatro días de retraso del proveedor y lo avisa. Más allá, el dato no se muestra ni se da a la IA como «la última semana».
 - **OPEN o CLOSED** se calcula con el horario oficial de Nueva York (la mayor parte del índice) y Ámsterdam (donde cotiza IWDA). Se nombran por su ciudad: otras bolsas europeas tienen festivos distintos, como Fráncfort el 31 de diciembre. El fondo Fidelity no abre ni cierra: tiene un valor al día. Cada línea dice hasta cuándo vale, para que un mensaje siga siendo cierto aunque el bot esté apagado y no pueda actualizarlo.
 - El 31/12/2015 fue festivo según [Euronext](https://www.euronext.com/en/trading/trading-hours-holidays), aunque la librería lo marca como sesión; está corregido en `calendar_data.py`.
@@ -89,14 +89,24 @@ Reglas actuales:
 
 Tres tarjetas en un mensaje, para distinguir de un vistazo lo observado, lo interpretado y la actualidad. Lo primero es el fondo, o el activo del radar, y su valor. No se repiten conclusiones ni aparecen códigos internos, y cada noticia enlaza a su fuente desde el titular.
 
-## Previsión cuantitativa
+## Previsión: cuánto se mueve la bolsa, no hacia dónde
 
-`analysis/quant_forecast.py` evalúa IWDA a 5 y 20 sesiones: media expansiva de retornos no solapados, avance cronológico y comparación con «sin cambio». Publica solo con identidad y sesiones completas, al menos 100 evaluaciones y mejora estable. No se ha detectado uso de información futura.
+**No se predice si subirá o bajará.** El modelo anterior decía siempre «sube» y acertaba exactamente lo mismo que no tener modelo: 61,7 % a una semana y 65,9 % a un mes. Se retiró el 01/01/2027, junto con las estadísticas y pruebas que calculaba en cada informe sin que se vieran.
 
-Límites conocidos:
+**Sí se estima su movimiento normal** (`analysis/quant_forecast.py`), porque los periodos agitados y los tranquilos se agrupan:
 
-- **Referencia demasiado fácil.** A una semana acierta el 59,09 % de las veces, exactamente igual que decir siempre «sube».
-- **El mensual no puede cumplir la condición.** Con el histórico actual reúne 66 evaluaciones y no llegaría a 100 hasta alrededor de 2035.
+- El rango reúne 8 de cada 10 resultados pasados de IWDA, a 5 y 20 sesiones, ajustados a lo movida que está la bolsa. La volatilidad usa el decaimiento clásico de 0,94, elegido antes de evaluar.
+- Se compara con el mismo rango sin ajustar, en fechas que el cálculo no había visto y desde todas las sesiones: al empezar la cuenta en un solo día, el resultado mensual cambiaba según cuál fuera.
+- Solo se publica si reúne entre el 75 % y el 85 % de los resultados y mejora al menos un 1 % incluso en el caso desfavorable. Se comprueba en cada informe, así que puede dejar de aparecer.
+
+| Medido el 01/01/2027 | Resultados dentro del rango | Mejora (95 % de confianza) | Se publica |
+| --- | --- | --- | --- |
+| Una semana | 80,9 % | 4,8 % (de 1,9 % a 8,2 %) | Sí |
+| Un mes | 80,6 % | 5,1 % (de 0,2 % a 10,6 %) | No: la mejora podría ser casualidad |
+
+El 80 % se cumple en conjunto. En épocas muy tranquilas el rango semanal ha reunido algo menos (74 %) y en las muy agitadas algo más (85 %); por eso la tarjeta no promete ese acierto para cada momento.
+
+`tools/evaluar_prevision.py` repite la medición con datos reales.
 
 ## Persistencia
 

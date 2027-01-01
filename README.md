@@ -113,7 +113,7 @@ GitHub Actions repite las pruebas en cada push a `v0.5-dev` y `main`. El resulta
 main.py       Bot y comandos
 app/          Ventana para encender y apagar el bot
 services/     Proveedores, calendarios y generación del informe
-analysis/     Noticias, tendencias, oportunidades y previsión
+analysis/     Noticias, tendencias, oportunidades y movimiento normal de la bolsa
 ai/           Preparación de evidencias, Qwen y validación de su respuesta
 database/     SQLite y radar diario
 ui/           Presentación en Discord

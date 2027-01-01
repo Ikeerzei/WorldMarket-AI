@@ -1,5 +1,7 @@
 import importlib
 import json
+import math
+import random
 import tempfile
 import traceback
 from contextlib import ExitStack
@@ -782,7 +784,7 @@ class PruebasInformeMercado(TestCase):
         with patch.dict("os.environ", entorno), patch("dotenv.load_dotenv", return_value=False):
             cls.informes = importlib.import_module("services.report_service")
 
-    def generar(self, *, falla_ollama=False, incluir_oportunidades=False, activo=None):
+    def generar(self, *, falla_ollama=False, incluir_oportunidades=False, activo=None, historial=None):
         corte = instante("2024-06-10T15:25:00Z")
         generacion = instante("2024-06-10T15:40:00Z")
         calendario = calendario_xams("2024-06-10", abierto=True)
@@ -846,7 +848,8 @@ class PruebasInformeMercado(TestCase):
                     "tipo_dato": "NAV diario de Fidelity consultado en EODHD",
                 }
             ))
-            for nombre in ("obtener_historial_msci", "obtener_impacto_empresas", "contrastar_noticias",
+            contextos.enter_context(patch.object(self.informes, "obtener_historial_msci", return_value=historial))
+            for nombre in ("obtener_impacto_empresas", "contrastar_noticias",
                            "guardar_historial", "guardar_noticias"):
                 contextos.enter_context(patch.object(self.informes, nombre, return_value=None))
             contextos.enter_context(patch.object(
@@ -897,6 +900,33 @@ class PruebasInformeMercado(TestCase):
                     self.assertIn("no está disponible", tarjetas[1].description)
                 else:
                     self.assertEqual(tarjetas[1].description, "La bolsa mundial apenas cambia.")
+
+    def test_el_informe_incluye_el_movimiento_normal_de_la_bolsa(self):
+        sesiones = [
+            sesion.date().isoformat()
+            for sesion in calendar_data.sesiones_xams(calendar_data.cargar_calendario("XAMS"), "2010-01-04", "2024-06-07")
+        ]
+        ausente = sesiones[2000]
+        azar = random.Random(1)
+        precios = [100.0]
+        for i in range(1, len(sesiones)):
+            precios.append(precios[-1] * math.exp(azar.gauss(0, 0.004 if (i // 120) % 2 else 0.016)))
+        filas = [(fecha, precio) for fecha, precio in zip(sesiones, precios) if fecha != ausente]
+        historial = {
+            "ticker": "IWDA.AS", "divisa": "EUR", "ajustado": True, "corte": "2024-06-10T15:25:00+00:00",
+            "fechas": [fecha for fecha, _ in filas], "precios": [precio for _, precio in filas],
+            "fecha_inicio": "04/01/2010", "fecha": "07/06/2024", "sesiones_disponibles": len(filas),
+            "fuente": "https://example.com/iwda",
+        }
+        informe, _ = self.generar(historial=historial)
+        self.assertEqual(informe["errores"], [])
+        self.assertEqual(informe["movimiento_normal"]["sesiones_ausentes"], 1)
+        self.assertEqual(informe["movimiento_normal"]["plazos"]["semana"]["estado"], "publicable")
+        campos = {campo.name: campo.value for campo in crear_informe_mercado(informe)[0].fields}
+        self.assertIn("Próxima semana · entre", campos["📏 Movimiento normal de la bolsa"])
+        self.assertIn("Desde el cierre del 07/06", campos["📏 Movimiento normal de la bolsa"])
+        self.assertIn("Último año", campos["🌍 Bolsa mundial"])
+        self.assertIsNone(self.generar(historial=historial, incluir_oportunidades=True)[0]["movimiento_normal"])
 
     def test_el_radar_solo_consulta_la_ia_si_hay_un_activo(self):
         informe, leido = self.generar(incluir_oportunidades=True)

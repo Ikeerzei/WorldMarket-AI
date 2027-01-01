@@ -31,7 +31,7 @@ Si un documento contradice al código, manda el código: comprueba y corrige el 
 | `services/market_data.py`, `fidelity_nav.py` | NAV de Fidelity (API de EODHD, con ISIN, clase y divisa comprobados), IWDA (Yahoo) y último NAV guardado |
 | `services/descarga_segura.py` | Descarga con límites de red para los RSS y el NAV |
 | `services/` (resto) | Composición (iShares), cotizaciones y fundamentales (Yahoo), RSS y calendarios |
-| `analysis/` | Reglas deterministas: noticias, eventos, tendencias, oportunidades, valoración y previsión cuantitativa |
+| `analysis/` | Reglas deterministas: noticias, eventos, tendencias, oportunidades, valoración y rango de movimiento normal |
 | `analysis/market_insights.py` | Elige las noticias y citas de `!act` y describe la bolsa en palabras |
 | `analysis/radar_insights.py` | Puntos a favor y en contra del activo de `!intact`, en palabras |
 | `ai/market_analysis.py` | Análisis de `!act`: clasificar, redactar y verificar |
@@ -42,6 +42,7 @@ Si un documento contradice al código, manda el código: comprueba y corrige el 
 | `ui/` | Tarjetas, formato común, paginación y límites de Discord. `mercado_en_vivo.py` mantiene OPEN o CLOSED al día |
 | `tools/validar_real.py` | Ejecuta `!act` o `!intact` reales sin Discord ni datos de Iker |
 | `tools/evaluar_ia.py` | Mide la IA de `!act` o `!intact` con los casos fijos de `tests/casos_ia.json` y `tests/casos_radar.json` |
+| `tools/evaluar_prevision.py` | Mide con datos reales qué se puede prever de la bolsa |
 | `tests/` | Pruebas `unittest`, incluido el diagnóstico general |
 
 `!act`: `main.py` → `report_service.py` → proveedores → `analysis/` → evidencias → `ai/` → `ui/report_embed.py`. `!intact` devuelve el radar guardado hoy o lo genera con el mismo servicio.

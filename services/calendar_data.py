@@ -18,6 +18,7 @@ FUENTE_CALENDARIO = (
 # The bundled XAMS calendar marks 2015-12-31 as a session, while Euronext's
 # published 2015 holiday calendar lists it as New Year's Eve closure.
 CIERRES_XAMS_HISTORICOS = frozenset({"2015-12-31"})
+INICIO_CALENDARIO = "2009-01-01"
 
 
 # MERCADOS DISPONIBLES
@@ -70,8 +71,11 @@ BOLSAS_VISIBLES = {"XNYS": "Nueva York", "XAMS": "Ámsterdam"}
 def cargar_calendario(codigo):
     import exchange_calendars
 
+    # Sin inicio, la librería solo cubre los últimos veinte años y dejaría fuera el
+    # comienzo del histórico de IWDA (septiembre de 2009).
     return exchange_calendars.get_calendar(
-        codigo
+        codigo,
+        start=INICIO_CALENDARIO
     )
 
 

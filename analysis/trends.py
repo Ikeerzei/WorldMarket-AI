@@ -3,7 +3,7 @@ import math
 import statistics
 from datetime import datetime, timedelta
 
-from services.calendar_data import cargar_calendario
+from services.calendar_data import cargar_calendario, sesiones_xams
 from services.market_data import MSCI_WORLD_ETF, ZONA_HORARIA_ETF, obtener_historial_msci
 
 
@@ -11,6 +11,7 @@ from services.market_data import MSCI_WORLD_ETF, ZONA_HORARIA_ETF, obtener_histo
 
 UMBRAL_LATERAL = 0.10
 PERIODOS_RENTABILIDAD = {"semanal": 5, "mensual": 20, "anual": 252}
+MAX_SESIONES_ANTES = 1
 logger = logging.getLogger(__name__)
 
 
@@ -35,59 +36,69 @@ def clasificar_tendencia(variacion):
 
 # CALCULAR VOLATILIDAD HISTÓRICA
 
-def calcular_volatilidad(precios):
-    rendimientos = []
+def calcular_volatilidad(precios, consecutivos=None):
+    """`consecutivos[i]` indica si no falta ninguna sesión entre el precio i y el anterior.
 
-    for i in range(1, len(precios)):
-        rendimiento = (
-            precios[i] / precios[i - 1]
-        ) - 1
+    El salto de un hueco reúne el movimiento de varios días: contarlo como uno exagera la volatilidad.
+    """
+    rendimientos = [
+        precios[i] / precios[i - 1] - 1
+        for i in range(1, len(precios))
+        if consecutivos is None or consecutivos[i]
+    ]
+    return statistics.stdev(rendimientos) * math.sqrt(252) * 100
 
-        rendimientos.append(rendimiento)
 
-    volatilidad = (
-        statistics.stdev(rendimientos)
-        * math.sqrt(252)
-        * 100
-    )
-
-    return volatilidad
+def sesiones_consecutivas(fechas, calendario):
+    """Para cada fecha, si la anterior de la lista es la sesión XAMS inmediatamente previa."""
+    orden = {
+        sesion.date().isoformat(): numero
+        for numero, sesion in enumerate(sesiones_xams(calendario, fechas[0], fechas[-1]))
+    }
+    return [False] + [
+        fecha in orden and anterior in orden and orden[fecha] - orden[anterior] == 1
+        for anterior, fecha in zip(fechas, fechas[1:])
+    ]
 
 
 def calcular_rentabilidades_iwda(datos, *, calendario=None):
-    """Compara cierres ajustados contiguos de la misma serie XAMS en EUR."""
+    """Compara dos cierres ajustados de la misma serie, contando el plazo en sesiones XAMS.
+
+    Que falte una sesión intermedia no altera la rentabilidad entre los extremos. Si la que
+    falta es la inicial, se usa la sesión anterior y la fecha base lo refleja.
+    """
     fechas = datos.get("fechas") or []
     precios = datos["precios"]
     if (
         datos.get("ticker") != MSCI_WORLD_ETF
         or datos.get("divisa") != "EUR"
         or datos.get("ajustado") is not True
+        or not fechas
         or len(fechas) != len(precios)
-        or len(fechas) <= min(PERIODOS_RENTABILIDAD.values())
     ):
         return {}
 
     if calendario is None:
         calendario = cargar_calendario("XAMS")
+    sesiones = [sesion.date().isoformat() for sesion in sesiones_xams(calendario, fechas[0], fechas[-1])]
+    if sesiones[-1:] != fechas[-1:]:
+        return {}
+
+    cierres = dict(zip(fechas, precios))
     rentabilidades = {}
-    for periodo, sesiones in PERIODOS_RENTABILIDAD.items():
-        if len(fechas) <= sesiones:
-            continue
-        try:
-            ventana = calendario.sessions_window(fechas[-1], -(sesiones + 1))
-        except ValueError:
-            continue
-        esperadas = [sesion.date().isoformat() for sesion in ventana]
-        if fechas[-(sesiones + 1):] != esperadas:
+    for periodo, plazo in PERIODOS_RENTABILIDAD.items():
+        candidatas = sesiones[-(plazo + 1 + MAX_SESIONES_ANTES):-plazo]
+        base = next((fecha for fecha in reversed(candidatas) if fecha in cierres), None)
+        if len(sesiones) <= plazo or base is None:
             continue
 
-        variacion = calcular_variacion(precios[-(sesiones + 1)], precios[-1])
+        variacion = calcular_variacion(cierres[base], precios[-1])
         if math.isfinite(variacion):
             rentabilidades[periodo] = {
                 "variacion": variacion,
-                "fecha_base": esperadas[0],
-                "fecha_final": esperadas[-1],
-                "sesiones": sesiones,
+                "fecha_base": base,
+                "fecha_final": fechas[-1],
+                "sesiones": len(sesiones) - 1 - sesiones.index(base),
             }
     return rentabilidades
 
@@ -146,21 +157,21 @@ def analizar_tendencias(datos=None):
 
     # VOLATILIDAD
 
-    resultados["volatilidad_anualizada"] = (
-        calcular_volatilidad(precios[-21:])
-    )
+    calendario = consecutivos = None
+    if datos.get("ticker") == MSCI_WORLD_ETF:
+        try:
+            calendario = cargar_calendario("XAMS")
+            consecutivos = sesiones_consecutivas(datos["fechas"], calendario)
+        except (ImportError, OSError, RuntimeError, ValueError):
+            calendario = None
+            logger.warning("Calendario XAMS no disponible para contrastar el histórico de IWDA")
 
-    if len(precios) >= 253:
-        resultados["volatilidad_ultimo_ano"] = (
-            calcular_volatilidad(precios[-253:])
-        )
+    def volatilidad(observaciones):
+        return calcular_volatilidad(precios[-observaciones:], consecutivos and consecutivos[-observaciones:])
 
-    else:
-        resultados["volatilidad_ultimo_ano"] = None
-
-    resultados["volatilidad_historica"] = (
-        calcular_volatilidad(precios)
-    )
+    resultados["volatilidad_anualizada"] = volatilidad(21)
+    resultados["volatilidad_ultimo_ano"] = volatilidad(253) if len(precios) >= 253 else None
+    resultados["volatilidad_historica"] = volatilidad(len(precios))
 
     # MAYOR CAÍDA DESDE UN MÁXIMO HISTÓRICO
 
@@ -194,8 +205,7 @@ def analizar_tendencias(datos=None):
             corte=datos.get("corte"),
             rentabilidades={},
         )
-        try:
-            calendario = cargar_calendario("XAMS")
+        if calendario is not None:
             resultados["rentabilidades"] = calcular_rentabilidades_iwda(datos, calendario=calendario)
             if resultados["corte"]:
                 corte = datetime.fromisoformat(resultados["corte"])
@@ -203,7 +213,5 @@ def analizar_tendencias(datos=None):
                     anterior = corte.astimezone(ZONA_HORARIA_ETF).date() - timedelta(days=1)
                     sesion = calendario.date_to_session(anterior.isoformat(), direction="previous")
                     resultados["ultima_sesion_esperada"] = sesion.date().isoformat()
-        except (ImportError, OSError, RuntimeError, ValueError):
-            logger.warning("Calendario XAMS no disponible para contrastar el histórico de IWDA")
 
     return resultados

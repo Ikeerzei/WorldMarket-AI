@@ -51,60 +51,6 @@ class PruebasDiagnostico(TestCase):
 
         assert abs(rendimiento - 10) < 0.0001
 
-    def test_predicciones(self):
-        from analysis.predictions import generar_estadisticas
-        from analysis.backtesting import ejecutar_backtest
-
-        datos = {
-            "precios": [
-                100 + i
-                for i in range(400)
-            ],
-            "fechas": [
-                (
-                    date(2020, 1, 1)
-                    + timedelta(days=i)
-                ).isoformat()
-                for i in range(400)
-            ],
-            "fuente": "Datos de prueba"
-        }
-
-        estadisticas = generar_estadisticas(datos)
-
-        backtest = ejecutar_backtest(datos)
-
-        assert (
-            estadisticas["resultados"]["proxima_sesion"]
-            ["historico_general"]["frecuencia_subidas_pct"]
-            == 100
-        )
-
-        assert (
-            backtest["resultados"]["proxima_sesion"]
-            ["precision_pct"] == 100
-        )
-
-        from analysis.quant_forecast import evaluar_pronostico_iwda
-        from services.calendar_data import cargar_calendario
-
-        sesiones = [
-            sesion.date().isoformat()
-            for sesion in cargar_calendario("XAMS").sessions_in_range(
-                "2020-01-02", "2022-12-30"
-            )
-        ][:400]
-        cuantitativo = evaluar_pronostico_iwda({
-            "ticker": "IWDA.AS", "divisa": "EUR", "ajustado": True,
-            "estado_identidad": "confirmada", "identificador_contrastado": True,
-            "fechas": sesiones,
-            "precios": [100 * (1.0002 ** i) for i in range(len(sesiones))],
-            "fuente": "synthetic diagnostic data",
-        }, sesiones_esperadas=sesiones)
-        assert cuantitativo["estado"] == "evaluacion_completada"
-        assert cuantitativo["resultados"]["proxima_semana"]["estado"] == "abstencion"
-        assert cuantitativo["resultados"]["proxima_semana"]["pronostico_log_pct"] is None
-
     def test_noticias(self):
         from analysis.news_analysis import (
             analizar_noticia,

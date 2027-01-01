@@ -2,6 +2,14 @@
 
 ## V0.5 · En desarrollo
 
+### 01/01/2027 · Bolsa mundial completa y movimiento normal
+
+- `!act` muestra la bolsa mundial a una semana, un mes y un año. Antes, una sola sesión ausente en Yahoo dejaba sin dato el mes y el año.
+- Nuevo apartado **Movimiento normal de la bolsa**: entre qué valores han quedado 8 de cada 10 semanas, ajustado a lo agitada que está ahora. No dice si subirá o bajará.
+- Retirado el modelo de dirección, que decía siempre «sube», y sus estadísticas.
+- La volatilidad ya no se exagera cuando falta una sesión.
+- `tools/evaluar_prevision.py` repite la evaluación con datos reales.
+
 ### 01/01/2027 · Nueva fuente del NAV
 
 - El valor del fondo viene de la API oficial de EODHD en lugar de FT Markets, cuyas condiciones prohíben la consulta automática. Necesita `EODHD_API_KEY` en `.env`.

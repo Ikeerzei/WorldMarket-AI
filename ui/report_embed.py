@@ -24,6 +24,7 @@ from ui.formato import (
     color_variacion,
     fecha_agenda,
     fecha_visible,
+    formato_porcentaje,
     formato_precio,
     linea_variacion,
     numero_valido,
@@ -96,6 +97,22 @@ def _bolsa_mundial(informe, corte):
     return lineas
 
 
+def _movimiento_normal(informe):
+    """Cuánto suele moverse la bolsa, sin decir hacia dónde. Solo si el histórico está al día."""
+    if not bolsa_vigente(informe.get("tendencias"))[0]:
+        return []
+    plazos = (informe.get("movimiento_normal") or {}).get("plazos") or {}
+    lineas = [
+        f"{nombre} · entre **{formato_porcentaje(datos['inferior_pct'], 1)}** y **{formato_porcentaje(datos['superior_pct'], 1)}**"
+        for nombre, datos in (("Próxima semana", plazos.get("semana") or {}), ("Próximo mes", plazos.get("mes") or {}))
+        if datos.get("estado") == "publicable"
+    ]
+    base = dia((informe.get("movimiento_normal") or {}).get("fecha_base"))
+    if not lineas or base is None:
+        return []
+    return [*lineas, f"*Desde el cierre del {base:%d/%m}. Reúne 8 de cada 10 resultados pasados; no indica si subirá o bajará.*"]
+
+
 def _tarjeta_datos(informe, corte):
     fidelity = informe.get("fidelity") or {}
     valido = _nav_valido(fidelity)
@@ -129,6 +146,8 @@ def _tarjeta_datos(informe, corte):
         tarjeta.add_field(name="📈 Evolución del fondo", value="\n".join(evolucion), inline=False)
     if bolsa := _bolsa_mundial(informe, corte):
         tarjeta.add_field(name="🌍 Bolsa mundial", value="\n".join(bolsa), inline=False)
+    if movimiento := _movimiento_normal(informe):
+        tarjeta.add_field(name="📏 Movimiento normal de la bolsa", value="\n".join(movimiento), inline=False)
     return tarjeta
 
 
@@ -223,7 +242,7 @@ def _calidad(informe):
     elif final < esperada:
         avisos.append(f"Bolsa mundial: datos de Yahoo hasta el {final:%d/%m}")
     elif "mensual" not in vigentes:
-        avisos.append("Bolsa mundial: sin dato mensual, faltan sesiones en Yahoo")
+        avisos.append("Bolsa mundial: sin dato mensual, faltan precios en Yahoo")
     else:
         correctos.append("Bolsa mundial: datos de Yahoo al día")
     if "Calendario economico" in fallidos:

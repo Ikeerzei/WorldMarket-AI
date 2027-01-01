@@ -238,11 +238,40 @@ class PruebasRentabilidadesComparables(TestCase):
                 self.assertEqual(dato["sesiones"], sesiones)
                 self.assertAlmostEqual(dato["variacion"], 100 * sesiones / (352 - sesiones))
 
-    def test_hueco_no_comprime_sesiones_ni_convierte_un_tramo_en_anual(self):
+    def quitar(self, *posiciones):
+        datos = dict(self.datos)
         for clave in ("fechas", "precios"):
-            del self.datos[clave][-8]
-        periodos = calcular_rentabilidades_iwda(self.datos)
-        self.assertEqual(set(periodos), {"semanal"})
+            datos[clave] = [valor for i, valor in enumerate(self.datos[clave], start=-len(self.datos[clave])) if i not in posiciones]
+        return datos
+
+    def test_un_hueco_intermedio_no_cambia_la_rentabilidad_ni_sus_fechas(self):
+        self.assertEqual(calcular_rentabilidades_iwda(self.quitar(-3, -8)), calcular_rentabilidades_iwda(self.datos))
+
+    def test_si_falta_la_sesion_inicial_usa_la_anterior_y_lo_indica(self):
+        mensual = calcular_rentabilidades_iwda(self.quitar(-21))["mensual"]
+        self.assertEqual(mensual["fecha_base"], self.datos["fechas"][-22])
+        self.assertEqual(mensual["sesiones"], 21)
+        self.assertAlmostEqual(mensual["variacion"], 100 * 21 / (352 - 21))
+
+    def test_dos_sesiones_iniciales_ausentes_dejan_el_periodo_sin_publicar(self):
+        self.assertEqual(set(calcular_rentabilidades_iwda(self.quitar(-21, -22))), {"semanal", "anual"})
+
+    def test_un_historico_corto_solo_publica_los_plazos_que_cubre(self):
+        corto = {**self.datos, "fechas": self.datos["fechas"][-6:], "precios": self.datos["precios"][-6:]}
+        self.assertEqual(set(calcular_rentabilidades_iwda(corto)), {"semanal"})
+        corto = {**self.datos, "fechas": self.datos["fechas"][-5:], "precios": self.datos["precios"][-5:]}
+        self.assertEqual(calcular_rentabilidades_iwda(corto), {})
+
+    def test_el_salto_de_un_hueco_no_exagera_la_volatilidad(self):
+        # Sube siempre un 1 %, sin oscilar. Contar dos sesiones como una parecería una oscilación.
+        self.datos["precios"] = [100.0 * 1.01 ** i for i in range(len(self.datos["precios"]))]
+        tendencias = analizar_tendencias(self.quitar(-8))
+        for plazo in ("anualizada", "ultimo_ano", "historica"):
+            self.assertAlmostEqual(tendencias.get(f"volatilidad_{plazo}") or 0, 0, places=6)
+
+    def test_una_ultima_fecha_que_no_es_sesion_no_publica_rentabilidades(self):
+        datos = {**self.datos, "fechas": [*self.datos["fechas"][:-1], "2024-06-08"]}
+        self.assertEqual(calcular_rentabilidades_iwda(datos), {})
 
     def test_otra_serie_o_sin_ajuste_no_publica_los_periodos(self):
         self.assertEqual(calcular_rentabilidades_iwda({**self.datos, "divisa": "USD"}), {})
@@ -257,6 +286,13 @@ class PruebasRentabilidadesComparables(TestCase):
         self.assertEqual(reserva["rentabilidades"], {})
         self.assertEqual(reserva["variacion_anual"], tendencias["variacion_anual"])
         self.assertEqual(reserva["volatilidad_anualizada"], tendencias["volatilidad_anualizada"])
+
+    def test_un_historico_anterior_al_calendario_no_hace_fallar_el_analisis(self):
+        datos = {**self.datos, "fechas": ["2008-06-02", *self.datos["fechas"][1:]]}
+        with self.assertLogs("analysis.trends"):
+            tendencias = analizar_tendencias(datos)
+        self.assertEqual(tendencias["rentabilidades"], {})
+        self.assertGreater(tendencias["volatilidad_anualizada"], 0)
 
     def test_historial_normaliza_duplicados_y_excluye_precios_invalidos(self):
         fechas = self.datos["fechas"][-26:]
