@@ -224,8 +224,8 @@ async def ejecutar_consulta(
 @bot.command(
     name="act",
     brief=(
-        "Consulta cómo evoluciona el MSCI World, las noticias relevantes y sus perspectivas "
-        "cuando hay evidencia suficiente."
+        "Consulta el valor de tu fondo, cómo va la bolsa mundial, las noticias importantes "
+        "y las próximas citas económicas."
     ),
     extras={"titulo_ayuda": "Análisis del mercado", "icono_ayuda": "📊"}
 )

@@ -1,6 +1,8 @@
 """Lo que ve Iker en `!act`: contenido, avisos y límites de Discord."""
 
+import re
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock
@@ -11,6 +13,7 @@ from ui.embed_utils import MAX_CARACTERES, enviar_informe
 from ui.formato import (
     AMARILLO, GRIS, ROJO, VERDE, fecha_agenda, formato_millones, formato_porcentaje, formato_precio, marca_variacion, texto_seguro,
 )
+from ui import report_embed
 from ui.report_embed import crear_informe_mercado
 
 
@@ -239,6 +242,46 @@ class PruebasTarjetas(TestCase):
                 calidad = crear_informe_mercado(informe(**cambios))[2].fields[-1]
                 self.assertEqual(calidad.name, f"🔎 Calidad de los datos: {nivel}")
                 self.assertIn(texto, calidad.value)
+
+    def test_avisa_de_cada_servicio_que_falla(self):
+        def calidad(**cambios):
+            return crear_informe_mercado(informe(**cambios))[2].fields[-1].value
+
+        agenda = [{"fuente": nombre, "estado": "OK"} for nombre in ("BLS", "BEA", "FED", "BCE")]
+        caida = [{**fuente, "estado": "Error"} for fuente in agenda]
+        self.assertNotIn("genda", calidad(calendario_economico={"estado_fuentes": agenda}))
+        self.assertIn("⚠️ Agenda económica no disponible", calidad(calendario_economico={"estado_fuentes": caida}))
+        parcial = calidad(calendario_economico={"estado_fuentes": [*agenda[:2], *caida[2:]]})
+        self.assertIn("⚠️ Agenda económica incompleta: no responde FED, BCE", parcial)
+        for servicio, aviso in (
+            ("Calendario economico", "Agenda económica no disponible"),
+            ("Analisis de empresas", "Empresas de la bolsa mundial no disponibles"),
+            ("Movimiento normal", "Movimiento normal de la bolsa no disponible"),
+            ("Guardar informe", "Algún servicio auxiliar no ha respondido"),
+        ):
+            with self.subTest(servicio=servicio):
+                self.assertIn(f"⚠️ {aviso}", calidad(errores=[{"servicio": servicio, "error": "ValueError"}]))
+
+    def test_todos_los_servicios_del_informe_tienen_aviso(self):
+        codigo = (Path(__file__).resolve().parent.parent / "services" / "report_service.py").read_text(encoding="utf-8")
+        act = codigo[codigo.index("def generar_informe("):]
+        servicios = set(re.findall(r'ejecutar_servicio(?:,|\()\s*"([^"]+)"', act))
+        self.assertGreater(len(servicios), 10)
+        propios = {"Fidelity", "Historial financiero", "Analisis historico", "Investigacion financiera", "Calendario economico"}
+        solo_radar = {"Radar de oportunidades", "Noticias del activo"}
+        self.assertEqual(servicios, propios | solo_radar | set(report_embed.SERVICIOS_OPCIONALES) | report_embed.SERVICIOS_INTERNOS)
+
+    def test_un_valor_del_fondo_atrasado_no_parece_actual(self):
+        # Martes 29/12: el miércoles y el jueves aún es normal no tener un valor posterior.
+        for corte, atrasado in (
+            ("2026-12-30T20:00:00+00:00", False), ("2026-12-31T20:00:00+00:00", False),
+            ("2027-01-01T20:00:00+00:00", False), ("2027-01-02T20:00:00+00:00", True), ("2027-01-05T20:00:00+00:00", True),
+        ):
+            datos, _, actualidad = crear_informe_mercado(informe(corte=corte, fecha_generacion=corte))
+            with self.subTest(corte=corte):
+                self.assertEqual("va con retraso: ya debería" in datos.description, atrasado)
+                self.assertEqual("⚠️ Fondo: el proveedor va con retraso" in actualidad.fields[-1].value, atrasado)
+                self.assertEqual("✅ Fondo" in actualidad.fields[-1].value, not atrasado)
 
     def test_un_informe_vacio_sigue_siendo_legible(self):
         tarjetas = crear_informe_mercado({"fecha_generacion": "2026-12-30T21:09:00+01:00"})

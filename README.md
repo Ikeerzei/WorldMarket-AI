@@ -1,10 +1,10 @@
 # 🌍 WorldMarket AI
 
-**V0.5 en desarrollo en `v0.5-dev` · V0.4 estable en `main`**
+**V0.5 · versión estable, publicada el 01/01/2027**
 
 Bot privado de Discord, hecho en Python, que sigue un fondo del MSCI World, analiza la actualidad económica y busca oportunidades de inversión a largo plazo. Combina datos financieros, estadística, noticias e inteligencia artificial local.
 
-Proyecto en desarrollo activo: puede haber funciones incompletas o sujetas a cambios. El detalle de lo que funciona está en [docs/estado.md](docs/estado.md).
+Proyecto personal en evolución: las novedades se preparan en la rama `v0.5-dev` y pasan a `main` cuando están probadas. El detalle de lo que funciona está en [docs/estado.md](docs/estado.md).
 
 ## 🤖 Comandos
 
@@ -12,7 +12,7 @@ Solo responden a la cuenta propietaria del bot. Da igual escribirlos en mayúscu
 
 | Comando | Qué hace |
 | --- | --- |
-| `!act` | Informe del fondo Fidelity MSCI World P EUR Acc: último valor, evolución, estado de las bolsas, situación de la bolsa mundial, lectura de la IA, noticias importantes y próximas citas |
+| `!act` | Informe del fondo Fidelity MSCI World P EUR Acc: último valor, evolución, estado de las bolsas, situación de la bolsa mundial y cuánto suele moverse, lectura de la IA, noticias importantes y próximas citas |
 | `!intact` | Radar diario: selecciona un activo por su comportamiento y sus cuentas, explica por qué destaca, qué tiene a favor y en contra, y resume la empresa en cifras. Conserva el primer resultado completo del día |
 | `!ayuda` / `!help` | Lista de comandos. Funciona incluso durante un análisis |
 
@@ -26,6 +26,8 @@ El fondo Fidelity (`IE00BYX5NX33`) es el activo que se sigue. El ETF `IWDA` se u
 2. Selecciona las noticias importantes y calcula rentabilidades y estadísticas.
 3. Qwen3 8B, ejecutado en local con Ollama, explica las noticias y resume la situación.
 4. Cada frase se comprueba contra su fuente; lo que no está respaldado no se muestra.
+
+El bot no predice si la bolsa subirá o bajará. Solo estima entre qué valores suele moverse en una semana, y únicamente mientras esa estimación supere a una referencia sencilla.
 
 Si un proveedor o la IA fallan, el informe continúa e indica qué falta.
 
@@ -46,7 +48,6 @@ Requiere Python 3.13 de 64 bits, Git y [Ollama](https://ollama.com/).
 ```powershell
 git clone https://github.com/Ikeerzei/WorldMarketAI.git
 cd WorldMarketAI
-git switch v0.5-dev
 py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ollama pull qwen3:8b
@@ -103,7 +104,7 @@ Las pruebas usan datos simulados y no necesitan credenciales. Para ejecutar un c
 .\.venv\Scripts\python.exe tools\validar_real.py intact
 ```
 
-Para medir la calidad del análisis de la IA con casos fijos: `.\.venv\Scripts\python.exe tools\evaluar_ia.py act` (o `intact`).
+Para medir la calidad del análisis de la IA con casos fijos: `.\.venv\Scripts\python.exe tools\evaluar_ia.py act` (o `intact`). Para repetir la evaluación del movimiento normal de la bolsa: `.\.venv\Scripts\python.exe tools\evaluar_prevision.py`.
 
 GitHub Actions repite las pruebas en cada push a `v0.5-dev` y `main`. El resultado aparece en la pestaña **Actions** del repositorio.
 

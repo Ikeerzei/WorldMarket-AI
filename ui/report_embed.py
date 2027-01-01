@@ -1,6 +1,6 @@
 """Presentación de `!act`: datos, lectura de la IA y actualidad, en tres tarjetas."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import discord
 
@@ -33,6 +33,15 @@ from ui.formato import (
 
 
 FONDO = "Fidelity MSCI World Index Fund P EUR Acc"
+# El valor de un día se publica al siguiente o al otro. Más laborables sin dato ya son un retraso.
+MAX_SESIONES_SIN_VALOR = 2
+# Lo que falta en el informe si falla cada servicio. Los del fondo, la bolsa y las noticias tienen su propio aviso.
+SERVICIOS_OPCIONALES = {
+    "Analisis de empresas": "Empresas de la bolsa mundial no disponibles",
+    "Movimiento normal": "Movimiento normal de la bolsa no disponible",
+    "Inteligencia artificial": "IA no disponible",
+}
+SERVICIOS_INTERNOS = {"Calendario bursatil", "MSCI World ETF", "Guardar historial", "Guardar noticias", "Guardar informe"}
 ISIN_FONDO = "IE00BYX5NX33"
 
 MEDIOS = {"CNBC": "CNBC", "The Guardian": "The Guardian", "Investing": "Investing.com", "BLS": "BLS"}
@@ -122,6 +131,8 @@ def _tarjeta_datos(informe, corte):
         lineas = [
             f"## {formato_precio(fidelity['ultimo_valor'])}", f"Último valor liquidativo publicado, del **{publicado}**",
         ]
+        if not antiguo and sesiones_sin_valor(fidelity, corte) > MAX_SESIONES_SIN_VALOR:
+            lineas.append("⚠️ El proveedor va con retraso: ya debería haber un valor más reciente.")
         if antiguo:
             dias = fidelity.get("antiguedad_dias")
             lineas.append(f"⚠️ Este valor es de hace {dias} {'día' if dias == 1 else 'días'}: no hay uno más reciente fiable.")
@@ -214,6 +225,15 @@ def _noticias(informe, corte):
     return bloques
 
 
+def sesiones_sin_valor(fidelity, corte):
+    """Días laborables completos transcurridos desde el último valor del fondo."""
+    fecha = dia(fidelity.get("fecha_referencia"))
+    if fecha is None or corte is None:
+        return 0
+    hoy = corte.astimezone(ZONA_HORARIA).date()
+    return sum((fecha + timedelta(days=paso)).weekday() < 5 for paso in range(1, (hoy - fecha).days))
+
+
 def calidad_noticias(informe):
     """Si responden suficientes fuentes de noticias, y el texto que lo cuenta."""
     fuentes = [fuente.get("estado") for fuente in informe.get("estado_fuentes") or []]
@@ -223,12 +243,14 @@ def calidad_noticias(informe):
     return responden >= len(fuentes) * 0.7, f"Noticias: responden {responden} de {len(fuentes)} fuentes"
 
 
-def _calidad(informe):
+def _calidad(informe, corte):
     fidelity = informe.get("fidelity") or {}
     fallidos = {error.get("servicio") for error in informe.get("errores") or []}
     correctos, avisos = [], []
 
-    if _nav_valido(fidelity) and fidelity.get("estado_dato") == "actual":
+    if _nav_valido(fidelity) and fidelity.get("estado_dato") == "actual" and sesiones_sin_valor(fidelity, corte) > MAX_SESIONES_SIN_VALOR:
+        avisos.append("Fondo: el proveedor va con retraso")
+    elif _nav_valido(fidelity) and fidelity.get("estado_dato") == "actual":
         correctos.append(f"Fondo: ISIN comprobado en {fidelity.get('proveedor') or 'su fuente'}")
     else:
         avisos.append("Fondo: sin un valor reciente comprobado")
@@ -245,10 +267,15 @@ def _calidad(informe):
         avisos.append("Bolsa mundial: sin dato mensual, faltan precios en Yahoo")
     else:
         correctos.append("Bolsa mundial: datos de Yahoo al día")
-    if "Calendario economico" in fallidos:
+    agenda = (informe.get("calendario_economico") or {}).get("estado_fuentes") or []
+    sin_agenda = [fuente.get("fuente") for fuente in agenda if fuente.get("estado") != "OK"]
+    if "Calendario economico" in fallidos or (agenda and len(sin_agenda) == len(agenda)):
         avisos.append("Agenda económica no disponible")
-    if "Inteligencia artificial" in fallidos:
-        avisos.append("IA no disponible")
+    elif sin_agenda:
+        avisos.append(f"Agenda económica incompleta: no responde {', '.join(map(str, sin_agenda))}")
+    avisos += [aviso for servicio, aviso in SERVICIOS_OPCIONALES.items() if servicio in fallidos]
+    if fallidos & SERVICIOS_INTERNOS:
+        avisos.append("Algún servicio auxiliar no ha respondido")
     return campo_calidad(correctos, avisos)
 
 
@@ -269,7 +296,7 @@ def _tarjeta_actualidad(informe, corte, ahora):
             ),
             inline=False,
         )
-    nombre, calidad = _calidad(informe)
+    nombre, calidad = _calidad(informe, corte)
     tarjeta.add_field(name=nombre, value=calidad, inline=False)
     actualizado = fecha_visible(informe.get("fecha_generacion")) or "hora desconocida"
     tarjeta.set_footer(text=f"Actualizado: {actualizado} (Madrid)\nInformación, no recomendación de inversión.")

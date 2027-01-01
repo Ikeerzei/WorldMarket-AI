@@ -21,15 +21,21 @@ CONSEJO = re.compile(
     r"(?:buen|mal) momento para (?:comprar|vender|entrar|invertir|salir))\b",
     re.IGNORECASE,
 )
-# El bot no predice hacia dónde irá la bolsa. Prolongar una subida o una bajada es predecirla; que
-# una materia prima o un coste siga subiendo, en cambio, es un riesgo que sí se puede explicar.
+# El bot no predice hacia dónde irá la bolsa. Prolongar una subida o una bajada es predecirla. Que
+# siga subiendo una materia prima, un coste o unas ventas, en cambio, sí se puede explicar: decide
+# lo que se nombra antes del verbo, no el resto de la frase.
 PREDICCION = re.compile(
     r"\b(?:seguir|continuar)(?:[aá]n?|[ií]an?)? (?:\w+mente )?"
     r"(?:subiendo|bajando|cayendo|creciendo|ganando|perdiendo|avanzando|al alza|a la baja)\b",
     re.IGNORECASE,
 )
-OTRO_PRECIO = re.compile(
-    r"\b(?:petr[oó]leo|crudo|gas|energ[ií]a|precios?|inflaci[oó]n|tipos|costes?|costos?|desempleo|empleo|salarios?|deuda)\b",
+OTRO_SUJETO = re.compile(
+    r"\b(?:petr[oó]leo|crudo|gas|energ[ií]a|precios? de|inflaci[oó]n|tipos|costes?|costos?|desempleo|empleo|salarios?|"
+    r"deuda|ventas|beneficios|ingresos|demanda|econom[ií]as?)\b",
+    re.IGNORECASE,
+)
+COTIZACION = re.compile(
+    r"\b(?:bolsas?|acci[oó]n(?:es)?|mercados?|[ií]ndices?|cotizaci[oó]n|valores|precios? de (?:la|las) acci[oó]n(?:es)?)\b",
     re.IGNORECASE,
 )
 DESMENTIDO = re.compile(r"\b(?:desm[ie]\w+|nieg\w+|neg[oó]|rechaz\w+|descart\w+|no|sin|fals\w+)\b", re.IGNORECASE)
@@ -216,9 +222,14 @@ def pulir(texto):
 
 def quitar_predicciones(texto):
     """Elimina las frases que prolongan hacia el futuro una subida o una bajada de la bolsa."""
-    return " ".join(
-        frase for frase in separar_frases(texto) if not PREDICCION.search(frase) or OTRO_PRECIO.search(frase)
-    )
+    def predice(frase):
+        encontrada = PREDICCION.search(frase)
+        if not encontrada:
+            return False
+        sujeto = frase[:encontrada.start()]
+        return bool(COTIZACION.search(sujeto)) or not OTRO_SUJETO.search(sujeto)
+
+    return " ".join(frase for frase in separar_frases(texto) if not predice(frase))
 
 
 def quitar_ordenes(texto):

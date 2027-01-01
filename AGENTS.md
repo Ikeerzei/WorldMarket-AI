@@ -1,6 +1,6 @@
 # Guía de trabajo de WorldMarketAI
 
-Bot privado de Discord en Python que informa sobre el fondo de Iker y el MSCI World, y busca oportunidades de inversión a largo plazo. Informa y analiza: nunca ejecuta operaciones. V0.5 se desarrolla en `v0.5-dev`; `main` contiene V0.4 estable.
+Bot privado de Discord en Python que informa sobre el fondo de Iker y el MSCI World, y busca oportunidades de inversión a largo plazo. Informa y analiza: nunca ejecuta operaciones. `main` contiene V0.5, la versión estable; lo nuevo se prepara en `v0.5-dev` hasta que Iker autorice publicarlo.
 
 Cada documento tiene una sola función; no repitas en uno lo que ya dice otro:
 
@@ -83,6 +83,6 @@ La primera orden ejecuta toda la suite; la segunda, un solo módulo. En Bash usa
 
 - No leas ni muestres `.env`, tokens, `data/` ni registros privados. `.env.example` documenta las variables. Nunca escribas secretos en código, pruebas o documentos.
 - No cambies la configuración de Windows, Git, Discord u Ollama, ni toques copias del proyecto fuera de esta carpeta.
-- Trabaja en `v0.5-dev`. No toques `main`, no uses `--force`, no hagas resets destructivos ni borres ramas.
+- Trabaja en `v0.5-dev`. No toques `main` sin autorización expresa de Iker, no uses `--force`, no hagas resets destructivos ni borres ramas.
 - Commit, push, merge y publicación requieren autorización de Iker.
 - El proyecto se usa solo desde el ordenador de casa. Comprueba con `git fetch` que está al día con GitHub antes de empezar.

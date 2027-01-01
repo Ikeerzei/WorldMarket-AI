@@ -281,6 +281,33 @@ class PruebasDatos(TestCase):
             resultado = opportunities.analizar_activo("TEST", ("Empresa", "Accion", "EUR"), precios, {})
         self.assertAlmostEqual(resultado["volatilidad"], 0, places=6)
 
+    def test_convierte_a_euros_y_exige_subir_en_un_mes_y_datos_recientes(self):
+        hoy = datetime.now(opportunities.ZONA_HORARIA).date()
+        sesiones = [
+            s.date().isoformat() for s in sesiones_xams(cargar_calendario("XAMS"), hoy - timedelta(days=200), hoy)
+        ]
+        plana = dict.fromkeys(sesiones, 100.0)
+
+        def analizar(precios, cambios=None, referencia=plana):
+            with patch.object(opportunities, "obtener_cierres", return_value=precios):
+                return opportunities.analizar_activo("TEST", ("Empresa", "Accion", "USD"), referencia, cambios or plana)
+
+        # Con el euro a la mitad, los mismos dólares valen el doble de euros.
+        mitad = {fecha: 1.2 if fecha < sesiones[-6] else 0.6 for fecha in sesiones}
+        self.assertAlmostEqual(analizar(plana, mitad)["rendimiento_mes"], 100.0)
+
+        subida = {fecha: 100.0 + i for i, fecha in enumerate(sesiones)}
+        self.assertTrue(analizar(subida)["senal_positiva"])
+        mes_malo = {**subida, sesiones[-1]: subida[sesiones[-21]] - 1}
+        resultado = analizar(mes_malo)
+        self.assertGreater(resultado["rendimiento_trimestre"], 0)
+        self.assertFalse(resultado["senal_positiva"])
+
+        limite = (hoy - timedelta(days=8)).isoformat()
+        antiguas = {fecha: precio for fecha, precio in subida.items() if fecha <= limite}
+        with self.assertRaisesRegex(ValueError, "desactualizada"):
+            analizar(antiguas, referencia=antiguas)
+
     def test_el_cambio_de_divisa_cubre_el_mismo_plazo_que_los_precios(self):
         with patch.object(opportunities, "obtener_cierres", return_value={datetime.now().date().isoformat(): 1.0}) as cierres, \
                 patch.object(opportunities, "analizar_activo", return_value={"senal_positiva": False}):

@@ -286,6 +286,12 @@ class PruebasTextos(TestCase):
             ("La bolsa continuará claramente al alza.", ""),
             ("La bolsa sigue subiendo esta semana.", "La bolsa sigue subiendo esta semana."),
             ("El petróleo podría seguir subiendo y encarecer la energía.",) * 2,
+            ("El precio de la energía podría seguir subiendo.",) * 2,
+            ("Sus ventas seguirán creciendo.",) * 2,
+            ("Su precio podría seguir subiendo porque sus ventas crecen.", ""),
+            ("La bolsa mundial podría seguir subiendo gracias a la bajada de tipos.", ""),
+            ("Con los tipos altos, las acciones podrían seguir bajando.", ""),
+            ("El precio de la acción podría seguir subiendo.", ""),
             ("Los inversores podrían seguir atentos a los tipos.",) * 2,
         ):
             with self.subTest(texto=texto):

@@ -17,5 +17,5 @@ argument-hint: "inicio | fin"
 2. Si hay cambios de código sin validar, usa `/validar`.
 3. Actualiza lo que haya cambiado en `docs/roadmap.md` y `docs/estado.md`, y añade una entrada breve en `CHANGELOG.md`.
 4. Propón los archivos y el mensaje del commit. **Pide autorización a Iker** antes de hacer commit y push, salvo que ya la haya dado para estos cambios.
-5. Añade los archivos por su nombre, haz commit en `v0.5-dev` y `git push origin v0.5-dev`. Nunca uses `--force` ni toques `main`.
+5. Añade los archivos por su nombre, haz commit en `v0.5-dev` y `git push origin v0.5-dev`. Nunca uses `--force` ni toques `main` sin autorización expresa de Iker.
 6. Confirma que `git rev-parse HEAD` coincide con `git ls-remote origin refs/heads/v0.5-dev` e informa del resultado.

@@ -1,11 +1,12 @@
 # Historial de cambios
 
-## V0.5 · En desarrollo
+## V0.5 · 01/01/2027
 
 ### 01/01/2027 · Seguridad y textos de la IA
 
 - Los calendarios económicos y la composición de iShares se descargan con los mismos límites que las noticias y el valor del fondo.
 - La IA ya no puede decir que la bolsa «podría seguir subiendo» o bajando, ni presentar una energía más cara como algo favorable.
+- `!act` avisa si no responden la agenda económica, las empresas o el movimiento normal, y si el valor del fondo llega con más de dos días laborables de retraso. Antes esos fallos no se veían.
 
 ### 01/01/2027 · Bolsa mundial completa y movimiento normal
 

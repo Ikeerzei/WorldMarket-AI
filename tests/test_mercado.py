@@ -453,7 +453,7 @@ class PruebasFidelityCache(TestCase):
     def test_cambiar_el_informe_no_altera_la_consulta_reutilizada(self):
         dato = {"identificador_contrastado": True, "estado_dato": "actual", "historial_nav": [{"ultimo_valor": 1.0}]}
         with patch.object(fidelity_nav, "consultar_proveedor", return_value=dato):
-            for _ in range(2):
+            for _ in range(3):  # La consulta original y dos lecturas de la copia.
                 leido = fidelity_nav.obtener_fidelity(corte=CORTE_ABIERTO)
                 self.assertEqual(leido["historial_nav"], [{"ultimo_valor": 1.0}])
                 leido["historial_nav"].clear()
