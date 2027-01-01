@@ -22,7 +22,9 @@ La [ficha de Fidelity](https://www.fidelityinternational.com/FILPS/Documents/en/
 
 El bot lee la página pública de [FT Markets](https://markets.ft.com/data/funds/tearsheet/historical?s=IE00BYX5NX33:EUR) y exige que aparezcan el ISIN y el nombre exacto de la clase. Sustituyó a Yahoo, que no aporta el ISIN del fondo.
 
-**Pendiente de Iker:** revisar si las condiciones de FT permiten esta consulta automática. El feed de noticias de FT ya se retiró por ese motivo.
+**Se mantiene FT Markets (01/01/2027)** porque es la única fuente gratuita encontrada que confirma el ISIN y la clase. El uso es privado: una página por informe, sin redistribuir nada. El bot se identifica como programa, no como navegador, y la descarga tiene los mismos límites que los RSS (`services/descarga_segura.py`).
+
+**Sin verificar:** si las [condiciones de FT](https://help.ft.com/legal-privacy/terms-and-conditions/) permiten la consulta automática. Claude no puede abrir esa web; Iker debe leerlas. Si lo prohíben, hay que cambiar de fuente o introducir el NAV a mano. El feed de noticias de FT ya se retiró por su licencia.
 
 Reglas actuales:
 
@@ -32,7 +34,7 @@ Reglas actuales:
 
 | Alternativa | Por qué no se usa |
 | --- | --- |
-| Fidelity | Solo se encontró la ficha mensual, sin API pública de NAV diario |
+| Fidelity | Sin API pública de NAV diario. Sus webs de Luxemburgo, Alemania y España rechazan las consultas automáticas (403, 01/01/2027) |
 | Yahoo Finance (`0P0001CLDK.F`) | No permite comprobar el ISIN |
 | [Twelve Data](https://twelvedata.com/pricing) | El NAV exige un plan de pago (desde 99 USD al mes) y licencia para mostrarlo |
 | Borsa Italiana, Teleborsa, Banco Best, UNIQA/FactSet | Sin API ni permiso de uso automático verificados. Sirven para contrastar a mano |

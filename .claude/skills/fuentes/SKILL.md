@@ -7,7 +7,7 @@ user-invocable: false
 Completa `AGENTS.md` y `docs/decisiones.md`; no los sustituye.
 
 1. Sigue el dato completo antes de cambiarlo: proveedor, descarga, lectura, validación, guardado, cálculo y tarjeta. Reutiliza lo que ya exista.
-2. Toda descarga lleva tiempo máximo, límite de tamaño, redirecciones controladas y estado HTTP comprobado. El modelo es `services/news_data.py`.
+2. Toda descarga lleva tiempo máximo, límite de tamaño, redirecciones controladas y estado HTTP comprobado. El modelo es `services/descarga_segura.py`.
 3. Una respuesta correcta no demuestra que el dato sea válido o actual. Distingue caída, límite de peticiones, respuesta vacía, parcial o con formato cambiado.
 4. Reintenta solo fallos temporales, con espera y un máximo de intentos.
 5. La caché y el último dato guardado conservan fuente, fecha del dato y fecha de consulta. Recuperarlos no los hace actuales.

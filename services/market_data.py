@@ -5,11 +5,11 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-import requests
 import yfinance as yf
 from bs4 import BeautifulSoup
 
 from services.calendar_data import obtener_calendario_msci
+from services.descarga_segura import descargar_pagina
 
 
 # CONFIGURACIÓN FINANCIERA
@@ -216,18 +216,13 @@ def _resultado(observacion, identidad, corte, base=None):
 def obtener_fidelity(corte=None):
     corte = _corte_utc(corte)
 
-    respuesta = requests.get(
-        FIDELITY_URL,
-        headers={"User-Agent": "Mozilla/5.0"},
-        timeout=20
-    )
-    respuesta.raise_for_status()
+    pagina = descargar_pagina(FIDELITY_URL).decode("utf-8", errors="replace")
 
-    soup = BeautifulSoup(respuesta.text, "html.parser")
-    contenido = soup.get_text(" ", strip=True)
-
-    if FIDELITY_ISIN not in respuesta.text:
+    if FIDELITY_ISIN not in pagina:
         raise ValueError("FT Markets no confirma el ISIN de Fidelity")
+
+    soup = BeautifulSoup(pagina, "html.parser")
+    contenido = soup.get_text(" ", strip=True)
 
     if "Fidelity MSCI World Index Fund EUR P Acc" not in contenido:
         raise ValueError("FT Markets no confirma la clase exacta del fondo")

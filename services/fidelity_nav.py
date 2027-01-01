@@ -198,7 +198,8 @@ def obtener_fidelity(corte=None):
     except Exception as error:
         logger.warning(
             "NAV actual de Fidelity no disponible: %s",
-            type(error).__name__,
+            # Los ValueError son motivos nuestros; otros errores pueden llevar texto externo.
+            error if isinstance(error, ValueError) else type(error).__name__,
         )
         return _obtener_cache(instante_corte)
 

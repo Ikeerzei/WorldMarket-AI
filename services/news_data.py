@@ -1,56 +1,28 @@
 import calendar
 import asyncio
 import html
-import ipaddress
 import math
 import re
-import socket
 from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
-from urllib.parse import urljoin, urlsplit
 
 import feedparser
 import aiohttp
 
+from services.descarga_segura import (
+    DescargaRechazada,
+    crear_resolver_publico,
+    descargar,
+    url_https_publica,
+)
 
-MAX_FEED_BYTES = 1_000_000
+
 MAX_ENTRADAS_FEED = 100
 MAX_TITULO = 300
 MAX_RESUMEN = 1_500
-MAX_REDIRECCIONES = 3
-TIMEOUT_CONSULTA = 20
 MAX_TIEMPO_FEED = 20
 MAX_TIEMPO_RECOLECCION = 30
-
-
-class _ResolverPublico(aiohttp.abc.AbstractResolver):
-    """Resuelve una vez, valida cada resultado y entrega esas mismas IP a aiohttp."""
-
-    def __init__(self, resolver=None):
-        self._resolver = resolver or aiohttp.resolver.DefaultResolver()
-
-    async def resolve(self, host, port=0, family=socket.AF_INET):
-        resultados = await self._resolver.resolve(host, port, family)
-        if not resultados:
-            raise OSError("El hostname no tiene direcciones resolubles")
-        # Rechazar la respuesta completa ante cualquier dirección no pública evita
-        # selección/fallback posterior hacia una dirección interna.
-        for resultado in resultados:
-            try:
-                direccion = ipaddress.ip_address(resultado["host"])
-            except (KeyError, ValueError, TypeError) as error:
-                raise OSError("El resolver devolvió una dirección inválida") from error
-            if not direccion.is_global:
-                raise OSError("El hostname resuelve a una dirección no pública")
-        return resultados
-
-    async def close(self):
-        await self._resolver.close()
-
-
-def _crear_resolver_publico():
-    return _ResolverPublico()
 
 
 class _TextoHTMLSeguro(HTMLParser):
@@ -81,39 +53,6 @@ class _TextoHTMLSeguro(HTMLParser):
         return
 
 
-def _url_https_publica(url):
-    if not isinstance(url, str) or not url or len(url) > 2048 or any(
-        caracter.isspace() or ord(caracter) < 32 or ord(caracter) == 127 or caracter in "<>\\"
-        for caracter in url
-    ):
-        return False
-    try:
-        partes = urlsplit(url)
-        host = partes.hostname
-        if (
-            partes.scheme.lower() != "https"
-            or not host
-            or "@" in partes.netloc
-            or partes.port not in (None, 443)
-        ):
-            return False
-        try:
-            ipaddress.ip_address(host)
-            return False
-        except ValueError:
-            pass
-        host = host.rstrip(".").lower()
-        if host in {"localhost", "localhost.localdomain"} or host.endswith((".localhost", ".local", ".internal", ".test", ".invalid", ".example")):
-            return False
-        etiquetas = host.split(".")
-        return len(etiquetas) >= 2 and re.search(r"[a-z]", etiquetas[-1]) is not None and all(
-            re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", etiqueta)
-            for etiqueta in etiquetas
-        ) and len(host) <= 253
-    except ValueError:
-        return False
-
-
 def _parse_fecha_feed(texto, estructurada):
     """Return an aware UTC datetime; a textual naive timestamp is invalid."""
     if isinstance(texto, str) and texto.strip():
@@ -136,69 +75,12 @@ def _parse_fecha_feed(texto, estructurada):
     return None
 
 
-async def _bytes_respuesta(respuesta, deadline):
-    longitud = respuesta.headers.get("Content-Length")
-    if longitud is not None:
-        try:
-            if int(longitud) < 0:
-                raise ValueError("Longitud del feed inválida")
-            if int(longitud) > MAX_FEED_BYTES:
-                raise ValueError("El feed supera el tamaño permitido")
-        except ValueError as error:
-            if str(error) == "El feed supera el tamaño permitido":
-                raise
-            raise ValueError("Longitud del feed inválida") from None
-
-    contenido = bytearray()
-    async for bloque in respuesta.content.iter_chunked(64 * 1024):
-        if asyncio.get_running_loop().time() >= deadline:
-            raise ValueError("Tiempo total del feed excedido")
-        if len(contenido) + len(bloque) > MAX_FEED_BYTES:
-            raise ValueError("El feed supera el tamaño permitido")
-        contenido.extend(bloque)
-    return bytes(contenido)
-
-
-async def _descargar_feed(session, url, *, deadline):
-    if not _url_https_publica(url):
-        raise ValueError("URL de feed no permitida")
-    host_original = urlsplit(url).hostname.lower().rstrip(".")
-    actual = url
-
-    for intento in range(MAX_REDIRECCIONES + 1):
-        restante = deadline - asyncio.get_running_loop().time()
-        if restante <= 0:
-            raise ValueError("Tiempo total del feed excedido")
-        timeout = aiohttp.ClientTimeout(total=min(TIMEOUT_CONSULTA, restante), connect=min(5, restante), sock_read=min(5, restante))
-        async with session.get(actual, timeout=timeout, allow_redirects=False, headers={"User-Agent": "WorldMarketAI/0.1"}) as respuesta:
-            if respuesta.status in {301, 302, 303, 307, 308}:
-                destino = urljoin(actual, respuesta.headers.get("Location", ""))
-                if intento >= MAX_REDIRECCIONES or not _url_https_publica(destino):
-                    raise ValueError("Redirección no permitida")
-                if urlsplit(destino).hostname.lower().rstrip(".") != host_original:
-                    raise ValueError("Redirección no permitida")
-                actual = destino
-                continue
-            if 300 <= respuesta.status < 400:
-                raise ValueError("Redirección no permitida")
-            if respuesta.status >= 400:
-                raise ValueError(f"Respuesta HTTP no válida ({respuesta.status})")
-            return await _bytes_respuesta(respuesta, deadline)
-    raise ValueError("Demasiadas redirecciones")
-
 def _error_seguro(error):
     if isinstance(error, (asyncio.TimeoutError, TimeoutError)):
         return "Tiempo de espera agotado al consultar la fuente"
     if isinstance(error, aiohttp.ClientError):
         return "No se pudo consultar la fuente"
-    if isinstance(error, ValueError) and str(error) in {
-        "URL de feed no permitida", "El feed supera el tamaño permitido",
-        "Longitud del feed inválida", "Redirección no permitida",
-        "Demasiadas redirecciones", "Tiempo total del feed excedido",
-        "Feed vacío o malformado",
-    }:
-        return str(error)
-    if isinstance(error, ValueError) and str(error).startswith("Respuesta HTTP no válida"):
+    if isinstance(error, DescargaRechazada) or str(error) == "Feed vacío o malformado":
         return str(error)
     return "No se pudo procesar el feed"
 
@@ -354,7 +236,7 @@ def limpiar_texto(texto):
 async def consultar_fuente(session, nombre, configuracion, *, deadline):
     noticias = []
     try:
-        contenido = await _descargar_feed(session, configuracion["url"], deadline=deadline)
+        contenido = await descargar(session, configuracion["url"], deadline=deadline, agente="WorldMarketAI/0.1")
         canal = feedparser.parse(contenido)
         if canal.get("bozo") or not canal.get("version"):
             raise ValueError("Feed vacío o malformado")
@@ -365,7 +247,7 @@ async def consultar_fuente(session, nombre, configuracion, *, deadline):
             titulo = limpiar_texto(entrada.get("title", ""))
             resumen = limpiar_texto(entrada.get("summary", ""))
             enlace = entrada.get("link", "")
-            if not titulo or len(titulo) > MAX_TITULO or not _url_https_publica(enlace):
+            if not titulo or len(titulo) > MAX_TITULO or not url_https_publica(enlace):
                 continue
             noticia = {
                 "titulo": titulo, "resumen": resumen[:MAX_RESUMEN], "fuente": nombre,
@@ -401,7 +283,7 @@ async def obtener_noticias_async(dias=7, corte=None):
 
     inicio = asyncio.get_running_loop().time()
     deadline_global = inicio + MAX_TIEMPO_RECOLECCION
-    connector = aiohttp.TCPConnector(limit=10, resolver=_crear_resolver_publico())
+    connector = aiohttp.TCPConnector(limit=10, resolver=crear_resolver_publico())
     timeout = aiohttp.ClientTimeout(total=MAX_TIEMPO_RECOLECCION)
     estado_por_fuente = {}
     resultados = []

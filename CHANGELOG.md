@@ -2,6 +2,11 @@
 
 ## V0.5 · En desarrollo
 
+### 01/01/2027 · Descarga del NAV protegida
+
+- La consulta a FT Markets tiene ahora los mismos límites que los RSS: HTTPS público, tamaño, tiempo y redirecciones. El bot deja de presentarse como un navegador.
+- Si el NAV falla, el registro indica el motivo.
+
 ### 31/12/2026 · Bolsas en vivo, aplicación y nuevo `!intact`
 
 - **OPEN o CLOSED** para las bolsas de Nueva York y Ámsterdam en `!act`, `!intact` y el perfil del bot, con festivos, fines de semana y cierres anticipados. El último mensaje de cada comando se actualiza solo, también tras reiniciar el bot.

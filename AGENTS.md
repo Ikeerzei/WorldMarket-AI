@@ -29,6 +29,7 @@ Si un documento contradice al código, manda el código: comprueba y corrige el 
 | `app/`, `WorldMarketAI.cmd` | Ventana para encender y apagar el bot. `proceso.py` es el protocolo entre la ventana y `main.py`; `ventana.py`, solo el dibujo |
 | `services/report_service.py` | Orquesta el informe: consultas, análisis, evidencias, IA y guardado |
 | `services/market_data.py`, `fidelity_nav.py` | NAV de Fidelity (página pública de FT Markets, con ISIN y clase comprobados), IWDA (Yahoo) y último NAV guardado |
+| `services/descarga_segura.py` | Descarga con límites de red para los RSS y el NAV |
 | `services/` (resto) | Composición (iShares), cotizaciones y fundamentales (Yahoo), RSS y calendarios |
 | `analysis/` | Reglas deterministas: noticias, eventos, tendencias, oportunidades, valoración y previsión cuantitativa |
 | `analysis/market_insights.py` | Elige las noticias y citas de `!act` y describe la bolsa en palabras |

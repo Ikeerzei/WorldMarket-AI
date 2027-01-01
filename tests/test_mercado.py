@@ -311,13 +311,7 @@ class PruebasMercado(TestCase):
 
             contenido += "</table>"
 
-        class Respuesta:
-            text = contenido
-
-            def raise_for_status(self):
-                pass
-
-        return Respuesta()
+        return contenido.encode("utf-8")
 
     def test_fondo_obtiene_nav_historico_de_ft_markets(self):
         respuesta = self._respuesta_ft([
@@ -325,7 +319,7 @@ class PruebasMercado(TestCase):
             ("Monday, June 10, 2024", 102.0),
         ])
 
-        with patch.object(market_data.requests, "get", return_value=respuesta):
+        with patch.object(market_data, "descargar_pagina", return_value=respuesta):
             dato = market_data.obtener_fidelity(corte=CORTE_ABIERTO)
 
         self.assertEqual(dato["ultimo_valor"], 102.0)
@@ -340,7 +334,7 @@ class PruebasMercado(TestCase):
             isin=False,
         )
 
-        with patch.object(market_data.requests, "get", return_value=respuesta):
+        with patch.object(market_data, "descargar_pagina", return_value=respuesta):
             with self.assertRaises(ValueError):
                 market_data.obtener_fidelity(corte=CORTE_ABIERTO)
 
@@ -350,7 +344,7 @@ class PruebasMercado(TestCase):
             nombre=False,
         )
 
-        with patch.object(market_data.requests, "get", return_value=respuesta):
+        with patch.object(market_data, "descargar_pagina", return_value=respuesta):
             with self.assertRaises(ValueError):
                 market_data.obtener_fidelity(corte=CORTE_ABIERTO)
 
@@ -359,7 +353,7 @@ class PruebasMercado(TestCase):
             ("Saturday, June 01, 2024", 100.0),
         ])
 
-        with patch.object(market_data.requests, "get", return_value=respuesta):
+        with patch.object(market_data, "descargar_pagina", return_value=respuesta):
             with self.assertRaises(ValueError):
                 market_data.obtener_fidelity(
                     corte=instante("2024-06-10T12:00:00Z")
@@ -371,7 +365,7 @@ class PruebasMercado(TestCase):
             ("Monday, June 10, 2024", 125.0),
         ])
 
-        with patch.object(market_data.requests, "get", return_value=respuesta):
+        with patch.object(market_data, "descargar_pagina", return_value=respuesta):
             dato = market_data.obtener_fidelity(corte=CORTE_ABIERTO)
 
         self.assertTrue(dato["alerta_anomalia"])
@@ -383,7 +377,7 @@ class PruebasMercado(TestCase):
             tabla=False,
         )
 
-        with patch.object(market_data.requests, "get", return_value=respuesta):
+        with patch.object(market_data, "descargar_pagina", return_value=respuesta):
             with self.assertRaises(ValueError):
                 market_data.obtener_fidelity(corte=CORTE_ABIERTO)
     def test_historico_utiliza_el_corte_y_conserva_dias_anteriores(self):
