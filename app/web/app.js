@@ -50,7 +50,7 @@
     inicio = datos;
     cuerpo.dataset.bot = datos.estado;
     Mercado.brillo({ encendido: 1, apagado: 0.22, fallo: 0.22 }[datos.estado] ?? 0.6);
-    poner($("version"), `${datos.version} · en desarrollo`);
+    poner($("version"), `V${datos.version}`);
     poner($("bot-titulo"), datos.titulo); poner($("bot-detalle"), datos.detalle); poner($("bot-cuenta"), datos.usuario || "—");
     const boton = $("interruptor");
     boton.disabled = !datos.accion;

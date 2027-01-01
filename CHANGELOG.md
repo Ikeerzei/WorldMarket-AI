@@ -1,6 +1,6 @@
 # Historial de cambios
 
-## V0.6 · En desarrollo
+## V0.6 · 01/01/2027
 
 - **Aplicación nueva**, con pestañas a la izquierda, fondo de mercado en negro y azul, y nítida hasta 4K.
 - **El fondo y las bolsas, en Inicio:** último valor guardado del fondo con su fecha, su fuente y el cambio del último día, y si Nueva York y Ámsterdam están abiertas y hasta cuándo. No gasta consultas.

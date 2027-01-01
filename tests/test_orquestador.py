@@ -32,6 +32,7 @@ class PruebasDecision(TestCase):
             ("añade un comando !comparar", "discord"),
             ("actualiza el README", "docs"),
             ("corrige main.py", "fallo"), ("sube los cambios a main", "git"), ("publícalo", "git"), ("vale, guárdalo", "git"),
+            ("Sí, publícala", "git"), ("súbelas", "git"), ("puedes guardarla", "git"), ("Sí, súbelos", "git"),
             ("busca en internet alternativas de calendario", "investigar"),
         ):
             with self.subTest(mensaje=mensaje):

@@ -34,8 +34,8 @@ class Tarea(NamedTuple):
 TAREAS = {
     "git": Tarea(
         "Guardar y publicar", "Sigue la guía «jornada». Nunca toques main sin permiso de Iker.", ("Escribir", "Comandos"),
-        r"\bcommit|\bpush\b|\bgit\b|github|\bguarda(lo|los|rlo)\b|\bguardar? (todo|esto|(los |estos |todos los )?cambios)|\bsub(elo|elos|irlo)\b|"
-        r"\bsub(e|ir) (todo|esto|los cambios)|\bpublica(lo|rlo|rla)\b|\bpublicar? la v|\bmerge\b|\bfusiona|\bmain\b(?!\.py)",
+        r"\bcommit|\bpush\b|\bgit\b|github|\bguarda(r?l[oa]s?)\b|\bguardar? (todo|esto|(los |estos |todos los )?cambios)|\bsub(e|ir)l[oa]s?\b|"
+        r"\bsub(e|ir) (todo|esto|los cambios)|\bpublicar?l[oa]s?\b|\bpublicar? la v|\bmerge\b|\bfusiona|\bmain\b(?!\.py)",
     ),
     "fallo": Tarea(
         "Arreglar un fallo", "Reproduce el fallo y añade una prueba que falle sin el arreglo.", ("Escribir", "Comandos"),

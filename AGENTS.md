@@ -1,6 +1,6 @@
 # Guía de trabajo de WorldMarket AI
 
-Bot privado de Discord en Python que informa sobre el fondo de Iker y el MSCI World, y busca oportunidades de inversión a largo plazo. Informa y analiza: nunca ejecuta operaciones. `main` contiene V0.5, la versión estable; lo nuevo se prepara en `v0.6-dev` hasta que Iker autorice publicarlo.
+Bot privado de Discord en Python que informa sobre el fondo de Iker y el MSCI World, y busca oportunidades de inversión a largo plazo. Informa y analiza: nunca ejecuta operaciones. `main` contiene V0.6, la versión estable; lo nuevo se prepara en `v0.6-dev` hasta que Iker autorice publicarlo.
 
 Cada documento tiene una sola función; no repitas en uno lo que ya dice otro:
 

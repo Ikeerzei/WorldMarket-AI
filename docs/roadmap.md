@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-## V0.6 · En desarrollo
+## V0.6 · Publicada el 01/01/2027
 
 Objetivo: el diseño de la aplicación. El bot no cambia.
 
@@ -10,7 +10,8 @@ Objetivo: el diseño de la aplicación. El bot no cambia.
 | 2. Ventana completa (mover, estirar, maximizar, `F11`), revisión de errores y protección | Hecho (01/01/2027) |
 | 3. Valor del fondo y estado de las bolsas en Inicio | Hecho (01/01/2027) |
 | 4. Orquestador real en Claude Actions y Registro claro | Hecho (01/01/2027) |
-| 5. Ajustes del diseño hasta que Iker lo apruebe | Pendiente |
+| 5. Ajustes del diseño hasta que Iker lo apruebe | Hecho: aprobado el 01/01/2027 |
+| 6. Revisión final y publicación en `main` | Hecho: autorizada por Iker el 01/01/2027 |
 
 ## V0.5 · Publicada el 01/01/2027
 
@@ -31,7 +32,7 @@ Cada paso terminó validado y con su propio commit. La situación detallada de c
 
 - Ver el cambio de CLOSED a OPEN el lunes 04/01/2027.
 
-## Después de V0.5
+## Después de V0.6
 
 Ideas sin compromiso; cada una necesita la aprobación de Iker antes de empezar.
 
